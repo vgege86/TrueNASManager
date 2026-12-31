@@ -1,17 +1,12 @@
 package com.vgege.nasmanager.widget
 
 import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.view.View
@@ -21,15 +16,7 @@ import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ui.bytes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import com.vgege.nasmanager.watch.Watch
 
 /** The state of a NAS on the home screen, brought up to date every quarter of an hour, the least Android allows. */
 class NasWidget : AppWidgetProvider() {
@@ -39,7 +26,7 @@ class NasWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { draw(context, manager, it) }
-        schedule(context)
+        Watch.schedule(context)
         refresh(context)
     }
 
@@ -48,38 +35,18 @@ class NasWidget : AppWidgetProvider() {
     override fun onDeleted(context: Context, ids: IntArray) {
         val store = WidgetStore(context)
         ids.forEach(store::forget)
-        store.keepOnly(ids(context).toList().mapNotNull(store::server).toSet())
-    }
-
-    override fun onDisabled(context: Context) {
-        context.getSystemService(JobScheduler::class.java).run {
-            cancel(PERIODIC)
-            cancel(NOW)
-        }
+        Watch.schedule(context)
     }
 
     companion object {
         private const val REFRESH = "com.vgege.nasmanager.widget.REFRESH"
-        private const val PERIODIC = 1
-        private const val NOW = 2
 
         fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NasWidget::class.java))
-
-        private fun job(context: Context, id: Int) =
-            JobInfo.Builder(id, ComponentName(context, WidgetJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-
-        fun schedule(context: Context) {
-            val scheduler = context.getSystemService(JobScheduler::class.java)
-            // Scheduling it again would start counting afresh.
-            if (scheduler.getPendingJob(PERIODIC) == null) scheduler.schedule(job(context, PERIODIC).setPeriodic(JobInfo.getMinPeriodMillis()).build())
-        }
 
         /** @param asked by the user, who has to see that something is happening. */
         fun refresh(context: Context, asked: Boolean = false) {
             if (asked) drawAll(context, "Actualizando…")
-            val job = job(context, NOW)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) job.setExpedited(true) else job.setOverrideDeadline(1_000)
-            context.getSystemService(JobScheduler::class.java).schedule(job.build())
+            Watch.now(context)
         }
 
         fun drawAll(context: Context, note: String? = null) {
@@ -150,40 +117,5 @@ class NasWidget : AppWidgetProvider() {
                 val refresh = Intent(context, NasWidget::class.java).setAction(REFRESH)
                 setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 0, refresh, flags))
             }
-    }
-}
-
-/** Brings every widget up to date. */
-class WidgetJob : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val running = mutableMapOf<Int, Job>()
-
-    override fun onStartJob(params: JobParameters): Boolean {
-        running[params.jobId] = scope.launch {
-            try {
-                update()
-            } finally {
-                jobFinished(params, false)
-            }
-        }
-        return true
-    }
-
-    override fun onStopJob(params: JobParameters): Boolean {
-        running.remove(params.jobId)?.cancel()
-        return true
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
-
-    private suspend fun update() = coroutineScope {
-        val store = WidgetStore(this@WidgetJob)
-        val wanted = NasWidget.ids(this@WidgetJob).toList().mapNotNull(store::server).toSet()
-        (application as App).store.state.value.servers.filter { it.id in wanted }
-            .map { server -> async { store.setData(server.id, summary(server, store.data(server.id))) } }.awaitAll()
-        NasWidget.drawAll(this@WidgetJob)
     }
 }

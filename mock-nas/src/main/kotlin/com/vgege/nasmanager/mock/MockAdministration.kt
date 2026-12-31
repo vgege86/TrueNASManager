@@ -78,10 +78,6 @@ internal class MockAdministration(private val release: Release) {
                 network
             }
             method == "interface.query" -> json(INTERFACES)
-            method == "pool.dataset.create" -> {
-                val name = params[0].jsonObject.text("name")
-                json("""{"id": "$name", "name": "$name", "type": "FILESYSTEM", "mountpoint": "/mnt/$name"}""")
-            }
             table == null -> null
             action == "query" -> JsonArray(select(filter(table, params), params))
             action == "create" -> create(method, table, params[0].jsonObject)

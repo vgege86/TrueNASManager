@@ -52,6 +52,7 @@ class MockNas(
     private val workloads = MockWorkloads(release)
     private val administration = MockAdministration(release)
     private val advanced = MockAdvanced(release, workloads)
+    private val upkeep = MockUpkeep(release, workloads)
     private val tokens = CopyOnWriteArrayList<String>()
 
     /** Options received by the web shell, and the sizes it was given. */
@@ -65,7 +66,10 @@ class MockNas(
     val port get() = server.port
 
     /** The parameters last given to a method that changes something. */
-    fun sent(method: String): JsonArray = administration.sent[method] ?: advanced.sent.getValue(method)
+    fun sent(method: String): JsonArray = administration.sent[method] ?: upkeep.sent[method] ?: advanced.sent.getValue(method)
+
+    /** What TrueNAS would warn of before updating. */
+    var updateWarning by upkeep::updateWarning
 
     init {
         val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -226,7 +230,6 @@ class MockNas(
         "alert.dismiss" -> JsonNull.also { dismissed += params[0].jsonPrimitive.content }
         "alert.restore" -> JsonNull.also { dismissed -= params[0].jsonPrimitive.content }
         "pool.query" -> Json.parseToJsonElement(pools(scrubbing))
-        "pool.dataset.query" -> Json.parseToJsonElement(DATASETS)
         "pool.scrub.scrub" -> JsonPrimitive(101).also { scrubbing = params[1].jsonPrimitive.content == "START" }
         "disk.query" -> Json.parseToJsonElement(DISKS)
         "disk.temperatures" -> Json.parseToJsonElement("""{"sda": 34, "sdb": 36, "sdc": 47, "nvme0n1": null}""")
@@ -234,7 +237,7 @@ class MockNas(
         "auth.generate_token" -> JsonPrimitive("token-${tokens.size}-${System.nanoTime()}".also { tokens += it })
         "core.unsubscribe" -> JsonNull
         "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
-        else -> advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
+        else -> upkeep.handle(method, params) ?: advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
     }
 
     private fun realtime(): String {

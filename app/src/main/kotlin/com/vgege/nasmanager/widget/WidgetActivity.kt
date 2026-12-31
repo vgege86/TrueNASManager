@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.ui.NasTheme
 
 /** Chooses which NAS a widget is of. */
@@ -51,7 +52,7 @@ class WidgetActivity : ComponentActivity() {
     private fun choose(id: Int, server: String) {
         WidgetStore(this).setServer(id, server)
         NasWidget.draw(this, AppWidgetManager.getInstance(this), id)
-        NasWidget.schedule(this)
+        Watch.schedule(this)
         NasWidget.refresh(this)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         finish()

@@ -130,7 +130,7 @@ class ScreenshotTest {
     fun storage() = shoot("discos") { Main(Tab.Storage) }
 
     @Test
-    fun alerts() = shoot("alertas") { AlertsScreen(DATA, false, {}, {}) }
+    fun alerts() = shoot("alertas") { AlertsScreen(DATA, false, true, {}, {}, {}) }
 
     @Test
     fun more() = shoot("mas") { Main(Tab.More) }

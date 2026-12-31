@@ -1,6 +1,7 @@
 package com.vgege.nasmanager
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -30,17 +31,29 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.ui.Centered
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.Root
+import com.vgege.nasmanager.watch.Notices
+import com.vgege.nasmanager.watch.Watch
+import com.vgege.nasmanager.widget.WidgetStore
 
 class MainActivity : FragmentActivity() {
     private val app get() = application as App
     private val model: NasViewModel by viewModels {
         viewModelFactory { initializer { NasViewModel(app.store) } }
     }
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val action = onAllowed
+        onAllowed = null
+        if (allowed) action?.invoke() else if (action != null) toast("Sin permiso para mostrar notificaciones no puedo avisarte")
+    }
+
+    /** What waits for the answer about notifications. */
+    private var onAllowed: (() -> Unit)? = null
+    private var openAlerts by mutableStateOf(false)
 
     private var locked by mutableStateOf(false)
     private var prompting = false
@@ -52,6 +65,7 @@ class MainActivity : FragmentActivity() {
             toast("No se han podido leer los datos guardados. Tendrás que añadir tu NAS otra vez.")
         }
         if (savedInstanceState == null) show(intent)
+        Watch.schedule(this)
         setContent {
             NasTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -69,6 +83,9 @@ class MainActivity : FragmentActivity() {
                             onConsoleOpened = ::askForNotifications,
                             onCopy = ::copy,
                             onOpenUrl = ::openUrl,
+                            onNotify = ::setNotify,
+                            openAlerts = openAlerts,
+                            onAlertsOpened = { openAlerts = false },
                         )
                     }
                 }
@@ -90,6 +107,7 @@ class MainActivity : FragmentActivity() {
             model.openService(null)
             app.store.update { it.copy(selectedId = id) }
         }
+        openAlerts = intent.getBooleanExtra(ALERTS, false) && app.store.state.value.selected?.id == id
     }
 
     override fun onStart() {
@@ -134,11 +152,29 @@ class MainActivity : FragmentActivity() {
         )
     }
 
+    private val mayNotify
+        get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun setNotify(server: Server, enable: Boolean) {
+        if (enable && !mayNotify) {
+            onAllowed = { setNotify(server, true) }
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (enable && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            toast("Las notificaciones de NAS Manager están desactivadas en los ajustes del móvil")
+            return
+        }
+        WidgetStore(this).setWatched(server.id, null)
+        app.store.updateServer(server.id) { it.copy(notify = enable) }
+        Watch.schedule(this)
+        if (enable) Watch.now(this) else Notices(this, server).cancelAll()
+    }
+
     /** Only so that the "console open" notification shows: sessions work without it. */
     private fun askForNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!mayNotify) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
@@ -161,6 +197,9 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** The id of the NAS to show. */
         const val SERVER = "server"
+
+        /** Whether to show its alerts. */
+        const val ALERTS = "alerts"
 
         private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
         private const val GRACE_MILLIS = 60_000L

@@ -51,6 +51,8 @@ import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
+import com.vgege.nasmanager.core.api.Dataset
+import com.vgege.nasmanager.core.api.DatasetPurpose
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
@@ -60,6 +62,7 @@ import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SnapshotPlan
+import com.vgege.nasmanager.core.api.updatesSystem
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
@@ -96,6 +99,9 @@ fun Root(
     onConsoleOpened: () -> Unit,
     onCopy: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onNotify: (Server, Boolean) -> Unit,
+    openAlerts: Boolean,
+    onAlertsOpened: () -> Unit,
 ) {
     val app by store.state.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -142,6 +148,14 @@ fun Root(
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
+
+    if (openAlerts) {
+        LaunchedEffect(Unit) {
+            tab = Tab.More
+            more = MoreItem.Alerts
+            onAlertsOpened()
+        }
+    }
 
     fun openConsole(target: ConsoleTarget) {
         onConsoleOpened()
@@ -213,7 +227,7 @@ fun Root(
                                     model.act("Verificación de $pool detenida") { stopScrub(pool) }
                                 }
                             }
-                            Tab.More -> MoreTab(model, data, server, more) { more = it }
+                            Tab.More -> MoreTab(model, data, server, more, onOpenUrl, { onNotify(server, it) }) { more = it }
                             else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                         }
                     }
@@ -301,7 +315,15 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
 }
 
 @Composable
-private fun MoreTab(model: NasViewModel, data: NasData, server: Server, item: MoreItem?, onItem: (MoreItem?) -> Unit) {
+private fun MoreTab(
+    model: NasViewModel,
+    data: NasData,
+    server: Server,
+    item: MoreItem?,
+    onOpenUrl: (String) -> Unit,
+    onNotify: (Boolean) -> Unit,
+    onItem: (MoreItem?) -> Unit,
+) {
     val readOnly = server.readOnly
     if (item == null) {
         MoreScreen(data.pendingAlerts) { onItem(it) }
@@ -315,10 +337,29 @@ private fun MoreTab(model: NasViewModel, data: NasData, server: Server, item: Mo
         Header(service?.name ?: item.label, back)
         when (item) {
             MoreItem.Alerts -> AlertsScreen(
-                data, readOnly,
+                data, readOnly, server.notify, onNotify,
                 onDismissAlert = { alert -> model.act("Alerta descartada") { dismissAlert(alert.uuid) } },
                 onRestore = { alert -> model.act("Alerta recuperada") { restoreAlert(alert.uuid) } },
             )
+            MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
+            MoreItem.Datasets -> {
+                val datasets by model.datasets.collectAsStateWithLifecycle()
+                DatasetsScreen(datasets, busy, readOnly, remember(model) { ModelDatasetActions(model) })
+            }
+            MoreItem.Update -> {
+                val status by model.updateStatus.collectAsStateWithLifecycle()
+                val jobs by model.jobs.collectAsStateWithLifecycle()
+                val last = jobs.value.orEmpty().firstOrNull { it.updatesSystem }
+                // Once it ends, what there was to install has changed.
+                LaunchedEffect(last?.active) { if (last?.state == "SUCCESS") model.refresh() }
+                UpdateScreen(
+                    data.info.value?.version, status, last, UPDATE_KEY in busy, readOnly,
+                    onInstall = { reboot, accepted -> model.act("Actualización en marcha", UPDATE_KEY) { installUpdate(reboot, accepted) } },
+                    onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio tras actualizar, pedido desde NAS Manager") } },
+                    onCheck = model::refresh,
+                    onOpenUrl = onOpenUrl,
+                )
+            }
             MoreItem.Shares -> {
                 val smb by model.smbShares.collectAsStateWithLifecycle()
                 val nfs by model.nfsShares.collectAsStateWithLifecycle()
@@ -395,6 +436,18 @@ private class ModelServiceActions(private val model: NasViewModel, private val s
 
     override fun delete(method: ApiMethod, id: JsonElement, title: String) =
         model.act("«$title» borrado", "${service.name}:$title") { callMethod(method, listOf(id)) }
+}
+
+private class ModelDatasetActions(private val model: NasViewModel) : DatasetActions {
+    override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) =
+        model.act("$name creado", "dataset:new") { createDataset(name, purpose, quota, compression) }
+
+    override fun update(dataset: Dataset, quota: Long?, compression: String?) =
+        model.act("${dataset.id} actualizado", datasetKey(dataset.id)) { updateDataset(dataset, quota, compression) }
+
+    override fun delete(dataset: Dataset) = model.act("${dataset.id} borrado", datasetKey(dataset.id)) { deleteDataset(dataset) }
+
+    override fun dependents(dataset: Dataset) = model.dependents(dataset)
 }
 
 private class ModelSnapshotActions(private val model: NasViewModel) : SnapshotActions {

@@ -46,6 +46,10 @@ object Status {
     val warning: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFF2B84B), Color(0xFF9A5B00))
     val bad: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFFF8A80), Color(0xFFBA1A1A))
 
+    /** For telling two lines of a graph apart, also by those who do not see every colour. */
+    val first: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFF338CED), Color(0xFF257DE0))
+    val second: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFE76624), Color(0xFFF47230))
+
     @Composable
     @ReadOnlyComposable
     private fun pick(dark: Color, light: Color) =

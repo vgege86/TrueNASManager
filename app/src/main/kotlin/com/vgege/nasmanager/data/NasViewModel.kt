@@ -6,10 +6,15 @@ import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.BackupKind
+import com.vgege.nasmanager.core.api.Dataset
+import com.vgege.nasmanager.core.api.Dependents
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.GraphKind
+import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.JobDetachedException
 import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.LoginException
+import com.vgege.nasmanager.core.api.Period
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
@@ -133,6 +138,15 @@ class NasViewModel(private val store: Store) : ViewModel() {
     val backups = live(5_000) { BackupKind.entries.associateWith { kind -> load { backupTasks(kind) } } }
 
     fun snapshots(dataset: String): Flow<Section<List<Snapshot>>> = watch(60_000) { snapshots(dataset) }
+
+    fun history(kind: GraphKind, period: Period): Flow<Section<List<History>>> = watch(60_000) { history(kind, period) }
+
+    fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>> = once { dependents(dataset) }
+
+    /** Each look makes the NAS ask on the internet. */
+    val updateStatus = live(900_000) { updateStatus() }
+
+    fun refresh() = refresh.update { it + 1 }
 
     fun upgradeSummary(app: String): Flow<Section<UpgradeSummary>> = flow {
         val current = api.value ?: return@flow

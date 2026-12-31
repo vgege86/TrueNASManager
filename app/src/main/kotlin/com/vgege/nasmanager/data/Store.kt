@@ -34,6 +34,8 @@ data class Server(
     val certificateSha256: String? = null,
     val readOnly: Boolean = false,
     val ssh: SshConfig = SshConfig(),
+    /** Whether to tell of its alerts without the app being open. */
+    val notify: Boolean = false,
 )
 
 @Serializable

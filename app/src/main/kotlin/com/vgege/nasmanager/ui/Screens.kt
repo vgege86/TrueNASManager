@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -317,13 +318,31 @@ private fun alertLevel(level: String) = when (level) {
 }
 
 @Composable
-fun AlertsScreen(data: NasData, readOnly: Boolean, onDismissAlert: (Alert) -> Unit, onRestore: (Alert) -> Unit) {
-    val alerts = data.alerts.value
-    if (alerts == null || alerts.isEmpty()) {
-        Centered { SectionContent(data.alerts) { Text("No hay alertas. Todo en orden.") } }
-        return
-    }
+fun AlertsScreen(
+    data: NasData,
+    readOnly: Boolean,
+    notify: Boolean,
+    onNotify: (Boolean) -> Unit,
+    onDismissAlert: (Alert) -> Unit,
+    onRestore: (Alert) -> Unit,
+) {
     LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
+        item(key = "notify") {
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Avisarme en el móvil", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(notify, onNotify)
+                }
+                Text(
+                    "De las alertas nuevas que no sean solo informativas, y de si el NAS deja de responder mientras estás en la red " +
+                        "desde la que lo usas. Se comprueba cada 15 minutos más o menos; con el móvil en reposo, menos.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        val alerts = data.alerts.value.orEmpty()
+        if (alerts.isEmpty()) item(key = "none") { Panel { SectionContent(data.alerts) { Text("No hay alertas. Todo en orden.") } } }
         items(alerts, key = { it.uuid }) { alert ->
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

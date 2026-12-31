@@ -400,6 +400,8 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
                     add("used")
                     add("available")
                     add("mountpoint")
+                    add("quota")
+                    add("compression")
                 }
             }
         }
@@ -413,6 +415,9 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
                 used = dataset.parsedLong("used"),
                 available = dataset.parsedLong("available"),
                 path = dataset.text("mountpoint")?.takeIf { it.startsWith("/mnt/") && dataset.text("locked") != "true" },
+                quota = dataset.parsedLong("quota")?.takeIf { it > 0 },
+                compression = dataset.child("compression")?.text("value")?.uppercase(),
+                compressionInherited = dataset.child("compression")?.text("source") !in listOf(null, "LOCAL"),
             )
             (dataset["children"] as? JsonArray)?.forEach(::visit)
         }
@@ -514,17 +519,101 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     )
 
     /** With the permissions that suit how it will be shared. Returns its path. */
-    suspend fun createDataset(name: String, sharedAs: ShareKind): String {
+    suspend fun createDataset(name: String, sharedAs: ShareKind): String = createDataset(name, DatasetPurpose.valueOf(sharedAs.name))
+
+    /**
+     * @param quota in bytes, at least a gibibyte.
+     * @param compression null to have that of the dataset it is in.
+     */
+    suspend fun createDataset(name: String, purpose: DatasetPurpose, quota: Long? = null, compression: String? = null): String {
         if (readOnly) throw ReadOnlyException()
         val created = rpc.call(
             "pool.dataset.create",
             buildJsonObject {
                 put("name", name)
-                put("share_type", sharedAs.name)
+                put("share_type", purpose.name)
+                if (quota != null) put("quota", quota)
+                if (compression != null) put("compression", compression)
             },
             timeoutMillis = SLOW,
         ) as? JsonObject
         return created?.text("mountpoint") ?: "/mnt/$name"
+    }
+
+    /**
+     * Changes only what is given.
+     *
+     * @param quota in bytes, 0 to remove it.
+     * @param compression what is already written stays as it was.
+     */
+    suspend fun updateDataset(dataset: Dataset, quota: Long? = null, compression: String? = null) = change(
+        "pool.dataset.update",
+        JsonPrimitive(dataset.id),
+        buildJsonObject {
+            if (quota != null) put("quota", quota)
+            if (compression != null) put("compression", compression)
+        },
+    )
+
+    /** The shares, apps and tasks that use a dataset, or anything in it. TrueNAS deletes or stops them when it goes. */
+    suspend fun dependents(dataset: Dataset): List<Dependents> =
+        (rpc.call("pool.dataset.attachments", JsonPrimitive(dataset.id), timeoutMillis = SLOW) as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>().map { entry ->
+                val names = (entry["attachments"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                Dependents(entry.text("type").orEmpty(), names)
+            }
+
+    /** With its files, its snapshots and everything inside. */
+    suspend fun deleteDataset(dataset: Dataset) {
+        if (readOnly) throw ReadOnlyException()
+        // Without this, having a snapshot is enough for ZFS to refuse.
+        val options = buildJsonObject { put("recursive", true) }
+        rpc.call("pool.dataset.delete", JsonPrimitive(dataset.id), options, timeoutMillis = 5 * SLOW)
+    }
+
+    /** One for each disk or interface, without those nothing is known of. */
+    suspend fun history(kind: GraphKind, period: Period): List<History> {
+        val query = buildJsonObject { put("unit", period.name) }
+        val answer = rpc.call("reporting.netdata_graph", JsonPrimitive(kind.graph), query, timeoutMillis = SLOW) as? JsonArray
+        return answer.orEmpty().mapNotNull { (it as? JsonObject)?.let { graph -> parseHistory(kind, graph) } }.sortedBy { it.of }
+    }
+
+    /** The NAS asks the servers of TrueNAS. */
+    suspend fun updateStatus(): UpdateStatus = newOrOld("update.status", { updateStatus(it) }, ::oldUpdateStatus)
+
+    private suspend fun updateStatus(method: String): UpdateStatus {
+        val answer = rpc.call(method, timeoutMillis = SLOW).jsonObject
+        val error = answer.child("error")
+        if (error != null) {
+            return if (error.text("errname") == "EREBOOTREQUIRED") UpdateStatus.RebootNeeded else UpdateStatus.Unknown(error.text("reason").orEmpty())
+        }
+        val new = answer.child("status")?.child("new_version") ?: return UpdateStatus.UpToDate
+        return UpdateStatus.Available(new.text("version").orEmpty(), new.text("release_notes_url"))
+    }
+
+    private suspend fun oldUpdateStatus(): UpdateStatus {
+        val answer = rpc.call("update.check_available", timeoutMillis = SLOW).jsonObject
+        return when (val status = answer.text("status")) {
+            "AVAILABLE" -> UpdateStatus.Available(answer.text("version").orEmpty(), answer.text("release_notes_url"))
+            "UNAVAILABLE" -> UpdateStatus.UpToDate
+            "REBOOT_REQUIRED" -> UpdateStatus.RebootNeeded
+            else -> UpdateStatus.Unknown(status.orEmpty())
+        }
+    }
+
+    /**
+     * Only starts it: how it goes is in [jobs].
+     *
+     * @param accepted what the last attempt warned of, see [awaitsConsent].
+     */
+    suspend fun installUpdate(reboot: Boolean, accepted: Boolean) {
+        if (readOnly) throw ReadOnlyException()
+        val options = buildJsonObject {
+            put("reboot", reboot)
+            put("resume", accepted)
+        }
+        // Since 25.10 `update.update` is something else, so it must be tried last.
+        newOrOld("update.run", { rpc.call(it, options) }, { rpc.call("update.update", options) })
     }
 
     /** Local ones. Password hashes, which come by default, are not asked for. */

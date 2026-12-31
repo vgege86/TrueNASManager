@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- So that looking at the NAS goes on after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".App"
@@ -51,7 +53,7 @@
         </receiver>
 
         <service
-            android:name=".widget.WidgetJob"
+            android:name=".watch.WatchJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 

@@ -1,6 +1,6 @@
 package com.vgege.nasmanager.mock
 
-private const val TB = 1_000_000_000_000L
+internal const val TB = 1_000_000_000_000L
 
 internal const val SYSTEM_INFO = """{
   "version": "25.10.3", "buildtime": {"${'$'}date": 1760000000000}, "hostname": "nas-demo", "physmem": 33554432000,
@@ -17,19 +17,6 @@ internal const val ALERTS = """[
    "datetime": {"${'$'}date": 1761040000000}, "one_shot": false, "key": "null", "args": {"volume": "backup"}},
   {"uuid": "a3", "klass": "DiskTemperatureTooHot", "level": "WARNING", "formatted": null,
    "text": "Disk sdc is running hot.", "datetime": {"${'$'}date": 1761050000000}, "one_shot": false, "key": "null"}
-]"""
-
-internal const val DATASETS = """[
-  {"id": "tank", "name": "tank", "mountpoint": "/mnt/tank", "used": {"parsed": ${5 * TB}, "rawvalue": "x", "value": "5T"},
-   "available": {"parsed": ${3 * TB}, "rawvalue": "x", "value": "3T"}, "type": "FILESYSTEM", "children": [
-     {"id": "tank/fotos", "name": "tank/fotos", "mountpoint": "/mnt/tank/fotos", "type": "FILESYSTEM", "used": {"parsed": $TB, "rawvalue": "x"},
-      "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": []},
-     {"id": "tank/vm", "name": "tank/vm", "mountpoint": "/mnt/tank/vm", "type": "FILESYSTEM", "used": {"parsed": ${TB / 10}, "rawvalue": "x"},
-      "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": [
-       {"id": "tank/vm/debian", "name": "tank/vm/debian", "type": "VOLUME", "used": {"parsed": ${TB / 10}, "rawvalue": "x"},
-        "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": []}]}]},
-  {"id": "backup", "name": "backup", "mountpoint": "/mnt/backup", "used": {"parsed": ${9 * TB / 10}, "rawvalue": "x", "value": "900G"},
-   "available": {"parsed": ${TB / 10}, "rawvalue": "x", "value": "100G"}, "children": []}
 ]"""
 
 internal const val DISKS = """[

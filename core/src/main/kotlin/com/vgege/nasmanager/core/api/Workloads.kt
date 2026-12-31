@@ -121,8 +121,23 @@ data class NasService(val id: Int, val service: String, val enable: Boolean = fa
 
 enum class ServiceAction { START, STOP, RESTART }
 
-/** @param path where its files are, or null when they are out of reach: zvols, and what is locked or not mounted. */
-data class Dataset(val id: String, val isVolume: Boolean, val used: Long?, val available: Long?, val path: String? = null) {
+/**
+ * @param path where its files are, or null when they are out of reach: zvols, and what is locked or not mounted.
+ * @param quota the most it can take up, in bytes, with all it has inside.
+ * @param compression as TrueNAS calls it, such as `LZ4`.
+ */
+data class Dataset(
+    val id: String,
+    val isVolume: Boolean,
+    val used: Long?,
+    val available: Long?,
+    val path: String? = null,
+    val quota: Long? = null,
+    val compression: String? = null,
+    val compressionInherited: Boolean = false,
+) {
+    /** The pool itself. */
+    val isRoot get() = '/' !in id
     val name get() = id.substringAfterLast('/')
     val depth get() = id.count { it == '/' }
 }
