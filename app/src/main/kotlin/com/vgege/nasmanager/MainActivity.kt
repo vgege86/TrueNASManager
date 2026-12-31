@@ -51,6 +51,7 @@ class MainActivity : FragmentActivity() {
         if (app.store.lostData && savedInstanceState == null) {
             toast("No se han podido leer los datos guardados. Tendrás que añadir tu NAS otra vez.")
         }
+        if (savedInstanceState == null) show(intent)
         setContent {
             NasTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -72,6 +73,22 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        show(intent)
+    }
+
+    /** The NAS of the widget that was tapped, if it still is there. */
+    private fun show(intent: Intent) {
+        val id = intent.getStringExtra(SERVER) ?: return
+        val state = app.store.state.value
+        // With something half filled in for another NAS, that goes first.
+        if (state.selected?.id != id && state.servers.any { it.id == id } && model.form.value == null) {
+            model.openService(null)
+            app.store.update { it.copy(selectedId = id) }
         }
     }
 
@@ -141,11 +158,14 @@ class MainActivity : FragmentActivity() {
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    private companion object {
-        const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-        const val GRACE_MILLIS = 60_000L
+    companion object {
+        /** The id of the NAS to show. */
+        const val SERVER = "server"
+
+        private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+        private const val GRACE_MILLIS = 60_000L
 
         /** When the unlocked app was last on screen. Per process, so a fresh start always asks. */
-        var lastSeen = 0L
+        private var lastSeen = 0L
     }
 }

@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.3.0"
+        versionName = "0.4.0"
     }
 
     // Supplied by CI secrets (see README). Without them, builds use the machine's debug key.
@@ -67,6 +67,7 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(project(":mock-nas"))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }

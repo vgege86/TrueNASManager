@@ -10,7 +10,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Varios NAS, con modo de solo lectura por cada uno.
 - Panel en directo: CPU, temperatura, memoria, red y discos.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
-- Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros.
+- Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
+  catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas.
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
 - Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
@@ -25,6 +26,9 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Consola SSH: varias sesiones que siguen abiertas en segundo plano, teclas especiales, comandos guardados,
   acceso con contraseña o con clave creada en el móvil.
 - Shell de TrueNAS, y consola de cada app, máquina o contenedor, sin activar el servicio SSH.
+- Modo avanzado: todo lo demás que ofrece la API de tu TrueNAS, con formularios hechos a partir de su propia
+  descripción, en inglés. Solo queda fuera lo que necesita enviar o recibir ficheros.
+- Widget para la pantalla de inicio: estado, espacio y alertas, cada 15 minutos.
 
 ## Instalar
 
@@ -61,7 +65,10 @@ un lugar seguro y no lo subas al repositorio.
 ## Seguridad
 
 Las claves y contraseñas se guardan cifradas con una clave del Android Keystore y quedan fuera de las copias de
-seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado.
+seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado, y no oculta el widget.
+
+El modo de solo lectura vale también para el modo avanzado: solo deja pasar las consultas que se sabe que no cambian
+nada.
 
 ## Desarrollo
 
@@ -76,6 +83,9 @@ seguridad. El bloqueo con huella protege la entrada a la app; no añade otra cap
 ./gradlew :app:assembleDebug
 ./gradlew :mock-nas:run                       # NAS simulado en el puerto 8443 (--args="8443 V26" para otra versión)
 ```
+
+Con `FORMS_DIR` apuntando a una carpeta con esquemas de métodos y de apps, `SweepTest` rellena todos sus formularios
+(el formato está descrito en la propia prueba).
 
 Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` y clave API `1-demo`.
 

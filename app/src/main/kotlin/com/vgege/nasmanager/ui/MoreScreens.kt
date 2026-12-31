@@ -50,6 +50,7 @@ enum class MoreItem(val label: String, val detail: String, @DrawableRes val icon
     Services("Servicios", "SMB, NFS, SSH y demás", R.drawable.ic_list),
     Snapshots("Snapshots", "Crear, restaurar y borrar", R.drawable.ic_storage),
     Jobs("Tareas", "Lo que está haciendo el NAS", R.drawable.ic_dashboard),
+    Advanced("Avanzado", "Todas las demás opciones de TrueNAS", R.drawable.ic_tune),
 }
 
 @Composable

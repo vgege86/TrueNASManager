@@ -16,7 +16,8 @@ internal class MockWorkloads(private val release: Release) {
     private class Entry(val name: String, var state: String, var flag: Boolean = false)
     private class MockJob(val id: Long, val method: String, var polls: Int, val error: String?)
 
-    private val apps = listOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"))
+    private val apps = mutableListOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"))
+    private val customApps = mutableSetOf("mi-web")
     private val vms = listOf(Entry("debian", "RUNNING"), Entry("windows", "STOPPED"))
     private val guests = listOf(Entry("alpine", "RUNNING"))
     private val services = listOf(
@@ -142,6 +143,17 @@ internal class MockWorkloads(private val release: Release) {
         }
     }
 
+    fun hasApp(name: String) = apps.any { it.name == name }
+
+    fun addApp(name: String, custom: Boolean) {
+        apps += Entry(name, "RUNNING").also { if (custom) customApps += name }
+    }
+
+    fun removeApp(name: String) = apps.removeAll { it.name == name }
+
+    @Synchronized
+    fun run(method: String, error: String? = null, action: () -> Unit = {}): JsonElement = job(method, error, action)
+
     /** A long one, so that it can be seen and aborted. */
     @Synchronized
     fun start(method: String): JsonElement = job(method) {}.also { jobs.last().polls = 1_000 }
@@ -163,7 +175,7 @@ internal class MockWorkloads(private val release: Release) {
             val state = if (active) "RUNNING" else if (it.error != null) "FAILED" else "SUCCESS"
             val error = it.error?.takeIf { !active }?.let(::JsonPrimitive) ?: JsonNull
             """{"id": ${it.id}, "method": "${it.method}", "description": null, "state": "$state", "abortable": $active,
-                "transient": false, "error": $error, "progress": {"percent": ${if (active) 42 else 100}, "description": "", "extra": null},
+                "transient": false, "error": $error, "result": ${if (active) "null" else "\"hecho\""}, "progress": {"percent": ${if (active) 42 else 100}, "description": "", "extra": null},
                 "time_started": {"${'$'}date": 1767200000000}, "time_finished": ${if (active) "null" else "{\"${'$'}date\": 1767200060000}"}}"""
         })
     }
@@ -176,7 +188,7 @@ internal class MockWorkloads(private val release: Release) {
 
     private fun app(it: Entry) =
         """{"id": "${it.name}", "name": "${it.name}", "state": "${it.state}", "upgrade_available": ${it.flag},
-            "latest_version": null, "image_updates_available": false, "custom_app": ${it.name == "mi-web"},
+            "latest_version": null, "image_updates_available": false, "custom_app": ${it.name in customApps},
             "human_version": "1.2.3", "version": "1.2.3", "notes": null,
             "metadata": {"title": "${it.name.replaceFirstChar(Char::uppercase)}", "train": "stable"},
             "portals": {"Web UI": "http://192.168.1.10:8096/"},

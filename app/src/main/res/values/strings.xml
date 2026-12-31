@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">NAS Manager</string>
+    <string name="widget_description">Estado, espacio y alertas de tu NAS</string>
+    <string name="widget_refresh">Actualizar</string>
 </resources>

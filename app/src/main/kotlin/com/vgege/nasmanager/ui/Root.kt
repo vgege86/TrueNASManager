@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.ApiMethod
+import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.NasGroup
@@ -63,9 +65,16 @@ import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
+import com.vgege.nasmanager.data.composeDraft
+import com.vgege.nasmanager.data.configureDraft
+import com.vgege.nasmanager.data.installDraft
+import com.vgege.nasmanager.data.methodDraft
+import com.vgege.nasmanager.data.updateDraft
 import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshManager
 import com.vgege.nasmanager.ssh.TerminalSession
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
     Dashboard("Panel", R.drawable.ic_dashboard),
@@ -139,14 +148,34 @@ fun Root(
         tab = Tab.Console
     }
 
+    val answer by model.answer.collectAsStateWithLifecycle()
+    answer?.let {
+        AnswerScreen(it, onCopy, model::closeAnswer)
+        return
+    }
+    val form by model.form.collectAsStateWithLifecycle()
+    form?.let {
+        key(it) { FormScreen(it, model::folders, { model.submit(it) }, model::closeForm) }
+        return
+    }
+
     MainScaffold(
         app = app,
         server = server,
         state = state,
         tab = tab,
         snackbar = snackbar,
-        onTab = { if (it == Tab.More) more = null; tab = it },
-        onSelect = { id -> store.update { it.copy(selectedId = id) } },
+        onTab = {
+            if (it == Tab.More) {
+                more = null
+                model.openService(null)
+            }
+            tab = it
+        },
+        onSelect = { id ->
+            model.openService(null)
+            store.update { it.copy(selectedId = id) }
+        },
         onAdd = { editing = NEW },
         onEdit = { editing = server.id },
         onToggleLock = onToggleLock,
@@ -189,17 +218,25 @@ fun Root(
     }
 }
 
-/** Apps, and the machines next to them. */
+private enum class Workloads(val label: String) { Apps("Apps"), Catalog("Catálogo"), Machines("Máquinas") }
+
+/** Apps, those that could be installed, and the machines next to them. */
 @Composable
 private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (String) -> Unit, onConsole: (ConsoleTarget) -> Unit) {
-    var machines by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(Workloads.Apps) }
     val busy by model.busy.collectAsStateWithLifecycle()
     Column {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!machines, { machines = false }, { Text("Apps") })
-            FilterChip(machines, { machines = true }, { Text("Máquinas") })
+            Workloads.entries.forEach { FilterChip(it == section, { section = it }, { Text(it.label) }) }
         }
-        if (machines) {
+        if (section == Workloads.Catalog) {
+            val catalog by model.catalog.collectAsStateWithLifecycle()
+            CatalogScreen(
+                catalog, busy, readOnly,
+                onInstall = { app -> model.prepare(catalogKey(app)) { installDraft(app) } },
+                onCompose = { model.openForm(composeDraft()) },
+            )
+        } else if (section == Workloads.Machines) {
             val virtualMachines by model.virtualMachines.collectAsStateWithLifecycle()
             val containers by model.containers.collectAsStateWithLifecycle()
             MachinesScreen(
@@ -251,6 +288,8 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
                 },
                 onOpenUrl = onOpenUrl,
                 onShell = { app, container -> onConsole(ConsoleTarget(app.title, ShellTarget.App(app.name, container.id))) },
+                onConfigure = { app -> model.prepare(appKey(app.name)) { configureDraft(app.name, app.title, app.custom) } },
+                onDelete = { app, withData -> model.act("${app.title} se ha borrado", appKey(app.name)) { deleteApp(app.name, withData) } },
             )
         }
     }
@@ -263,10 +302,12 @@ private fun MoreTab(model: NasViewModel, data: NasData, server: Server, item: Mo
         MoreScreen(data.pendingAlerts) { onItem(it) }
         return
     }
-    BackHandler { onItem(null) }
+    val service by model.service.collectAsStateWithLifecycle()
+    val back = { if (service != null) model.openService(null) else onItem(null) }
+    BackHandler(onBack = back)
     val busy by model.busy.collectAsStateWithLifecycle()
     Column {
-        Header(item.label) { onItem(null) }
+        Header(service?.name ?: item.label, back)
         when (item) {
             MoreItem.Alerts -> AlertsScreen(
                 data, readOnly,
@@ -319,12 +360,36 @@ private fun MoreTab(model: NasViewModel, data: NasData, server: Server, item: Mo
                 val datasets by model.datasets.collectAsStateWithLifecycle()
                 SnapshotsScreen(datasets, model::snapshots, busy, readOnly, remember(model) { ModelSnapshotActions(model) })
             }
+            MoreItem.Advanced -> {
+                val open = service
+                if (open == null) {
+                    val services by model.apiServices.collectAsStateWithLifecycle()
+                    ServiceListScreen(services, model::openService)
+                } else {
+                    val methods by model.methods.collectAsStateWithLifecycle()
+                    val contents by model.contents.collectAsStateWithLifecycle()
+                    ServiceScreen(
+                        methods, contents, open.kind == ApiService.Kind.SETTINGS, readOnly, remember(model, open) { ModelServiceActions(model, open) },
+                    )
+                }
+            }
             MoreItem.Jobs -> {
                 val jobs by model.jobs.collectAsStateWithLifecycle()
                 JobsScreen(jobs, readOnly) { job -> model.act("Tarea cancelada") { abortJob(job.id) } }
             }
         }
     }
+}
+
+private class ModelServiceActions(private val model: NasViewModel, private val service: ApiService) : ServiceActions {
+    override fun open(method: ApiMethod, known: Map<String, JsonElement>) = model.openForm(methodDraft(method, known))
+
+    override fun update(method: ApiMethod, id: JsonElement?, current: JsonObject) =
+        // What does not say what it takes is filled in by hand.
+        model.openForm(updateDraft(method, id, if (id == null) service.name else entryTitle(current), current) ?: methodDraft(method))
+
+    override fun delete(method: ApiMethod, id: JsonElement, title: String) =
+        model.act("«$title» borrado", "${service.name}:$title") { callMethod(method, listOf(id)) }
 }
 
 private class ModelSnapshotActions(private val model: NasViewModel) : SnapshotActions {

@@ -1,9 +1,12 @@
 package com.vgege.nasmanager.core.api
 
+import com.vgege.nasmanager.core.form.appQuestions
 import com.vgege.nasmanager.core.rpc.CollectionEvent
 import com.vgege.nasmanager.core.rpc.NasJson
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -15,10 +18,12 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -29,8 +34,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 class LoginException(val reason: Reason) : Exception("Login failed: $reason") {
     enum class Reason { BAD_CREDENTIALS, EXPIRED, UNSUPPORTED }
@@ -142,6 +145,157 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     }
 
     suspend fun redeployApp(name: String) = job("app.redeploy", JsonPrimitive(name))
+
+    /** The apps that can be installed, without the long descriptions. */
+    suspend fun catalog(): List<CatalogApp> = NasJson.decodeFromJsonElement<List<CatalogApp>>(
+        rpc.call("app.available", JsonArray(emptyList()), select(CATALOG_FIELDS), timeoutMillis = SLOW),
+    ).sortedBy { it.title.lowercase() }
+
+    /** What has to be filled in to install the latest version of an app. */
+    suspend fun appForm(app: CatalogApp): AppForm {
+        val details = rpc.call(
+            "catalog.get_app_details", JsonPrimitive(app.name), buildJsonObject { put("train", app.train) }, timeoutMillis = SLOW,
+        ).jsonObject
+        val versions = details.child("versions").orEmpty().mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
+        // The latest one may need a newer TrueNAS than this.
+        val (version, chosen) = versions.firstOrNull { (key, _) -> key == details.text("latest_version") } ?: versions.firstOrNull()
+            ?: throw JobException("El catálogo no tiene ninguna versión de ${app.title}")
+        if ((chosen["supported"] as? JsonPrimitive)?.booleanOrNull == false) {
+            throw JobException("Esta versión de TrueNAS no admite ${app.title} $version")
+        }
+        return AppForm(version, chosen.text("human_version") ?: version, appQuestions(chosen.child("schema") ?: JsonObject(emptyMap())))
+    }
+
+    suspend fun installApp(app: CatalogApp, name: String, version: String, values: JsonObject, progress: (Job) -> Unit) {
+        job(
+            "app.create",
+            buildJsonObject {
+                put("app_name", name)
+                put("catalog_app", app.name)
+                put("train", app.train)
+                put("version", version)
+                put("values", values)
+            },
+            progress = progress,
+        )
+    }
+
+    /** An app described by a Docker Compose file. */
+    suspend fun installCompose(name: String, compose: String, progress: (Job) -> Unit) {
+        job(
+            "app.create",
+            buildJsonObject {
+                put("app_name", name)
+                put("custom_app", true)
+                put("custom_compose_config_string", compose)
+            },
+            progress = progress,
+        )
+    }
+
+    /** How an app of the catalog was filled in, and with what. */
+    suspend fun installedForm(name: String): Pair<AppForm, JsonObject> {
+        val filters = buildJsonArray {
+            add(buildJsonArray {
+                add("id")
+                add("=")
+                add(name)
+            })
+        }
+        val options = buildJsonObject { putJsonObject("extra") { put("include_app_schema", true) } }
+        val app = (rpc.call("app.query", filters, options, timeoutMillis = SLOW) as JsonArray).firstOrNull() as? JsonObject
+            ?: throw JobException("$name ya no está instalada")
+        val version = app.text("version").orEmpty()
+        val schema = app.child("version_details")?.child("schema") ?: JsonObject(emptyMap())
+        val values = rpc.call("app.config", JsonPrimitive(name)) as? JsonObject ?: JsonObject(emptyMap())
+        return AppForm(version, app.text("human_version") ?: version, appQuestions(schema)) to values
+    }
+
+    suspend fun configureApp(name: String, values: JsonObject, progress: (Job) -> Unit) {
+        job("app.update", JsonPrimitive(name), buildJsonObject { put("values", values) }, progress = progress)
+    }
+
+    /** What a custom app is made of: its Compose file, as TrueNAS keeps it. */
+    suspend fun compose(name: String): JsonObject = rpc.call("app.config", JsonPrimitive(name)).jsonObject
+
+    suspend fun setCompose(name: String, compose: JsonElement, progress: (Job) -> Unit) {
+        job("app.update", JsonPrimitive(name), buildJsonObject { put("custom_compose_config", compose) }, progress = progress)
+    }
+
+    /** @param withData also deletes what the app keeps in the space TrueNAS made for it. Other folders are never touched. */
+    suspend fun deleteApp(name: String, withData: Boolean) {
+        job(
+            "app.delete", JsonPrimitive(name),
+            buildJsonObject {
+                put("remove_images", true)
+                put("remove_ix_volumes", withData)
+            },
+        )
+    }
+
+    /** The folders inside one, to choose where something goes. */
+    suspend fun folders(path: String): List<String> {
+        val filters = buildJsonArray {
+            add(buildJsonArray {
+                add("type")
+                add("=")
+                add("DIRECTORY")
+            })
+        }
+        val found = rpc.call("filesystem.listdir", JsonPrimitive(path), filters, select(listOf("name", "type"))) as JsonArray
+        return found.mapNotNull { (it as? JsonObject)?.text("name") }.sortedBy { it.lowercase() }
+    }
+
+    /** Every part of the API, for the advanced mode. */
+    suspend fun apiServices(): List<ApiService> = rpc.call("core.get_services", timeoutMillis = SLOW).jsonObject.map { (name, it) ->
+        val service = it as JsonObject
+        ApiService(
+            name,
+            when (service.text("type")) {
+                "crud" -> ApiService.Kind.LIST
+                "config" -> ApiService.Kind.SETTINGS
+                else -> ApiService.Kind.OTHER
+            },
+            service.child("config")?.text("cli_description").orEmpty(),
+        )
+    }.sortedBy { it.name }
+
+    /** What a part of the API can do, as far as this user is allowed to. */
+    suspend fun apiMethods(service: String): List<ApiMethod> =
+        rpc.call("core.get_methods", JsonPrimitive(service), timeoutMillis = SLOW).jsonObject
+            .mapNotNull { (name, it) -> (it as? JsonObject)?.let { method -> apiMethod(name, method) } }
+            .sortedBy { it.name }
+
+    private suspend fun jobResult(id: JsonElement): JsonElement {
+        val filters = buildJsonArray {
+            add(buildJsonArray {
+                add("id")
+                add("=")
+                add(id)
+            })
+        }
+        val job = (rpc.call("core.get_jobs", filters, select(listOf("id", "result"))) as? JsonArray)?.firstOrNull() as? JsonObject
+        return job?.get("result") ?: JsonNull
+    }
+
+    /** The first things of a list, or the settings as its only element. */
+    suspend fun contents(method: ApiMethod): List<JsonObject> {
+        val answer = if (method.lists) {
+            callMethod(method, listOf(JsonArray(emptyList()), buildJsonObject { put("limit", CONTENTS_LIMIT) }))
+        } else {
+            callMethod(method, emptyList())
+        }
+        return if (answer is JsonArray) answer.filterIsInstance<JsonObject>() else listOfNotNull(answer as? JsonObject)
+    }
+
+    /** Calls any method. In read-only mode, only those known to change nothing. */
+    suspend fun callMethod(method: ApiMethod, arguments: List<JsonElement>, progress: (Job) -> Unit = {}): JsonElement = when {
+        readOnly && !method.reads -> throw ReadOnlyException()
+        method.job -> job(method.name, *arguments.toTypedArray(), progress = progress).let { id ->
+            if (id == JsonNull) id else jobResult(id)
+        }
+        else -> rpc.call(method.name, *arguments.toTypedArray(), timeoutMillis = SLOW)
+    }
 
     suspend fun upgradeSummary(name: String): UpgradeSummary =
         NasJson.decodeFromJsonElement(rpc.call("app.upgrade_summary", JsonPrimitive(name)))
@@ -484,10 +638,10 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         return NasJson.decodeFromJsonElement(rpc.call("core.get_jobs", filters, JsonObject(options + select(JOB_FIELDS))))
     }
 
-    /** Starts a job and waits until it ends. */
-    private suspend fun job(method: String, vararg params: JsonElement) {
+    /** Starts a job and waits until it ends. Gives its id, or null if there was none. */
+    private suspend fun job(method: String, vararg params: JsonElement, progress: (Job) -> Unit = {}): JsonElement {
         if (readOnly) throw ReadOnlyException()
-        val id = rpc.call(method, *params) as? JsonPrimitive ?: return
+        val id = rpc.call(method, *params) as? JsonPrimitive ?: return JsonNull
         val filters = buildJsonArray {
             add(buildJsonArray {
                 add("id")
@@ -497,11 +651,12 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         }
         try {
             while (true) {
-                val job = queryJobs(filters, JsonObject(emptyMap())).firstOrNull() ?: return
+                val job = queryJobs(filters, JsonObject(emptyMap())).firstOrNull() ?: return JsonNull
                 if (!job.active) {
                     if (job.state != "SUCCESS") throw JobException(job.error ?: job.state)
-                    return
+                    return id
                 }
+                progress(job)
                 delay(700)
             }
         } catch (e: IOException) {
@@ -540,29 +695,35 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         rpc.call(method, *params)
     }
 
-    private companion object {
-        const val REALTIME = "reporting.realtime"
-        const val ALERTS = "alert.list"
-        const val SLOW = 120_000L
-        val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
-        val JOB_FIELDS = listOf(
+    companion object {
+        /** More than this would take too long to go through by hand. */
+        const val CONTENTS_LIMIT = 200
+
+        private const val REALTIME = "reporting.realtime"
+        private const val ALERTS = "alert.list"
+        private const val SLOW = 120_000L
+        private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+        private val CATALOG_FIELDS = listOf(
+            "name", "title", "description", "train", "categories", "installed", "recommended", "home", "latest_app_version", "healthy",
+        )
+        private val JOB_FIELDS = listOf(
             "id", "method", "description", "state", "progress", "error", "abortable", "transient",
             "time_started", "time_finished",
         )
-        val LOCAL = buildJsonArray {
+        private val LOCAL = buildJsonArray {
             add(buildJsonArray {
                 add("local")
                 add("=")
                 add(true)
             })
         }
-        val USER_FIELDS = listOf(
+        private val USER_FIELDS = listOf(
             "id", "uid", "username", "full_name", "builtin", "immutable", "smb", "locked", "password_disabled", "groups", "roles",
         )
-        val GROUP_FIELDS = listOf("id", "gid", "name", "builtin", "users", "roles")
+        private val GROUP_FIELDS = listOf("id", "gid", "name", "builtin", "users", "roles")
 
         /** Just what is shown: the rest includes passwords and keys of the cloud. */
-        val BACKUP_FIELDS = run {
+        private val BACKUP_FIELDS = run {
             val cloud = listOf(
                 "id", "enabled", "schedule", "job", "description", "path", "credentials.name", "attributes.bucket", "attributes.folder",
             )

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.AppContainer
 import com.vgege.nasmanager.core.api.AppWorkloads
+import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
@@ -35,17 +36,22 @@ import com.vgege.nasmanager.core.api.Topology
 import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.VdevStats
+import com.vgege.nasmanager.core.form.questionField
 import com.vgege.nasmanager.core.rpc.CertificateInfo
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.data.FormDraft
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
+import com.vgege.nasmanager.data.Outcome
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ui.AlertsScreen
 import com.vgege.nasmanager.ui.AppsScreen
 import com.vgege.nasmanager.ui.BackupsScreen
+import com.vgege.nasmanager.ui.CatalogScreen
 import com.vgege.nasmanager.ui.ConnectedContent
 import com.vgege.nasmanager.ui.DashboardScreen
+import com.vgege.nasmanager.ui.FormScreen
 import com.vgege.nasmanager.ui.JobsScreen
 import com.vgege.nasmanager.ui.MachinesScreen
 import com.vgege.nasmanager.ui.MainScaffold
@@ -61,6 +67,9 @@ import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.Tab
 import com.vgege.nasmanager.ui.UsersScreen
 import com.vgege.nasmanager.ui.appKey
+import com.vgege.nasmanager.widget.NasWidget
+import com.vgege.nasmanager.widget.PoolSummary
+import com.vgege.nasmanager.widget.WidgetData
 import java.io.File
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.buildJsonObject
@@ -134,7 +143,72 @@ class ScreenshotTest {
         onAction = { app, action -> done += "${app.name} $action" },
         onOpenUrl = { done += it },
         onShell = { app, container -> done += "${app.name} ${container.id}" },
+        onConfigure = { done += "${it.name} configure" },
+        onDelete = { app, withData -> done += "${app.name} delete $withData" },
     )
+
+    private fun question(text: String) = questionField(kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
+
+    @Test
+    fun installForm() {
+        val fields = listOf(
+            question("""{"variable": "TZ", "label": "Zona horaria", "schema": {"type": "string", "default": "Europe/Madrid", "enum": [{"value": "Europe/Madrid", "description": "Europe/Madrid"}]}}"""),
+            question(
+                """{"variable": "web", "label": "Página web", "description": "Cómo se llega a ella desde tu red.", "schema": {"type": "dict", "attrs": [
+                    {"variable": "port", "label": "Puerto", "schema": {"type": "int", "default": 30080, "required": true}},
+                    {"variable": "password", "label": "Contraseña", "schema": {"type": "string", "private": true, "required": true}},
+                    {"variable": "https", "label": "Usar HTTPS", "schema": {"type": "boolean", "default": true}}]}}""",
+            ),
+            question(
+                """{"variable": "folders", "label": "Carpetas", "schema": {"type": "list", "default": ["/mnt/tank/media"], "items": [
+                    {"variable": "path", "label": "Carpeta", "schema": {"type": "hostpath", "required": true}}]}}""",
+            ),
+        )
+        val draft = FormDraft("Instalar Fototeca", listOf("Configuración" to fields), "Instalar", "Versión 3.1.") { _, _ -> Outcome("") }
+        shoot("install") { FormScreen(draft, { Section() }, {}, {}) }
+    }
+
+    @Test
+    fun catalog() = shoot("catalog") {
+        CatalogScreen(
+            Section(
+                listOf(
+                    CatalogApp("jellyfin", "Jellyfin", "Vídeo y música en casa.", "community", listOf("media"), installed = true, version = "10.9.12"),
+                    CatalogApp("nextcloud", "Nextcloud", "Ficheros, calendario y contactos.", categories = listOf("productivity"), version = "32.0"),
+                ),
+            ),
+            setOf("catalog:stable/nextcloud"), false, {}, {},
+        )
+    }
+
+    @Test
+    fun widget() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.setTheme(R.style.Theme_NasManager)
+        val data = WidgetData(
+            listOf(PoolSummary("tank", true, 0.62f, 3_400_000_000_000), PoolSummary("copias", true, 0.31f, 1_200_000_000_000)),
+            listOf("Hay una actualización de TrueNAS"), at = System.currentTimeMillis(),
+        )
+        fun draw(data: WidgetData, height: Int): Pair<Bitmap, android.view.View> {
+            val view = NasWidget.views(context, 1, server, data, height).apply(context, android.widget.FrameLayout(context))
+            val density = context.resources.displayMetrics.density
+            val exactly = { dp: Int -> android.view.View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), android.view.View.MeasureSpec.EXACTLY) }
+            view.measure(exactly(260), exactly(height))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) } to view
+        }
+        val (picture, view) = draw(data, 180)
+        File("build/screenshots/widget.png").apply { parentFile!!.mkdirs() }.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals(android.view.View.VISIBLE, view.findViewById<android.view.View>(R.id.pool2).visibility)
+        assertEquals(android.view.View.GONE, view.findViewById<android.view.View>(R.id.pool3).visibility)
+        // Whatever its size, when it was true is never cut off.
+        listOf(110, 140, 180, 250).forEach { height ->
+            val time = draw(data, height).second.findViewById<android.view.View>(R.id.time)
+            assertEquals("$height", true, time.bottom <= (time.parent as android.view.View).height && time.height > 0)
+        }
+        val old = draw(data.copy(failure = "x", at = 1_000), 180).second.findViewById<android.widget.TextView>(R.id.time).text
+        assertEquals(true, old.startsWith("Sin conexión · datos de"))
+    }
 
     private val done = mutableListOf<String>()
 

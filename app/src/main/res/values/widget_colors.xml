@@ -1,0 +1,10 @@
+<resources>
+    <color name="widget_background">#FFFFFFFF</color>
+    <color name="widget_text">#FF12202A</color>
+    <color name="widget_dim">#FF50606B</color>
+    <color name="widget_accent">#FF00658A</color>
+    <color name="widget_track">#FFDCE6EC</color>
+    <color name="widget_good">#FF15803D</color>
+    <color name="widget_warning">#FF9A5B00</color>
+    <color name="widget_bad">#FFBA1A1A</color>
+</resources>

@@ -3,6 +3,8 @@ package com.vgege.nasmanager.data
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vgege.nasmanager.core.api.Alert
+import com.vgege.nasmanager.core.api.ApiMethod
+import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.JobDetachedException
@@ -17,6 +19,7 @@ import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.UpgradeSummary
+import com.vgege.nasmanager.core.form.at
 import com.vgege.nasmanager.core.rpc.CertificateInfo
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
@@ -38,6 +41,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -48,6 +53,9 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 
 /** A piece of the screen that loads, and fails, on its own. */
 data class Section<out T>(val value: T? = null, val error: String? = null)
@@ -138,6 +146,106 @@ class NasViewModel(private val store: Store) : ViewModel() {
         .catch { emit(Section(error = describe(it))) }
         .conflate()
         .flowOn(Dispatchers.IO)
+
+    /** What does not change while connected, asked for once. */
+    private fun <T> once(ask: suspend TrueNasApi.() -> T): Flow<Section<T>> = api.flatMapLatest { current ->
+        flow {
+            emit(Section())
+            if (current != null) emit(load { current.ask() })
+        }
+    }.flowOn(Dispatchers.IO)
+
+    val catalog = live(600_000) { catalog() }
+
+    // Advanced mode
+
+    val apiServices = once { apiServices() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
+
+    private val _service = MutableStateFlow<ApiService?>(null)
+    val service: StateFlow<ApiService?> = _service.asStateFlow()
+
+    fun openService(service: ApiService?) {
+        _service.value = service
+    }
+
+    /** What the open service can do. */
+    val methods: StateFlow<Section<List<ApiMethod>>> = _service
+        .flatMapLatest { service -> if (service == null) flowOf(Section()) else once { apiMethods(service.name) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
+
+    /** What the open service keeps, if that can be listed. */
+    val contents: StateFlow<Section<List<JsonObject>>> = methods.flatMapLatest { section ->
+        val reader = section.value?.let { list -> list.find { it.action == "config" && it.parameters.isEmpty() } ?: list.find { it.lists } }
+        if (reader == null) flowOf(Section(error = section.error)) else watch(30_000) { contents(reader) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
+
+    // Forms. Kept here because filling one in may take leaving the app, which drops the connection.
+
+    private val _form = MutableStateFlow<FormDraft?>(null)
+    val form: StateFlow<FormDraft?> = _form.asStateFlow()
+
+    private val _answer = MutableStateFlow<Answer?>(null)
+    val answer: StateFlow<Answer?> = _answer.asStateFlow()
+
+    fun openForm(draft: FormDraft) {
+        _form.value = draft
+    }
+
+    fun closeForm() {
+        _form.value = null
+    }
+
+    fun closeAnswer() {
+        _answer.value = null
+    }
+
+    /** Opens a form that needs something from the NAS first. */
+    fun prepare(key: String, make: suspend TrueNasApi.() -> FormDraft) {
+        if (key in _busy.value) return
+        _busy.update { it + key }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                openForm(connected().make())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.send(Notice(describe(e), failed = true))
+            } finally {
+                _busy.update { it - key }
+            }
+        }
+    }
+
+    /** Sends a form, which stays open until it goes well. */
+    fun submit(draft: FormDraft) {
+        if (draft.sending != null) return
+        draft.sending = ""
+        draft.error = null
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val outcome = draft.submit(connected(), draft) { job -> draft.sending = progressText(job) }
+                if (_form.value === draft) _form.value = null
+                if (outcome.answer != null) _answer.value = Answer(draft.title, outcome.answer)
+                _messages.send(Notice(outcome.done, failed = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val problem = describe(e) { path -> draft.root.at(path)?.label }
+                draft.error = problem
+                // Closed meanwhile, there is no other place to say it.
+                if (_form.value !== draft) _messages.send(Notice(problem, failed = true))
+            } finally {
+                draft.sending = null
+            }
+            refresh.update { it + 1 }
+        }
+    }
+
+    suspend fun folders(path: String): Section<List<String>> = withContext(Dispatchers.IO) { load { connected().folders(path) } }
+
+    /** The connection, giving it time to come back when the app has just been returned to. */
+    private suspend fun connected(): TrueNasApi =
+        withTimeoutOrNull(15_000) { api.filterNotNull().first() } ?: throw JobException("Sin conexión con el NAS")
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
 
@@ -290,12 +398,15 @@ class NasViewModel(private val store: Store) : ViewModel() {
 class Notice(val text: String, val failed: Boolean)
 
 /** TrueNAS starts its messages with a code such as `[EFAULT]`, and then the field at fault, such as `user_create.username`. */
-private val ERRNO = Regex("^\\[E[A-Z]+] ([a-z0-9_]+(\\.[a-z0-9_]+)+: )?", RegexOption.MULTILINE)
+private val ERRNO = Regex("^\\[E[A-Z]+] (?:([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+): )?", RegexOption.MULTILINE)
 
-private fun clean(message: String?) = message.orEmpty().replace(ERRNO, "").trim()
+private fun clean(message: String?, label: (List<String>) -> String?) = message.orEmpty().replace(ERRNO) { match ->
+    match.groupValues[1].takeIf { it.isNotEmpty() }?.let { label(it.split('.').drop(1)) }?.let { "«$it»: " }.orEmpty()
+}.trim()
 
-fun describe(e: Throwable): String = when (e) {
-    is JobException -> clean(e.message)
+/** @param label the name on screen of the field at a path, if it is there. */
+fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String = when (e) {
+    is JobException -> clean(e.message, label)
     is JobDetachedException -> "Se ha perdido la conexión, pero la tarea sigue en el NAS"
     is ShellDeniedException -> "Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado"
     is UntrustedCertificateException -> "El certificado del NAS no está aceptado. Abre el panel para revisarlo"
@@ -308,7 +419,7 @@ fun describe(e: Throwable): String = when (e) {
     is RpcException -> when {
         e.notAuthorized -> "Tu usuario no tiene permiso para esto"
         e.methodMissing -> "Tu versión de TrueNAS no ofrece esta función"
-        else -> clean(e.message)
+        else -> clean(e.message, label)
     }
     is java.net.UnknownHostException -> "No se encuentra el servidor. Revisa la dirección y que estés en la misma red o VPN"
     is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->

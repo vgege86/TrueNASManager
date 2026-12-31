@@ -51,6 +51,7 @@ class MockNas(
     private var scrubbing = false
     private val workloads = MockWorkloads(release)
     private val administration = MockAdministration(release)
+    private val advanced = MockAdvanced(release, workloads)
     private val tokens = CopyOnWriteArrayList<String>()
 
     /** Options received by the web shell, and the sizes it was given. */
@@ -64,7 +65,7 @@ class MockNas(
     val port get() = server.port
 
     /** The parameters last given to a method that changes something. */
-    fun sent(method: String): JsonArray = administration.sent.getValue(method)
+    fun sent(method: String): JsonArray = administration.sent[method] ?: advanced.sent.getValue(method)
 
     init {
         val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -233,7 +234,7 @@ class MockNas(
         "auth.generate_token" -> JsonPrimitive("token-${tokens.size}-${System.nanoTime()}".also { tokens += it })
         "core.unsubscribe" -> JsonNull
         "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
-        else -> administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
+        else -> advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
     }
 
     private fun realtime(): String {

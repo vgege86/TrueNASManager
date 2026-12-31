@@ -23,3 +23,6 @@ dependencies {
     testImplementation(libs.eddsa)
     testRuntimeOnly(libs.slf4j.nop)
 }
+
+// Most of them spend their time waiting for the simulated NAS.
+tasks.test { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }

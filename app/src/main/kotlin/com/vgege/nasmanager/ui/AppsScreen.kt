@@ -54,7 +54,10 @@ fun AppsScreen(
     onAction: (NasApp, AppAction) -> Unit,
     onOpenUrl: (String) -> Unit,
     onShell: (NasApp, AppContainer) -> Unit,
+    onConfigure: (NasApp) -> Unit,
+    onDelete: (NasApp, Boolean) -> Unit,
 ) {
+    var deleting by remember { mutableStateOf<NasApp?>(null) }
     var request by remember { mutableStateOf<AppRequest?>(null) }
     var reading by remember { mutableStateOf<Pair<NasApp, AppContainer>?>(null) }
 
@@ -72,7 +75,7 @@ fun AppsScreen(
         }
     }
 
-    ItemList(apps, "No hay apps instaladas, o el servicio de apps no está configurado.", key = { it.name }) { app ->
+    ItemList(apps, "No hay apps instaladas. En «Catálogo» puedes elegir una.", key = { it.name }) { app ->
         val working = appKey(app.name) in busy
         ItemCard(
             title = app.title,
@@ -102,14 +105,25 @@ fun AppsScreen(
                 if (app.containers.isNotEmpty()) add(MenuItem("Ver registros") { withContainer(app, app.containers, forShell = false) })
                 if (!readOnly && app.running.isNotEmpty()) add(MenuItem("Abrir consola") { withContainer(app, app.running, forShell = true) })
                 if (!readOnly && !working) {
+                    add(MenuItem("Configurar") { onConfigure(app) })
                     if (!app.stopped) {
                         add(MenuItem("Reiniciar") { request = AppRequest.Act(app, AppAction.Restart) })
                         add(MenuItem("Volver a desplegar") { request = AppRequest.Act(app, AppAction.Redeploy) })
                         add(MenuItem("Detener") { request = AppRequest.Act(app, AppAction.Stop) })
                     }
+                    add(MenuItem("Borrar", dangerous = true) { deleting = app })
                 }
             },
         )
+    }
+
+    deleting?.let { app ->
+        var withData by remember { mutableStateOf(false) }
+        FormDialog("Borrar ${app.title}", "Borrar", valid = true, { deleting = null }, { onDelete(app, withData) }) {
+            Text("Se eliminará del NAS. Las carpetas tuyas que use no se tocan.")
+            Check("Borrar también los datos del espacio propio de la app", withData) { withData = it }
+            if (withData) Text("Esos datos no se podrán recuperar.", color = Status.bad)
+        }
     }
 
     when (val current = request) {
