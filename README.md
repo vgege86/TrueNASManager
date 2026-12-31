@@ -72,7 +72,8 @@ un lugar seguro y no lo subas al repositorio.
 ## Seguridad
 
 Las claves y contraseñas se guardan cifradas con una clave del Android Keystore y quedan fuera de las copias de
-seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado, y no oculta el widget.
+seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado, y no oculta el widget ni
+los avisos.
 
 El modo de solo lectura vale también para el modo avanzado: solo deja pasar las consultas que se sabe que no cambian
 nada.
