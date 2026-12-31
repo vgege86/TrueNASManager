@@ -176,7 +176,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     /** What the open service keeps, if that can be listed. */
     val contents: StateFlow<Section<List<JsonObject>>> = methods.flatMapLatest { section ->
         val reader = section.value?.let { list -> list.find { it.action == "config" && it.parameters.isEmpty() } ?: list.find { it.lists } }
-        if (reader == null) flowOf(Section(error = section.error)) else watch(30_000) { contents(reader) }
+        // Without permission to read it, it is not among the methods.
+        if (reader == null) flowOf(Section(section.value?.let { emptyList() }, section.error)) else watch(30_000) { contents(reader) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
 
     // Forms. Kept here because filling one in may take leaving the app, which drops the connection.

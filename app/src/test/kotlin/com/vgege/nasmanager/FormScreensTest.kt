@@ -227,6 +227,17 @@ class FormScreensTest {
     }
 
     @Test
+    fun settingsThatCannotBeReadSaySo() {
+        val nothing = object : ServiceActions {
+            override fun open(method: ApiMethod, known: Map<String, JsonElement>) = Unit
+            override fun update(method: ApiMethod, id: JsonElement?, current: JsonObject) = Unit
+            override fun delete(method: ApiMethod, id: JsonElement, title: String) = Unit
+        }
+        show { ServiceScreen(Section(emptyList()), Section(emptyList()), settings = true, readOnly = false, nothing) }
+        compose.onNodeWithText("Tu usuario no puede ver estos ajustes").assertExists()
+    }
+
+    @Test
     fun theCatalogIsSearched() {
         val catalog = runBlocking { api.catalog() }
         val chosen = mutableListOf<String>()

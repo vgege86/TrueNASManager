@@ -121,7 +121,11 @@ fun ServiceScreen(
             item {
                 Panel(title = "Ajustes") {
                     SectionContent(contents) { values ->
-                        val current = values.firstOrNull() ?: return@SectionContent
+                        val current = values.firstOrNull()
+                        if (current == null) {
+                            Text("Tu usuario no puede ver estos ajustes")
+                            return@SectionContent
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Values(current)
                             method("update")?.let { Button({ actions.update(it, null, current) }) { Text("Editar") } }
