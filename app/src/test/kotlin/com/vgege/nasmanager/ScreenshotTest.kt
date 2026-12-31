@@ -43,6 +43,7 @@ import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ui.AlertsScreen
 import com.vgege.nasmanager.ui.AppsScreen
+import com.vgege.nasmanager.ui.BackupsScreen
 import com.vgege.nasmanager.ui.ConnectedContent
 import com.vgege.nasmanager.ui.DashboardScreen
 import com.vgege.nasmanager.ui.JobsScreen
@@ -50,12 +51,15 @@ import com.vgege.nasmanager.ui.MachinesScreen
 import com.vgege.nasmanager.ui.MainScaffold
 import com.vgege.nasmanager.ui.MoreScreen
 import com.vgege.nasmanager.ui.NasTheme
+import com.vgege.nasmanager.ui.NetworkScreen
 import com.vgege.nasmanager.ui.ServerFormScreen
 import com.vgege.nasmanager.ui.ServicesScreen
+import com.vgege.nasmanager.ui.SharesScreen
 import com.vgege.nasmanager.ui.SnapshotActions
 import com.vgege.nasmanager.ui.SnapshotsScreen
 import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.Tab
+import com.vgege.nasmanager.ui.UsersScreen
 import com.vgege.nasmanager.ui.appKey
 import java.io.File
 import kotlinx.coroutines.flow.flowOf
@@ -224,6 +228,22 @@ class ScreenshotTest {
             false,
         ) {}
     }
+
+    @Test
+    fun shares() = shoot("carpetas") { SharesScreen(Samples.shares, Samples.services, Samples.datasets, emptySet(), false, stub()) }
+
+    @Test
+    fun users() = shoot("usuarios") { UsersScreen(Section(Samples.users), Section(Samples.groups), "demo", emptySet(), false, stub()) }
+
+    @Test
+    fun backups() = shoot("copias") { BackupsScreen(Samples.backups, Samples.datasets, emptySet(), false, stub()) }
+
+    @Test
+    fun network() = shoot("red") { NetworkScreen(Section(Samples.network), emptySet(), false) { _, _ -> } }
+
+    /** For screens whose buttons are not pressed. */
+    private inline fun <reified T> stub(): T =
+        java.lang.reflect.Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> null } as T
 
     @Test
     fun rollbackWarnsAboutNewerSnapshots() {

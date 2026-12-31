@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -243,6 +245,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
                 putJsonArray("properties") {
                     add("used")
                     add("available")
+                    add("mountpoint")
                 }
             }
         }
@@ -255,6 +258,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
                 isVolume = dataset.text("type") == "VOLUME",
                 used = dataset.parsedLong("used"),
                 available = dataset.parsedLong("available"),
+                path = dataset.text("mountpoint")?.takeIf { it.startsWith("/mnt/") && dataset.text("locked") != "true" },
             )
             (dataset["children"] as? JsonArray)?.forEach(::visit)
         }
@@ -327,6 +331,144 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         { rpc.call("zfs.snapshot.$action", *params, timeoutMillis = SLOW) },
     )
 
+    suspend fun shares(kind: ShareKind): List<Share> =
+        NasJson.decodeFromJsonElement<List<ShareEntry>>(rpc.call("${kind.namespace}.query"))
+            .map { it.toShare(kind) }.sortedBy { it.name.lowercase() }
+
+    suspend fun setShareEnabled(share: Share, enable: Boolean) =
+        change("${share.kind.namespace}.update", JsonPrimitive(share.id), buildJsonObject { put("enabled", enable) })
+
+    /** The files stay. */
+    suspend fun deleteShare(share: Share) = change("${share.kind.namespace}.delete", JsonPrimitive(share.id))
+
+    suspend fun createSmbShare(name: String, path: String) = change(
+        "sharing.smb.create",
+        buildJsonObject {
+            put("name", name)
+            put("path", path)
+        },
+    )
+
+    /** @param networks who may connect, as `192.168.1.0/24`; empty means everybody. */
+    suspend fun createNfsShare(path: String, networks: List<String>, readOnly: Boolean) = change(
+        "sharing.nfs.create",
+        buildJsonObject {
+            put("path", path)
+            put("networks", JsonArray(networks.map(::JsonPrimitive)))
+            put("ro", readOnly)
+        },
+    )
+
+    /** With the permissions that suit how it will be shared. Returns its path. */
+    suspend fun createDataset(name: String, sharedAs: ShareKind): String {
+        if (readOnly) throw ReadOnlyException()
+        val created = rpc.call(
+            "pool.dataset.create",
+            buildJsonObject {
+                put("name", name)
+                put("share_type", sharedAs.name)
+            },
+            timeoutMillis = SLOW,
+        ) as? JsonObject
+        return created?.text("mountpoint") ?: "/mnt/$name"
+    }
+
+    /** Local ones. Password hashes, which come by default, are not asked for. */
+    suspend fun users(): List<NasUser> =
+        NasJson.decodeFromJsonElement<List<NasUser>>(rpc.call("user.query", LOCAL, select(USER_FIELDS), timeoutMillis = SLOW))
+            .filter { it.shown }.sortedBy { it.username.lowercase() }
+
+    suspend fun groups(): List<NasGroup> =
+        NasJson.decodeFromJsonElement<List<NasGroup>>(rpc.call("group.query", LOCAL, select(GROUP_FIELDS), timeoutMillis = SLOW))
+            .sortedBy { it.name.lowercase() }
+
+    /** @param smb whether shared folders will let them in. */
+    suspend fun createUser(username: String, fullName: String, password: String, smb: Boolean) = change(
+        "user.create",
+        buildJsonObject {
+            put("username", username)
+            put("full_name", fullName)
+            put("password", password)
+            put("smb", smb)
+            put("group_create", true)
+        },
+    )
+
+    suspend fun setPassword(user: NasUser, password: String) = updateUser(user) {
+        put("password", password)
+        if (user.passwordDisabled) put("password_disabled", false)
+    }
+
+    suspend fun setUserLocked(user: NasUser, locked: Boolean) = updateUser(user) { put("locked", locked) }
+
+    /** Replaces them all, so [groups] must include the ones to keep. */
+    suspend fun setUserGroups(user: NasUser, groups: Collection<Long>) =
+        updateUser(user) { put("groups", JsonArray(groups.map(::JsonPrimitive))) }
+
+    private suspend fun updateUser(user: NasUser, changes: JsonObjectBuilder.() -> Unit) =
+        change("user.update", JsonPrimitive(user.id), buildJsonObject(changes))
+
+    /** Their own group goes too if nobody else is in it. */
+    suspend fun deleteUser(user: NasUser) = change("user.delete", JsonPrimitive(user.id))
+
+    suspend fun createGroup(name: String) = change("group.create", buildJsonObject { put("name", name) })
+
+    /** Its members stay. */
+    suspend fun deleteGroup(group: NasGroup) = change("group.delete", JsonPrimitive(group.id))
+
+    suspend fun backupTasks(kind: BackupKind): List<BackupTask> {
+        val answer = rpc.call("${kind.namespace}.query", JsonArray(emptyList()), select(BACKUP_FIELDS.getValue(kind)), timeoutMillis = SLOW)
+        return NasJson.decodeFromJsonElement<List<BackupEntry>>(answer).map { it.toTask(kind) }.sortedBy { it.name.lowercase() }
+    }
+
+    /** Only starts it: it may take hours, and its progress is in [backupTasks]. */
+    suspend fun runBackup(task: BackupTask) = change("${task.kind.namespace}.${task.kind.run}", JsonPrimitive(task.id))
+
+    suspend fun setBackupEnabled(task: BackupTask, enable: Boolean) =
+        change("${task.kind.namespace}.update", JsonPrimitive(task.id), buildJsonObject { put("enabled", enable) })
+
+    suspend fun createSnapshotTask(plan: SnapshotPlan) = change(
+        "pool.snapshottask.create",
+        buildJsonObject {
+            put("dataset", plan.dataset)
+            put("recursive", plan.recursive)
+            put("lifetime_value", plan.retention.value)
+            put("lifetime_unit", plan.retention.unit)
+            putJsonObject("schedule") {
+                put("minute", plan.schedule.minute)
+                put("hour", plan.schedule.hour)
+                put("dom", plan.schedule.dom)
+                put("month", plan.schedule.month)
+                put("dow", plan.schedule.dow)
+            }
+        },
+    )
+
+    /** What it has copied or saved stays. */
+    suspend fun deleteBackup(task: BackupTask) = change("${task.kind.namespace}.delete", JsonPrimitive(task.id))
+
+    suspend fun network(): Network {
+        val summary = NasJson.decodeFromJsonElement<NetworkSummary>(rpc.call("network.general.summary"))
+        return Network(
+            interfaces = NasJson.decodeFromJsonElement<List<InterfaceEntry>>(rpc.call("interface.query"))
+                .map(InterfaceEntry::toInterface).sortedBy { it.name },
+            settings = NasJson.decodeFromJsonElement(rpc.call("network.configuration.config")),
+            gateways = summary.gateways,
+            nameservers = summary.nameservers,
+        )
+    }
+
+    /** Sends only what differs, so that nothing else is validated or restarted. */
+    suspend fun updateNetwork(old: NetworkSettings, new: NetworkSettings) {
+        val before = NasJson.encodeToJsonElement(old).jsonObject
+        // Defaults are left out when encoding, and here an emptied field is precisely a change.
+        val after = NasJson.encodeToJsonElement(new).jsonObject
+        val changes = (before.keys + after.keys).associateWith { after[it] ?: JsonPrimitive("") }.filter { (key, value) -> value != before[key] }
+        if (changes.isNotEmpty()) change("network.configuration.update", JsonObject(changes))
+    }
+
+    private fun select(fields: List<String>) = buildJsonObject { put("select", JsonArray(fields.map(::JsonPrimitive))) }
+
     /** Latest first. Arguments and results are not asked for: they may hold passwords. */
     suspend fun jobs(): List<Job> = queryJobs(
         JsonArray(emptyList()),
@@ -339,8 +481,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     suspend fun abortJob(id: Long) = change("core.job_abort", JsonPrimitive(id))
 
     private suspend fun queryJobs(filters: JsonArray, options: JsonObject): List<Job> {
-        val select = buildJsonArray { JOB_FIELDS.forEach { add(it) } }
-        return NasJson.decodeFromJsonElement(rpc.call("core.get_jobs", filters, JsonObject(options + ("select" to select))))
+        return NasJson.decodeFromJsonElement(rpc.call("core.get_jobs", filters, JsonObject(options + select(JOB_FIELDS))))
     }
 
     /** Starts a job and waits until it ends. */
@@ -408,6 +549,34 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
             "id", "method", "description", "state", "progress", "error", "abortable", "transient",
             "time_started", "time_finished",
         )
+        val LOCAL = buildJsonArray {
+            add(buildJsonArray {
+                add("local")
+                add("=")
+                add(true)
+            })
+        }
+        val USER_FIELDS = listOf(
+            "id", "uid", "username", "full_name", "builtin", "immutable", "smb", "locked", "password_disabled", "groups", "roles",
+        )
+        val GROUP_FIELDS = listOf("id", "gid", "name", "builtin", "users", "roles")
+
+        /** Just what is shown: the rest includes passwords and keys of the cloud. */
+        val BACKUP_FIELDS = run {
+            val cloud = listOf(
+                "id", "enabled", "schedule", "job", "description", "path", "credentials.name", "attributes.bucket", "attributes.folder",
+            )
+            mapOf(
+                BackupKind.SNAPSHOT to listOf("id", "enabled", "schedule", "state", "dataset", "lifetime_value", "lifetime_unit"),
+                BackupKind.REPLICATION to
+                    listOf("id", "enabled", "schedule", "state", "job", "name", "auto", "source_datasets", "target_dataset"),
+                BackupKind.CLOUD_SYNC to cloud + listOf("direction", "transfer_mode"),
+                BackupKind.CLOUD_BACKUP to cloud,
+                BackupKind.RSYNC to listOf(
+                    "id", "enabled", "schedule", "job", "desc", "path", "direction", "remotehost", "remotemodule", "remotepath",
+                ),
+            )
+        }
     }
 }
 

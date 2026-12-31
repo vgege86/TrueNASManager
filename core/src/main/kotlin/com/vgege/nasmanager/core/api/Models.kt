@@ -8,6 +8,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -16,13 +17,14 @@ import kotlinx.serialization.json.longOrNull
 object NasDateSerializer : KSerializer<Long> {
     override val descriptor = PrimitiveSerialDescriptor("NasDate", PrimitiveKind.LONG)
 
-    override fun deserialize(decoder: Decoder): Long {
-        val element = (decoder as JsonDecoder).decodeJsonElement()
-        val value = if (element is JsonObject) element["\$date"] else element
-        return (value as? JsonPrimitive)?.longOrNull ?: 0L
-    }
+    override fun deserialize(decoder: Decoder): Long = nasDate((decoder as JsonDecoder).decodeJsonElement())
 
     override fun serialize(encoder: Encoder, value: Long) = encoder.encodeLong(value)
+}
+
+internal fun nasDate(element: JsonElement): Long {
+    val value = if (element is JsonObject) element["\$date"] else element
+    return (value as? JsonPrimitive)?.longOrNull ?: 0L
 }
 
 @Serializable

@@ -7,6 +7,9 @@ import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.mock.MockNas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -136,12 +139,27 @@ class TrueNasApiTest {
     @Test
     fun `a dropped connection is noticed and later calls fail at once`() = runBlocking {
         val rpc = connect()
+        // Once it answers, the NAS surely knows of this connection.
+        try {
+            rpc.call("core.ping")
+        } catch (_: RpcException) {
+        }
         nas.dropConnections()
         withTimeout(5_000) { rpc.closed.await() }
         try {
             withTimeout(1_000) { rpc.call("system.info") }
             fail()
         } catch (_: java.io.IOException) {
+        }
+    }
+
+    @Test
+    fun `closing while calls are ending does no harm`() = runBlocking {
+        repeat(60) {
+            val rpc = connect()
+            val calls = List(3) { async(Dispatchers.IO) { runCatching { rpc.call("core.ping") } } }
+            rpc.close()
+            withTimeout(5_000) { calls.awaitAll() }
         }
     }
 }

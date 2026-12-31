@@ -45,9 +45,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.BackupKind
+import com.vgege.nasmanager.core.api.BackupTask
+import com.vgege.nasmanager.core.api.NasGroup
+import com.vgege.nasmanager.core.api.NasService
+import com.vgege.nasmanager.core.api.NasUser
 import com.vgege.nasmanager.core.api.ServiceAction
+import com.vgege.nasmanager.core.api.Share
+import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.Snapshot
+import com.vgege.nasmanager.core.api.SnapshotPlan
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
@@ -166,7 +174,7 @@ fun Root(
                                 model.act("Verificación de $pool detenida") { stopScrub(pool) }
                             }
                         }
-                        Tab.More -> MoreTab(model, data, server.readOnly, more) { more = it }
+                        Tab.More -> MoreTab(model, data, server, more) { more = it }
                         else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                     }
                 }
@@ -243,7 +251,8 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
 }
 
 @Composable
-private fun MoreTab(model: NasViewModel, data: NasData, readOnly: Boolean, item: MoreItem?, onItem: (MoreItem?) -> Unit) {
+private fun MoreTab(model: NasViewModel, data: NasData, server: Server, item: MoreItem?, onItem: (MoreItem?) -> Unit) {
+    val readOnly = server.readOnly
     if (item == null) {
         MoreScreen(data.pendingAlerts) { onItem(it) }
         return
@@ -258,6 +267,30 @@ private fun MoreTab(model: NasViewModel, data: NasData, readOnly: Boolean, item:
                 onDismissAlert = { alert -> model.act("Alerta descartada") { dismissAlert(alert.uuid) } },
                 onRestore = { alert -> model.act("Alerta recuperada") { restoreAlert(alert.uuid) } },
             )
+            MoreItem.Shares -> {
+                val smb by model.smbShares.collectAsStateWithLifecycle()
+                val nfs by model.nfsShares.collectAsStateWithLifecycle()
+                val services by model.services.collectAsStateWithLifecycle()
+                val datasets by model.datasets.collectAsStateWithLifecycle()
+                SharesScreen(
+                    mapOf(ShareKind.SMB to smb, ShareKind.NFS to nfs), services.value.orEmpty(), datasets.value.orEmpty(),
+                    busy, readOnly, remember(model) { ModelShareActions(model) },
+                )
+            }
+            MoreItem.Users -> {
+                val users by model.users.collectAsStateWithLifecycle()
+                val groups by model.groups.collectAsStateWithLifecycle()
+                UsersScreen(users, groups, server.username, busy, readOnly, remember(model) { ModelUserActions(model) })
+            }
+            MoreItem.Backups -> {
+                val backups by model.backups.collectAsStateWithLifecycle()
+                val datasets by model.datasets.collectAsStateWithLifecycle()
+                BackupsScreen(backups, datasets.value.orEmpty(), busy, readOnly, remember(model) { ModelBackupActions(model) })
+            }
+            MoreItem.Network -> {
+                val network by model.network.collectAsStateWithLifecycle()
+                NetworkScreen(network, busy, readOnly) { old, new -> model.act("Red actualizada", NETWORK_KEY) { updateNetwork(old, new) } }
+            }
             MoreItem.Services -> {
                 val services by model.services.collectAsStateWithLifecycle()
                 ServicesScreen(
@@ -300,6 +333,58 @@ private class ModelSnapshotActions(private val model: NasViewModel) : SnapshotAc
 
     override fun clone(snapshot: Snapshot, newDataset: String) =
         model.act("Copiado en $newDataset", snapshotKey(snapshot.dataset)) { cloneSnapshot(snapshot.id, newDataset) }
+}
+
+private class ModelShareActions(private val model: NasViewModel) : ShareActions {
+    override fun enable(share: Share, enable: Boolean) =
+        model.act("${share.name} ${if (enable) "activada" else "desactivada"}", shareKey(share)) { setShareEnabled(share, enable) }
+
+    override fun delete(share: Share) = model.act("${share.name} ya no se comparte", shareKey(share)) { deleteShare(share) }
+
+    override fun create(share: NewShare) = model.act("Carpeta compartida", newShareKey(share.kind)) {
+        val path = share.path ?: createDataset(share.dataset, share.kind)
+        when (share.kind) {
+            ShareKind.SMB -> createSmbShare(share.name, path)
+            ShareKind.NFS -> createNfsShare(path, share.networks, share.readOnly)
+        }
+    }
+
+    override fun startService(service: NasService) =
+        model.act("${serviceName(service.service)} iniciado", serviceKey(service)) { controlService(service.service, ServiceAction.START) }
+}
+
+private class ModelUserActions(private val model: NasViewModel) : UserActions {
+    override fun create(username: String, fullName: String, password: String, smb: Boolean) =
+        model.act("Usuario $username creado", "user:new") { createUser(username, fullName, password, smb) }
+
+    override fun setPassword(user: NasUser, password: String) =
+        model.act("Contraseña de ${user.username} cambiada", userKey(user)) { setPassword(user, password) }
+
+    override fun setLocked(user: NasUser, locked: Boolean) =
+        model.act("${user.username} ${if (locked) "bloqueado" else "desbloqueado"}", userKey(user)) { setUserLocked(user, locked) }
+
+    override fun setGroups(user: NasUser, groups: Set<Long>) =
+        model.act("Grupos de ${user.username} guardados", userKey(user)) { setUserGroups(user, groups) }
+
+    override fun delete(user: NasUser) = model.act("${user.username} eliminado", userKey(user)) { deleteUser(user) }
+
+    override fun createGroup(name: String) = model.act("Grupo $name creado", "group:new") { createGroup(name) }
+
+    override fun deleteGroup(group: NasGroup) = model.act("Grupo ${group.name} eliminado", groupKey(group)) { deleteGroup(group) }
+}
+
+private class ModelBackupActions(private val model: NasViewModel) : BackupActions {
+    override fun run(task: BackupTask) =
+        model.act(if (task.kind == BackupKind.SNAPSHOT) "Snapshot pedido" else "Copia en marcha", backupKey(task)) { runBackup(task) }
+
+    override fun stop(task: BackupTask, job: Long) = model.act("Copia detenida", backupKey(task)) { abortJob(job) }
+
+    override fun enable(task: BackupTask, enable: Boolean) =
+        model.act("«${task.name}» ${if (enable) "reanudada" else "pausada"}", backupKey(task)) { setBackupEnabled(task, enable) }
+
+    override fun delete(task: BackupTask) = model.act("«${task.name}» eliminada", backupKey(task)) { deleteBackup(task) }
+
+    override fun plan(plan: SnapshotPlan) = model.act("Snapshots programados", "backup:new") { createSnapshotTask(plan) }
 }
 
 private enum class Power { Reboot, Shutdown }

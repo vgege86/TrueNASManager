@@ -13,6 +13,12 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros.
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
+- Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
+  adecuados.
+- Usuarios y grupos: crear, cambiar contraseñas, bloquear y eliminar.
+- Copias: ver, ejecutar, pausar y eliminar snapshots automáticos, replicación, nube, TrueCloud y rsync. Programar
+  snapshots; las demás se crean en la web de TrueNAS, porque piden credenciales del otro lado.
+- Red: interfaces, nombre, puerta de enlace y DNS. Las direcciones IP solo se ven, para no perder el acceso al NAS.
 - Servicios (SMB, NFS, SSH…): iniciar, detener, reiniciar y arranque automático.
 - Tareas en curso y recientes del NAS, y alertas.
 - Reiniciar y apagar, con confirmación.

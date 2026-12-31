@@ -11,14 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +43,10 @@ import java.time.format.DateTimeFormatter
 
 enum class MoreItem(val label: String, val detail: String, @DrawableRes val icon: Int) {
     Alerts("Alertas", "Avisos del NAS", R.drawable.ic_alerts),
+    Shares("Carpetas compartidas", "Las que se ven desde otros equipos", R.drawable.ic_folder),
+    Users("Usuarios", "Cuentas, contraseñas y grupos", R.drawable.ic_person),
+    Backups("Copias", "Snapshots automáticos, replicación, nube y rsync", R.drawable.ic_backup),
+    Network("Red", "Interfaces, nombre, puerta de enlace y DNS", R.drawable.ic_network),
     Services("Servicios", "SMB, NFS, SSH y demás", R.drawable.ic_list),
     Snapshots("Snapshots", "Crear, restaurar y borrar", R.drawable.ic_storage),
     Jobs("Tareas", "Lo que está haciendo el NAS", R.drawable.ic_dashboard),
@@ -237,10 +238,7 @@ private fun CreateSnapshotDialog(dataset: String, onDismiss: () -> Unit, onCreat
         "Crear snapshot", "Guarda cómo está $dataset ahora mismo.", "Nombre", suggestion, "Crear",
         valid = SNAPSHOT_NAME::matches, onDismiss = onDismiss,
         extra = {
-            Row(Modifier.clickable { recursive = !recursive }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(recursive, { recursive = it })
-                Text("Incluir los datasets que contiene")
-            }
+            Check("Incluir los datasets que contiene", recursive) { recursive = it }
         },
     ) { onCreate(it, recursive) }
 }
@@ -258,19 +256,11 @@ private fun NameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf(suggestion) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text)
-                OutlinedTextField(name, { name = it.trim() }, label = { Text(label) }, singleLine = true, isError = !valid(name))
-                extra()
-            }
-        },
-        confirmButton = { TextButton({ onDismiss(); onConfirm(name) }, enabled = valid(name)) { Text(action) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
-    )
+    FormDialog(title, action, valid(name), onDismiss, { onConfirm(name) }) {
+        Text(text)
+        Field(label, name, valid(name)) { name = it.trim() }
+        extra()
+    }
 }
 
 // Jobs

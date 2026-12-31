@@ -3,6 +3,7 @@ package com.vgege.nasmanager.data
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vgege.nasmanager.core.api.Alert
+import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.JobDetachedException
 import com.vgege.nasmanager.core.api.JobException
@@ -10,6 +11,7 @@ import com.vgege.nasmanager.core.api.LoginException
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
+import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellDeniedException
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
@@ -112,6 +114,14 @@ class NasViewModel(private val store: Store) : ViewModel() {
     val services = live(15_000) { services() }
     val datasets = live(60_000) { datasets() }
     val jobs = live(3_000) { jobs() }
+    val smbShares = live(30_000) { shares(ShareKind.SMB) }
+    val nfsShares = live(30_000) { shares(ShareKind.NFS) }
+    val users = live(60_000) { users() }
+    val groups = live(60_000) { groups() }
+    val network = live(15_000) { network() }
+
+    /** Each kind apart, since a restricted key may see some and not others. */
+    val backups = live(5_000) { BackupKind.entries.associateWith { kind -> load { backupTasks(kind) } } }
 
     fun snapshots(dataset: String): Flow<Section<List<Snapshot>>> = watch(60_000) { snapshots(dataset) }
 
@@ -276,11 +286,13 @@ class NasViewModel(private val store: Store) : ViewModel() {
     }
 }
 
-/** TrueNAS starts its messages with a code such as `[EFAULT]`. */
-private val ERRNO = Regex("^\\[E[A-Z]+] ")
+/** TrueNAS starts its messages with a code such as `[EFAULT]`, and then the field at fault, such as `user_create.username`. */
+private val ERRNO = Regex("^\\[E[A-Z]+] ([a-z0-9_]+(\\.[a-z0-9_]+)+: )?", RegexOption.MULTILINE)
+
+private fun clean(message: String?) = message.orEmpty().replace(ERRNO, "").trim()
 
 fun describe(e: Throwable): String = when (e) {
-    is JobException -> e.message.orEmpty().replace(ERRNO, "")
+    is JobException -> clean(e.message)
     is JobDetachedException -> "Se ha perdido la conexión, pero la tarea sigue en el NAS"
     is ShellDeniedException -> "Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado"
     is UntrustedCertificateException -> "El certificado del NAS no está aceptado. Abre el panel para revisarlo"
@@ -293,7 +305,7 @@ fun describe(e: Throwable): String = when (e) {
     is RpcException -> when {
         e.notAuthorized -> "Tu usuario no tiene permiso para esto"
         e.methodMissing -> "Tu versión de TrueNAS no ofrece esta función"
-        else -> e.message.orEmpty().replace(ERRNO, "")
+        else -> clean(e.message)
     }
     is java.net.UnknownHostException -> "No se encuentra el servidor. Revisa la dirección y que estés en la misma red o VPN"
     is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->

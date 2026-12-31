@@ -18,17 +18,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +55,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
@@ -166,6 +183,88 @@ fun Confirm(
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
     )
+}
+
+/** A dialog to fill in. */
+@Composable
+fun FormDialog(
+    title: String,
+    action: String,
+    valid: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), content = content) },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }, enabled = valid) { Text(action) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** A text field that points out what is wrong, but not that it is still empty. */
+@Composable
+fun Field(label: String, value: String, valid: Boolean = true, hint: String? = null, secret: Boolean = false, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, onChange, Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        supportingText = hint?.let { { Text(it) } },
+        singleLine = true,
+        isError = !valid && value.isNotEmpty(),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+        ),
+    )
+}
+
+@Composable
+fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 6.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, null)
+        Text(label)
+    }
+}
+
+/** A drop-down list to choose one from. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> Choice(label: String, chosen: T?, options: List<T>, name: (T) -> String, onChoose: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(open, { open = it }) {
+        OutlinedTextField(
+            chosen?.let(name).orEmpty(), {},
+            Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            readOnly = true, singleLine = true, label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+        )
+        ExposedDropdownMenu(open, { open = false }) {
+            options.forEach { DropdownMenuItem({ Text(name(it)) }, { open = false; onChoose(it) }) }
+        }
+    }
+}
+
+@Composable
+fun <T> Chips(options: List<T>, chosen: T, name: (T) -> String, onChoose: (T) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { FilterChip(it == chosen, { onChoose(it) }, { Text(name(it)) }) }
+    }
+}
+
+/** What the list below it is of, and how to add one more. */
+@Composable
+fun ListBar(action: String?, onAction: () -> Unit, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { content() }
+        if (action != null) TextButton(onAction) { Text(action) }
+    }
 }
 
 class MenuItem(val label: String, val dangerous: Boolean = false, val onClick: () -> Unit)

@@ -31,9 +31,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /** Answered as an error of the method itself. */
-internal open class Failure(val errname: String, val reason: String)
+internal open class Failure(val errname: String, val reason: String, val code: Int = -32001)
 
-private object NoMethod : Failure("", "")
+private object NoMethod : Failure("", "", -32601)
 
 /** The versions whose API differs in something the app uses. */
 enum class Release { V25_04, V25_10, V26 }
@@ -50,6 +50,7 @@ class MockNas(
     private val dismissed = mutableSetOf<String>()
     private var scrubbing = false
     private val workloads = MockWorkloads(release)
+    private val administration = MockAdministration(release)
     private val tokens = CopyOnWriteArrayList<String>()
 
     /** Options received by the web shell, and the sizes it was given. */
@@ -61,6 +62,9 @@ class MockNas(
     /** Every method called, in order. */
     val calls = CopyOnWriteArrayList<String>()
     val port get() = server.port
+
+    /** The parameters last given to a method that changes something. */
+    fun sent(method: String): JsonArray = administration.sent.getValue(method)
 
     init {
         val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -119,7 +123,7 @@ class MockNas(
                     put("jsonrpc", "2.0")
                     if (answer is Failure) {
                         put("error", buildJsonObject {
-                            put("code", if (answer === NoMethod) -32601 else -32001)
+                            put("code", answer.code)
                             put("message", if (answer === NoMethod) "Method does not exist" else "Method call error")
                             if (answer === NoMethod) return@buildJsonObject
                             put("data", buildJsonObject {
@@ -229,7 +233,7 @@ class MockNas(
         "auth.generate_token" -> JsonPrimitive("token-${tokens.size}-${System.nanoTime()}".also { tokens += it })
         "core.unsubscribe" -> JsonNull
         "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
-        else -> workloads.handle(method, params) ?: NoMethod
+        else -> administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
     }
 
     private fun realtime(): String {

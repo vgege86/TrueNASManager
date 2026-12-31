@@ -96,7 +96,8 @@ class RpcClient private constructor(private val http: OkHttpClient, private val 
     private fun finish(cause: Throwable) {
         closed.complete(cause)
         opened.completeExceptionally(cause)
-        pending.keys.toList().forEach { pending.remove(it)?.completeExceptionally(cause) }
+        // Calls may be ending meanwhile. The map's own iterator bears it, but toList() does not.
+        for (id in pending.keys) pending.remove(id)?.completeExceptionally(cause)
     }
 
     private fun dispatch(message: JsonObject) {
