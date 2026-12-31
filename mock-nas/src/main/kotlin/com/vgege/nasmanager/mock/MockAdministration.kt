@@ -48,7 +48,7 @@ internal class MockAdministration(private val release: Release) {
             {"id": 1, "path": "/mnt/tank/web", "desc": "", "user": "root", "mode": "SSH", "direction": "PULL", "remotehost": "web.example.com",
              "remotemodule": null, "remotepath": "/var/www", "enabled": false, "locked": false,
              "schedule": {"minute": "*/15", "hour": "*", "dom": "*", "month": "*", "dow": "*"},
-             "job": {"id": 9, "method": "rsynctask.run", "state": "SUCCESS", "progress": {"percent": 100, "description": ""}, "error": null, "abortable": false,
+             "job": {"id": null, "logs_path": null, "method": "rsynctask.run", "state": "SUCCESS", "progress": {"percent": 100, "description": ""}, "error": null, "abortable": false,
                      "arguments": [1], "time_started": {"${'$'}date": 1767200000000}, "time_finished": {"${'$'}date": 1767200060000}}}]""",
     ).mapValues { (_, rows) -> json(rows).jsonArray.map { it.jsonObject }.toMutableList() }
 

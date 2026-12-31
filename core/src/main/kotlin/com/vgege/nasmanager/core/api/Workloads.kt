@@ -141,7 +141,8 @@ data class Snapshot(
 
 @Serializable
 data class Job(
-    val id: Long,
+    /** 0 for the last run of a backup before the NAS was restarted: TrueNAS keeps how it ended, but not its id. */
+    val id: Long = 0,
     val method: String = "",
     val description: String? = null,
     val state: String = "",

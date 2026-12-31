@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 
 /** A piece of the screen that loads, and fails, on its own. */
@@ -426,5 +427,6 @@ fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String 
     is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->
         "El servidor no responde. ¿Estás en la misma red o con la VPN activada?"
     is java.net.ProtocolException -> "El servidor no ofrece la API necesaria. Hace falta TrueNAS 25.04 o posterior"
+    is SerializationException -> "La app no ha entendido la respuesta de TrueNAS (${e.message.orEmpty().lineSequence().first().take(200)})"
     else -> "Conexión perdida (${e.message ?: e.javaClass.simpleName})"
 }
