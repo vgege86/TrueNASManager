@@ -5,15 +5,20 @@ API JSON-RPC sobre WebSocket: no hay servidor intermedio ni cuenta.
 
 Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afiliada a TrueNAS ni a iXsystems.
 
-## Qué hace la versión 0.1
+## Qué hace
 
 - Varios NAS, con modo de solo lectura por cada uno.
 - Panel en directo: CPU, temperatura, memoria, red y discos.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
-- Alertas: ver, descartar y recuperar.
+- Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros.
+- Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
+- Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
+- Servicios (SMB, NFS, SSH…): iniciar, detener, reiniciar y arranque automático.
+- Tareas en curso y recientes del NAS, y alertas.
 - Reiniciar y apagar, con confirmación.
 - Consola SSH: varias sesiones que siguen abiertas en segundo plano, teclas especiales, comandos guardados,
   acceso con contraseña o con clave creada en el móvil.
+- Shell de TrueNAS, y consola de cada app, máquina o contenedor, sin activar el servicio SSH.
 
 ## Instalar
 
@@ -42,6 +47,9 @@ un lugar seguro y no lo subas al repositorio.
   siempre ese mismo.
 - **SSH:** activa el servicio en *System → Services*. Si usas clave, copia la clave pública de la app en
   *Credentials → Users → tu usuario → Authorized Keys*.
+- **Shell de TrueNAS y de las apps:** usa la clave API. El usuario necesita un privilegio con *Web Shell* activado
+  (*Credentials → Groups → Privileges*); el administrador ya lo tiene. La consola de una máquina virtual muestra su
+  puerto serie, así que el sistema invitado tiene que usarlo.
 - **Fuera de casa:** usa una VPN (Tailscale, WireGuard). No abras el NAS a internet.
 
 ## Seguridad
@@ -60,7 +68,7 @@ seguridad. El bloqueo con huella protege la entrada a la app; no añade otra cap
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest   # pruebas; deja capturas en app/build/screenshots
 ./gradlew :app:assembleDebug
-./gradlew :mock-nas:run                       # NAS simulado en el puerto 8443
+./gradlew :mock-nas:run                       # NAS simulado en el puerto 8443 (--args="8443 V26" para otra versión)
 ```
 
 Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` y clave API `1-demo`.

@@ -43,7 +43,7 @@ class SshService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_terminal)
-            .setContentTitle("Consola SSH abierta")
+            .setContentTitle("Consola abierta")
             .setContentText("La sesión sigue activa en segundo plano")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Cerrar todas", close).build())

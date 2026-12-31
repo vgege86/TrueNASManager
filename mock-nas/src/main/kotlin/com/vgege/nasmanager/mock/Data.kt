@@ -21,7 +21,13 @@ internal const val ALERTS = """[
 
 internal const val DATASETS = """[
   {"id": "tank", "name": "tank", "used": {"parsed": ${5 * TB}, "rawvalue": "x", "value": "5T"},
-   "available": {"parsed": ${3 * TB}, "rawvalue": "x", "value": "3T"}, "children": []},
+   "available": {"parsed": ${3 * TB}, "rawvalue": "x", "value": "3T"}, "type": "FILESYSTEM", "children": [
+     {"id": "tank/fotos", "name": "tank/fotos", "type": "FILESYSTEM", "used": {"parsed": $TB, "rawvalue": "x"},
+      "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": []},
+     {"id": "tank/vm", "name": "tank/vm", "type": "FILESYSTEM", "used": {"parsed": ${TB / 10}, "rawvalue": "x"},
+      "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": [
+       {"id": "tank/vm/debian", "name": "tank/vm/debian", "type": "VOLUME", "used": {"parsed": ${TB / 10}, "rawvalue": "x"},
+        "available": {"parsed": ${3 * TB}, "rawvalue": "x"}, "children": []}]}]},
   {"id": "backup", "name": "backup", "used": {"parsed": ${9 * TB / 10}, "rawvalue": "x", "value": "900G"},
    "available": {"parsed": ${TB / 10}, "rawvalue": "x", "value": "100G"}, "children": []}
 ]"""
@@ -64,3 +70,9 @@ internal fun pools(scrubbing: Boolean): String {
        "topology": ${mirror("DEGRADED", disk("sdc", "ONLINE", 3), disk(null, "FAULTED"))}}
     ]"""
 }
+
+internal val LOGS = listOf(
+    "[INFO] Starting server version 10.9.11",
+    "\u001b[33m[WARN]\u001b[0m Hardware acceleration is not available",
+    "[INFO] Listening on port 8096",
+)

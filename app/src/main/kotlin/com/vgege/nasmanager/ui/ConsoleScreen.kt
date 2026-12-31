@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -41,42 +43,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshStatus
 import com.vgege.nasmanager.ssh.TerminalSession
 import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.VTermKey
 
+/** @param selected the console to show; when it is gone, the last one is shown. */
 @Composable
 fun ConsoleScreen(
     server: Server,
     sessions: List<TerminalSession>,
+    selected: TerminalSession?,
     snippets: List<String>,
     onSnippets: (List<String>) -> Unit,
-    onOpen: () -> TerminalSession,
+    onSelect: (TerminalSession) -> Unit,
+    onOpen: (ConsoleTarget) -> Unit,
     onClose: (TerminalSession) -> Unit,
     onReconnect: (TerminalSession) -> Unit,
     onTrust: (TerminalSession, String) -> Unit,
     onConfigure: () -> Unit,
 ) {
-    var selected by remember(server.id) { mutableStateOf<TerminalSession?>(null) }
     var showSnippets by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     val current = selected?.takeIf { it in sessions } ?: sessions.lastOrNull()
 
     if (server.readOnly) {
         Centered { Text("La consola está bloqueada porque este NAS está en modo de solo lectura.", textAlign = TextAlign.Center) }
         return
     }
-    if (!server.ssh.ready) {
-        Centered {
-            Text("Para usar la consola faltan los datos de acceso por SSH.", textAlign = TextAlign.Center)
-            Button(onConfigure) { Text("Configurar SSH") }
-        }
-        return
-    }
     if (current == null) {
         Centered {
-            Text("${server.ssh.username}@${server.host}", fontFamily = FontFamily.Monospace)
-            Button({ selected = onOpen() }) { Text("Abrir consola") }
+            if (server.ssh.ready) {
+                Text("${server.ssh.username}@${server.host}", fontFamily = FontFamily.Monospace)
+                Button({ onOpen(ConsoleTarget.Ssh) }) { Text("Abrir SSH") }
+            } else {
+                Text("Para entrar por SSH faltan los datos de acceso.", textAlign = TextAlign.Center)
+                Button(onConfigure) { Text("Configurar SSH") }
+            }
+            OutlinedButton({ onOpen(ConsoleTarget.Nas) }) { Text("Abrir la shell de TrueNAS") }
+            Text(
+                "La shell de TrueNAS funciona con tu clave API, sin activar el servicio SSH.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
         return
     }
@@ -88,10 +99,19 @@ fun ConsoleScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 sessions.forEach { session ->
-                    FilterChip(session === current, { selected = session }, { Text("Consola ${session.number}") })
+                    FilterChip(session === current, { onSelect(session) }, { Text(session.title) })
                 }
             }
-            IconAction(R.drawable.ic_add, "Nueva consola") { selected = onOpen() }
+            Box {
+                IconAction(R.drawable.ic_add, "Nueva consola") { choosing = true }
+                DropdownMenu(choosing, { choosing = false }) {
+                    DropdownMenuItem({ Text("SSH") }, {
+                        choosing = false
+                        if (server.ssh.ready) onOpen(ConsoleTarget.Ssh) else onConfigure()
+                    })
+                    DropdownMenuItem({ Text("Shell de TrueNAS") }, { choosing = false; onOpen(ConsoleTarget.Nas) })
+                }
+            }
             IconAction(R.drawable.ic_list, "Comandos guardados") { showSnippets = true }
             IconAction(R.drawable.ic_close, "Cerrar consola") { onClose(current) }
         }
@@ -144,7 +164,7 @@ private fun SessionStatus(
         SshStatus.Connected -> Unit
         SshStatus.Connecting -> Centered {
             CircularProgressIndicator()
-            Text("Conectando con ${server.host}…")
+            Text("Conectando con ${if (session.target.shell == null) server.host else session.target.name}…")
         }
         SshStatus.Closed -> Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),

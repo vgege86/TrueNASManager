@@ -5,11 +5,14 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -19,14 +22,25 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
-/** A pretend TrueNAS: same protocol and answer shapes as 25.10, invented data, self-signed certificate. */
+/** Answered as an error of the method itself. */
+internal open class Failure(val errname: String, val reason: String)
+
+private object NoMethod : Failure("", "")
+
+/** The versions whose API differs in something the app uses. */
+enum class Release { V25_04, V25_10, V26 }
+
+/** A pretend TrueNAS: same protocol and answer shapes as the real one, invented data, self-signed certificate. */
 class MockNas(
+    private val release: Release = Release.V25_10,
     private val realtimeMillis: Long = 2_000,
     certificate: HeldCertificate = selfSigned(),
 ) : AutoCloseable {
@@ -35,6 +49,14 @@ class MockNas(
     private val sockets = CopyOnWriteArrayList<WebSocket>()
     private val dismissed = mutableSetOf<String>()
     private var scrubbing = false
+    private val workloads = MockWorkloads(release)
+    private val tokens = CopyOnWriteArrayList<String>()
+
+    /** Options received by the web shell, and the sizes it was given. */
+    val shellOptions = CopyOnWriteArrayList<JsonObject>()
+    @Volatile
+    var refuseShells = false
+    val shellSizes = CopyOnWriteArrayList<Pair<Int, Int>>()
 
     /** Every method called, in order. */
     val calls = CopyOnWriteArrayList<String>()
@@ -45,10 +67,10 @@ class MockNas(
         server.useHttps(tls.sslSocketFactory())
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.url.encodedPath == "/api/current") {
-                    MockResponse.Builder().webSocketUpgrade(Connection()).build()
-                } else {
-                    MockResponse(code = 404)
+                when (request.url.encodedPath) {
+                    "/api/current" -> MockResponse.Builder().webSocketUpgrade(Connection()).build()
+                    "/websocket/shell" -> MockResponse.Builder().webSocketUpgrade(Shell()).build()
+                    else -> MockResponse(code = 404)
                 }
         }
     }
@@ -97,8 +119,9 @@ class MockNas(
                     put("jsonrpc", "2.0")
                     if (answer is Failure) {
                         put("error", buildJsonObject {
-                            put("code", -32001)
-                            put("message", "Method call error")
+                            put("code", if (answer === NoMethod) -32601 else -32001)
+                            put("message", if (answer === NoMethod) "Method does not exist" else "Method call error")
+                            if (answer === NoMethod) return@buildJsonObject
                             put("data", buildJsonObject {
                                 put("errname", answer.errname)
                                 put("reason", answer.reason)
@@ -123,11 +146,69 @@ class MockNas(
             if (collection == "reporting.realtime") {
                 ticker.scheduleAtFixedRate({ webSocket.send(realtime()) }, 0, realtimeMillis, TimeUnit.MILLISECONDS)
             }
+            if (collection.startsWith("app.container_log_follow:")) {
+                ticker.schedule({ sendLogs(webSocket, collection) }, 50, TimeUnit.MILLISECONDS)
+            }
             return JsonPrimitive("subscription-$collection")
+        }
+
+        private fun sendLogs(webSocket: WebSocket, collection: String) {
+            fun notify(method: String, build: JsonObjectBuilder.() -> Unit) = webSocket.send(
+                buildJsonObject {
+                    put("jsonrpc", "2.0")
+                    put("method", method)
+                    putJsonObject("params") {
+                        put("collection", collection)
+                        build()
+                    }
+                }.toString(),
+            )
+            LOGS.forEach { line ->
+                notify("collection_update") {
+                    put("msg", "added")
+                    putJsonObject("fields") {
+                        put("data", line + "\n")
+                        put("timestamp", "2026-01-01 10:00:00+00:00")
+                    }
+                }
+            }
+            notify("notify_unsubscribed") { put("error", JsonNull) }
         }
     }
 
-    private class Failure(val errname: String, val reason: String)
+    /** Echoes what is typed; "exit" ends it. */
+    private inner class Shell : WebSocketListener() {
+        private var authenticated = false
+        private val typed = StringBuilder()
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            val request = Json.parseToJsonElement(text).jsonObject
+            if (!tokens.remove(request["token"]?.jsonPrimitive?.content) || refuseShells) {
+                webSocket.send("""{"msg": "failed", "error": {"error": 207, "reason": "Invalid token"}}""")
+                return
+            }
+            authenticated = true
+            shellOptions += request["options"]?.jsonObject ?: JsonObject(emptyMap())
+            webSocket.send("""{"msg": "connected", "id": "shell-1"}""")
+            webSocket.send("\u001b[1;32mdemo@nas-demo\u001b[0m:~$ ".encodeUtf8())
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            if (!authenticated) return
+            val data = bytes.utf8()
+            typed.append(data)
+            webSocket.send(data.replace("\r", "\r\n").encodeUtf8())
+            if (data.endsWith("\r")) {
+                val command = typed.trim().toString()
+                typed.clear()
+                if (command == "exit") webSocket.close(1000, null) else webSocket.send("$ ".encodeUtf8())
+            }
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+        }
+    }
 
     private fun handle(method: String, params: JsonArray): Any = when (method) {
         "system.info" -> Json.parseToJsonElement(SYSTEM_INFO)
@@ -145,7 +226,10 @@ class MockNas(
         "disk.query" -> Json.parseToJsonElement(DISKS)
         "disk.temperatures" -> Json.parseToJsonElement("""{"sda": 34, "sdb": 36, "sdc": 47, "nvme0n1": null}""")
         "system.reboot", "system.shutdown" -> JsonPrimitive(102)
-        else -> Failure("ENOMETHOD", "Method does not exist")
+        "auth.generate_token" -> JsonPrimitive("token-${tokens.size}-${System.nanoTime()}".also { tokens += it })
+        "core.unsubscribe" -> JsonNull
+        "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
+        else -> workloads.handle(method, params) ?: NoMethod
     }
 
     private fun realtime(): String {

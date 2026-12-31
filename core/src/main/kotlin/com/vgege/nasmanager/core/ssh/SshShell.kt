@@ -44,14 +44,21 @@ object SshKeys {
         .encodeToString(MessageDigest.getInstance("SHA-256").digest(blob))
 }
 
-/** An interactive shell. [connect] blocks; [write] and [resize] do not and may be called from the UI thread. */
-class SshShell private constructor(private val connection: Connection, private val session: Session) {
+/** An interactive shell on another machine. No method blocks, so all may be called from the UI thread. */
+interface RemoteShell {
+    /** Starts delivering output. [onClosed] is called once, after the last output. */
+    fun start(onOutput: (ByteArray, Int) -> Unit, onClosed: () -> Unit)
+    fun write(data: ByteArray)
+    fun resize(columns: Int, rows: Int)
+    fun close()
+}
+
+class SshShell private constructor(private val connection: Connection, private val session: Session) : RemoteShell {
     private val writer = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "ssh-writer").apply { isDaemon = true }
     }
 
-    /** Starts delivering output. [onClosed] is called once, after the last output. */
-    fun start(onOutput: (ByteArray, Int) -> Unit, onClosed: () -> Unit) {
+    override fun start(onOutput: (ByteArray, Int) -> Unit, onClosed: () -> Unit) {
         writer.scheduleWithFixedDelay({ quietly { connection.sendIgnorePacket() } }, 30, 30, TimeUnit.SECONDS)
         thread(name = "ssh-reader", isDaemon = true) {
             val buffer = ByteArray(16 * 1024)
@@ -70,14 +77,14 @@ class SshShell private constructor(private val connection: Connection, private v
         }
     }
 
-    fun write(data: ByteArray) = submit {
+    override fun write(data: ByteArray) = submit {
         session.stdin.write(data)
         session.stdin.flush()
     }
 
-    fun resize(columns: Int, rows: Int) = submit { session.resizePTY(columns, rows, 0, 0) }
+    override fun resize(columns: Int, rows: Int) = submit { session.resizePTY(columns, rows, 0, 0) }
 
-    fun close() {
+    override fun close() {
         writer.shutdownNow()
         // Closing may write to the network, which Android forbids on the UI thread.
         thread(isDaemon = true) {
@@ -99,7 +106,7 @@ class SshShell private constructor(private val connection: Connection, private v
     }
 
     companion object {
-        /** @param confirmedFingerprint identity the user confirmed earlier, or null on first use. */
+        /** Blocks. @param confirmedFingerprint identity the user confirmed earlier, or null on first use. */
         fun connect(
             host: String,
             port: Int,

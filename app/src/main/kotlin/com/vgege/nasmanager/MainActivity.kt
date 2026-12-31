@@ -1,8 +1,10 @@
 package com.vgege.nasmanager
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -64,6 +67,7 @@ class MainActivity : FragmentActivity() {
                             onToggleLock = ::toggleLock,
                             onConsoleOpened = ::askForNotifications,
                             onCopy = ::copy,
+                            onOpenUrl = ::openUrl,
                         )
                     }
                 }
@@ -125,6 +129,14 @@ class MainActivity : FragmentActivity() {
     private fun copy(text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NAS Manager", text))
         toast("Copiado")
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        } catch (_: ActivityNotFoundException) {
+            toast("No hay ninguna app para abrir $url")
+        }
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()

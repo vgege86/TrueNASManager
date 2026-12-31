@@ -1,0 +1,158 @@
+package com.vgege.nasmanager.core.api
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+@Serializable
+data class NasApp(
+    val name: String,
+    val state: String = "",
+    @SerialName("upgrade_available") val upgradeAvailable: Boolean = false,
+    @SerialName("custom_app") val custom: Boolean = false,
+    @SerialName("human_version") val version: String = "",
+    val metadata: JsonObject = JsonObject(emptyMap()),
+    val portals: Map<String, String> = emptyMap(),
+    @SerialName("active_workloads") val workloads: AppWorkloads = AppWorkloads(),
+) {
+    val title get() = (metadata["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { !custom } ?: name
+    val stopped get() = state == "STOPPED"
+    val changing get() = state == "DEPLOYING" || state == "STOPPING"
+    val containers get() = workloads.containers
+    val running get() = containers.filter { it.state == "running" }
+}
+
+@Serializable
+data class AppWorkloads(@SerialName("container_details") val containers: List<AppContainer> = emptyList())
+
+@Serializable
+data class AppContainer(
+    val id: String,
+    @SerialName("service_name") val service: String = "",
+    val image: String = "",
+    val state: String = "",
+)
+
+@Serializable
+data class UpgradeSummary(
+    @SerialName("upgrade_human_version") val version: String = "",
+    val changelog: String? = null,
+)
+
+/** A virtual machine or a Linux container, whichever of the three systems TrueNAS has had runs it. */
+data class Machine(
+    val kind: Kind,
+    val id: String,
+    val name: String,
+    val state: String,
+    val description: String = "",
+    val isVm: Boolean = false,
+    val cpus: String? = null,
+    val memory: Long? = null,
+    val autostart: Boolean = false,
+) {
+    enum class Kind { VM, INCUS, CONTAINER }
+
+    val running get() = state == "RUNNING"
+    val suspended get() = state == "SUSPENDED"
+    val stopped get() = state == "STOPPED"
+
+    /** Incus identifies by name, the others by number. */
+    internal val key: JsonElement get() = if (kind == Kind.INCUS) JsonPrimitive(id) else JsonPrimitive(id.toLong())
+}
+
+@Serializable
+internal data class MachineStatus(val state: String = "UNKNOWN")
+
+@Serializable
+internal data class VmEntry(
+    val id: Long,
+    val name: String,
+    val description: String = "",
+    val vcpus: Int = 1,
+    val cores: Int = 1,
+    val threads: Int = 1,
+    /** In MiB. */
+    val memory: Long = 0,
+    val autostart: Boolean = false,
+    val status: MachineStatus = MachineStatus(),
+) {
+    fun toMachine() = Machine(
+        Machine.Kind.VM, id.toString(), name, status.state, description, isVm = true,
+        cpus = (vcpus * cores * threads).toString(), memory = memory * 1024 * 1024, autostart = autostart,
+    )
+}
+
+@Serializable
+internal data class IncusEntry(
+    val id: String,
+    val name: String,
+    val type: String = "CONTAINER",
+    val status: String = "UNKNOWN",
+    val cpu: String? = null,
+    /** In bytes. */
+    val memory: Long? = null,
+    val autostart: Boolean = false,
+) {
+    fun toMachine() = Machine(
+        Machine.Kind.INCUS, id, name, status, isVm = type == "VM", cpus = cpu, memory = memory, autostart = autostart,
+    )
+}
+
+@Serializable
+internal data class ContainerEntry(
+    val id: Long,
+    val name: String,
+    val description: String = "",
+    val autostart: Boolean = false,
+    val status: MachineStatus = MachineStatus(),
+) {
+    fun toMachine() =
+        Machine(Machine.Kind.CONTAINER, id.toString(), name, status.state, description, autostart = autostart)
+}
+
+@Serializable
+data class NasService(val id: Int, val service: String, val enable: Boolean = false, val state: String = "") {
+    val running get() = state == "RUNNING"
+}
+
+enum class ServiceAction { START, STOP, RESTART }
+
+data class Dataset(val id: String, val isVolume: Boolean, val used: Long?, val available: Long?) {
+    val name get() = id.substringAfterLast('/')
+    val depth get() = id.count { it == '/' }
+}
+
+/** @param created epoch milliseconds, 0 when unknown. */
+data class Snapshot(
+    val id: String,
+    val transaction: Long,
+    val created: Long,
+    val used: Long?,
+    val referenced: Long?,
+) {
+    val dataset get() = id.substringBefore('@')
+    val name get() = id.substringAfter('@')
+}
+
+@Serializable
+data class Job(
+    val id: Long,
+    val method: String = "",
+    val description: String? = null,
+    val state: String = "",
+    val progress: JobProgress = JobProgress(),
+    val error: String? = null,
+    val abortable: Boolean = false,
+    val transient: Boolean = false,
+    @Serializable(NasDateSerializer::class) @SerialName("time_started") val started: Long = 0,
+    @Serializable(NasDateSerializer::class) @SerialName("time_finished") val finished: Long = 0,
+) {
+    val active get() = state == "RUNNING" || state == "WAITING"
+}
+
+@Serializable
+data class JobProgress(val percent: Double? = null, val description: String? = null)

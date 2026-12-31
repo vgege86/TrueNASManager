@@ -40,19 +40,25 @@ val NasJson = Json {
 
 /** An error answered by the server. */
 class RpcException(val code: Int, message: String, val errname: String?) : Exception(message) {
+    val methodMissing get() = code == -32601
     val notAuthorized get() = errname == "EACCES" || errname == "EPERM" || errname == "ENOTAUTHENTICATED"
 }
 
 class RpcTimeoutException(method: String) : IOException("No answer to $method")
 
-class CollectionEvent(val collection: String, val type: String, val fields: JsonElement?)
+/** @param type `added`, `changed`, `removed`, or [ENDED] when the server stops sending, with the error if any. */
+class CollectionEvent(val collection: String, val type: String, val fields: JsonElement?) {
+    companion object {
+        const val ENDED = "ended"
+    }
+}
 
 /**
  * One JSON-RPC 2.0 connection to TrueNAS (25.04 or later).
  *
  * Only TLS is supported, on purpose: TrueNAS revokes an API key that is used over plain ws://.
  */
-class RpcClient private constructor(private val http: OkHttpClient) {
+class RpcClient private constructor(private val http: OkHttpClient, private val base: String) {
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     private val opened = CompletableDeferred<Unit>()
@@ -62,7 +68,7 @@ class RpcClient private constructor(private val http: OkHttpClient) {
     private lateinit var socket: WebSocket
 
     private val _events = MutableSharedFlow<CollectionEvent>(
-        extraBufferCapacity = 64,
+        extraBufferCapacity = 1024,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val events: SharedFlow<CollectionEvent> = _events.asSharedFlow()
@@ -105,6 +111,12 @@ class RpcClient private constructor(private val http: OkHttpClient) {
             )
             return
         }
+        if (message["method"]?.jsonPrimitive?.contentOrNull == "notify_unsubscribed") {
+            val params = message["params"]?.jsonObject ?: return
+            val collection = params["collection"]?.jsonPrimitive?.contentOrNull ?: return
+            _events.tryEmit(CollectionEvent(collection, CollectionEvent.ENDED, params["error"]))
+            return
+        }
         val call = pending.remove((message["id"] as? JsonPrimitive)?.longOrNull ?: return) ?: return
         val error = message["error"] as? JsonObject
         if (error == null) {
@@ -144,6 +156,10 @@ class RpcClient private constructor(private val http: OkHttpClient) {
             }
         }
 
+    /** Another WebSocket to the same server, under the same TLS rules. It is closed by whoever asks for it. */
+    internal fun openSocket(path: String, listener: WebSocketListener): WebSocket =
+        http.newWebSocket(Request.Builder().url(base + path).build(), listener)
+
     fun close() {
         socket.close(1000, null)
         finish(IOException("Closed"))
@@ -161,10 +177,9 @@ class RpcClient private constructor(private val http: OkHttpClient) {
                 .readTimeout(0, TimeUnit.SECONDS)
                 .pingInterval(20, TimeUnit.SECONDS)
                 .build()
-            val client = RpcClient(http)
             val authority = if (':' in host && !host.startsWith("[")) "[$host]" else host
-            val request = Request.Builder().url("https://$authority:$port/api/current").build()
-            client.socket = http.newWebSocket(request, client.listener)
+            val client = RpcClient(http, "https://$authority:$port")
+            client.socket = client.openSocket("/api/current", client.listener)
             try {
                 withTimeoutOrNull(20_000) { client.opened.await() } ?: throw IOException("Connection timed out")
             } catch (e: Throwable) {

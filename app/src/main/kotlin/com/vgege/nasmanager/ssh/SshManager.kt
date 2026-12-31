@@ -4,12 +4,17 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.vgege.nasmanager.core.api.ReadOnlyException
+import com.vgege.nasmanager.core.api.ShellTarget
+import com.vgege.nasmanager.core.api.WebShell
 import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.RemoteShell
 import com.vgege.nasmanager.core.ssh.SshAuth
 import com.vgege.nasmanager.core.ssh.SshAuthException
 import com.vgege.nasmanager.core.ssh.SshShell
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
+import com.vgege.nasmanager.data.describe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,13 +52,23 @@ class StickyModifiers : ModifierManager {
     }
 }
 
+/** @param shell what the NAS's own shell opens, or null to use SSH. */
+data class ConsoleTarget(val name: String, val shell: ShellTarget?) {
+    companion object {
+        val Ssh = ConsoleTarget("SSH", null)
+        val Nas = ConsoleTarget("TrueNAS", ShellTarget.Nas)
+    }
+}
+
 /** A console tab. All its members are used from the main thread, except [shell], read by terminal callbacks. */
-class TerminalSession(val serverId: String, val number: Int) {
+class TerminalSession(val serverId: String, val target: ConsoleTarget, internal val number: Int) {
+    val title get() = if (number > 1) "${target.name} $number" else target.name
+
     var status by mutableStateOf<SshStatus>(SshStatus.Connecting)
     val modifiers = StickyModifiers()
 
     @Volatile
-    internal var shell: SshShell? = null
+    internal var shell: RemoteShell? = null
 
     @Volatile
     internal var removed = false
@@ -73,9 +88,9 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
     private val _sessions = MutableStateFlow<List<TerminalSession>>(emptyList())
     val sessions: StateFlow<List<TerminalSession>> = _sessions.asStateFlow()
 
-    fun open(server: Server): TerminalSession {
-        val used = _sessions.value.filter { it.serverId == server.id }.map { it.number }
-        val session = TerminalSession(server.id, generateSequence(1) { it + 1 }.first { it !in used })
+    fun open(server: Server, target: ConsoleTarget): TerminalSession {
+        val used = _sessions.value.filter { it.serverId == server.id && it.target.name == target.name }.map { it.number }
+        val session = TerminalSession(server.id, target, generateSequence(1) { it + 1 }.first { it !in used })
         _sessions.update { it + session }
         SshService.start(context)
         connect(session)
@@ -88,19 +103,8 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
         scope.launch {
             try {
                 val size = session.emulator.dimensions
-                val shell = withContext(Dispatchers.IO) {
-                    SshShell.connect(
-                        host = server.host,
-                        port = server.ssh.port,
-                        username = server.ssh.username,
-                        auth = with(server.ssh) {
-                            if (useKey) SshAuth.PrivateKey(privateKey) else SshAuth.Password(password)
-                        },
-                        confirmedFingerprint = server.ssh.hostFingerprint,
-                        columns = size.columns,
-                        rows = size.rows,
-                    )
-                }
+                if (server.readOnly) throw ReadOnlyException()
+                val shell = withContext(Dispatchers.IO) { connect(server, session.target, size.columns, size.rows) }
                 if (session.removed) {
                     shell.close()
                     return@launch
@@ -132,12 +136,34 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
                 )
             } catch (e: Exception) {
                 session.status = SshStatus.Failed(
-                    "No se puede conectar a ${server.host}:${server.ssh.port}. " +
-                        "¿Está activado el servicio SSH?\n(${e.message ?: e.javaClass.simpleName})",
+                    if (session.target.shell != null || e is ReadOnlyException) {
+                        describe(e)
+                    } else {
+                        "No se puede conectar a ${server.host}:${server.ssh.port}. " +
+                            "¿Está activado el servicio SSH?\n(${e.message ?: e.javaClass.simpleName})"
+                    },
                 )
             }
         }
     }
+
+    private suspend fun connect(server: Server, target: ConsoleTarget, columns: Int, rows: Int): RemoteShell =
+        if (target.shell != null) {
+            WebShell.connect(
+                server.host, server.port, server.certificateSha256, server.username, server.apiKey,
+                target.shell, columns, rows,
+            )
+        } else {
+            SshShell.connect(
+                host = server.host,
+                port = server.ssh.port,
+                username = server.ssh.username,
+                auth = with(server.ssh) { if (useKey) SshAuth.PrivateKey(privateKey) else SshAuth.Password(password) },
+                confirmedFingerprint = server.ssh.hostFingerprint,
+                columns = columns,
+                rows = rows,
+            )
+        }
 
     fun trustHost(session: TerminalSession, fingerprint: String) {
         store.updateServer(session.serverId) { it.copy(ssh = it.ssh.copy(hostFingerprint = fingerprint)) }

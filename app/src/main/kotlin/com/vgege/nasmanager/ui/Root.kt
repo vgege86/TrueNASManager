@@ -3,7 +3,9 @@ package com.vgege.nasmanager.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -15,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -28,6 +31,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,21 +42,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.ServiceAction
+import com.vgege.nasmanager.core.api.ShellTarget
+import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
+import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshManager
+import com.vgege.nasmanager.ssh.TerminalSession
 
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
     Dashboard("Panel", R.drawable.ic_dashboard),
+    Apps("Apps", R.drawable.ic_apps),
     Storage("Discos", R.drawable.ic_storage),
-    Alerts("Alertas", R.drawable.ic_alerts),
     Console("Consola", R.drawable.ic_terminal),
+    More("Más", R.drawable.ic_more),
 }
 
 private const val NEW = "new"
@@ -65,6 +76,7 @@ fun Root(
     onToggleLock: () -> Unit,
     onConsoleOpened: () -> Unit,
     onCopy: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val app by store.state.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -104,6 +116,14 @@ fun Root(
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(model) { model.messages.collect { snackbar.showSnackbar(it) } }
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
+    var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
+    var console by remember { mutableStateOf<TerminalSession?>(null) }
+
+    fun openConsole(target: ConsoleTarget) {
+        onConsoleOpened()
+        console = ssh.open(server, target)
+        tab = Tab.Console
+    }
 
     MainScaffold(
         app = app,
@@ -111,7 +131,7 @@ fun Root(
         state = state,
         tab = tab,
         snackbar = snackbar,
-        onTab = { tab = it },
+        onTab = { if (it == Tab.More) more = null; tab = it },
         onSelect = { id -> store.update { it.copy(selectedId = id) } },
         onAdd = { editing = NEW },
         onEdit = { editing = server.id },
@@ -123,34 +143,163 @@ fun Root(
             ConsoleScreen(
                 server = server,
                 sessions = sessions.filter { it.serverId == server.id },
+                selected = console,
                 snippets = app.snippets,
                 onSnippets = { list -> store.update { it.copy(snippets = list) } },
-                onOpen = { onConsoleOpened(); ssh.open(server) },
+                onSelect = { console = it },
+                onOpen = ::openConsole,
                 onClose = ssh::close,
                 onReconnect = ssh::connect,
                 onTrust = ssh::trustHost,
                 onConfigure = { editing = server.id },
             )
         } else {
-            ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }) {
-                when (tab) {
-                    Tab.Storage -> StorageScreen(it, server.readOnly) { pool, start ->
-                        if (start) {
-                            model.act("Verificación de $pool iniciada") { startScrub(pool) }
-                        } else {
-                            model.act("Verificación de $pool detenida") { stopScrub(pool) }
+            ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }) { data ->
+                // Another NAS starts afresh, without what was open or half chosen in this one.
+                key(server.id) {
+                    when (tab) {
+                        Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
+                        Tab.Storage -> StorageScreen(data, server.readOnly) { pool, start ->
+                            if (start) {
+                                model.act("Verificación de $pool iniciada") { startScrub(pool) }
+                            } else {
+                                model.act("Verificación de $pool detenida") { stopScrub(pool) }
+                            }
                         }
+                        Tab.More -> MoreTab(model, data, server.readOnly, more) { more = it }
+                        else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                     }
-                    Tab.Alerts -> AlertsScreen(
-                        it, server.readOnly,
-                        onDismissAlert = { alert -> model.act("Alerta descartada") { dismissAlert(alert.uuid) } },
-                        onRestore = { alert -> model.act("Alerta recuperada") { restoreAlert(alert.uuid) } },
-                    )
-                    else -> DashboardScreen(it) { tab = Tab.Alerts }
                 }
             }
         }
     }
+}
+
+/** Apps, and the machines next to them. */
+@Composable
+private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (String) -> Unit, onConsole: (ConsoleTarget) -> Unit) {
+    var machines by rememberSaveable { mutableStateOf(false) }
+    val busy by model.busy.collectAsStateWithLifecycle()
+    Column {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!machines, { machines = false }, { Text("Apps") })
+            FilterChip(machines, { machines = true }, { Text("Máquinas") })
+        }
+        if (machines) {
+            val virtualMachines by model.virtualMachines.collectAsStateWithLifecycle()
+            val containers by model.containers.collectAsStateWithLifecycle()
+            MachinesScreen(
+                virtualMachines, containers, busy, readOnly,
+                onAction = { machine, action ->
+                    val done = when (action) {
+                        MachineAction.Start, MachineAction.Resume -> "${machine.name} está en marcha"
+                        MachineAction.Stop -> "${machine.name} ha recibido la orden de apagarse"
+                        MachineAction.ForceStop -> "${machine.name} se ha apagado"
+                        MachineAction.Restart -> "${machine.name} se ha reiniciado"
+                        MachineAction.Suspend -> "${machine.name} está en pausa"
+                    }
+                    model.act(done, machineKey(machine)) {
+                        when (action) {
+                            MachineAction.Start -> startMachine(machine)
+                            MachineAction.Stop -> stopMachine(machine)
+                            MachineAction.ForceStop -> stopMachine(machine, force = true)
+                            MachineAction.Restart -> restartMachine(machine)
+                            MachineAction.Suspend -> suspendMachine(machine)
+                            MachineAction.Resume -> resumeMachine(machine)
+                        }
+                    }
+                },
+                onShell = { onConsole(ConsoleTarget(it.name, ShellTarget.Guest(it))) },
+            )
+        } else {
+            val apps by model.apps.collectAsStateWithLifecycle()
+            AppsScreen(
+                apps, busy, readOnly,
+                logs = { app, container -> model.logs(app.name, container.id) },
+                upgradeSummary = { model.upgradeSummary(it.name) },
+                onAction = { app, action ->
+                    val done = when (action) {
+                        AppAction.Start -> "${app.title} está en marcha"
+                        AppAction.Stop -> "${app.title} se ha detenido"
+                        AppAction.Restart -> "${app.title} se ha reiniciado"
+                        AppAction.Redeploy -> "${app.title} se ha desplegado de nuevo"
+                        AppAction.Upgrade -> "${app.title} se ha actualizado"
+                    }
+                    model.act(done, appKey(app.name)) {
+                        when (action) {
+                            AppAction.Start -> startApp(app.name)
+                            AppAction.Stop -> stopApp(app.name)
+                            AppAction.Restart -> restartApp(app.name)
+                            AppAction.Redeploy -> redeployApp(app.name)
+                            AppAction.Upgrade -> upgradeApp(app.name)
+                        }
+                    }
+                },
+                onOpenUrl = onOpenUrl,
+                onShell = { app, container -> onConsole(ConsoleTarget(app.title, ShellTarget.App(app.name, container.id))) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoreTab(model: NasViewModel, data: NasData, readOnly: Boolean, item: MoreItem?, onItem: (MoreItem?) -> Unit) {
+    if (item == null) {
+        MoreScreen(data.pendingAlerts) { onItem(it) }
+        return
+    }
+    BackHandler { onItem(null) }
+    val busy by model.busy.collectAsStateWithLifecycle()
+    Column {
+        Header(item.label) { onItem(null) }
+        when (item) {
+            MoreItem.Alerts -> AlertsScreen(
+                data, readOnly,
+                onDismissAlert = { alert -> model.act("Alerta descartada") { dismissAlert(alert.uuid) } },
+                onRestore = { alert -> model.act("Alerta recuperada") { restoreAlert(alert.uuid) } },
+            )
+            MoreItem.Services -> {
+                val services by model.services.collectAsStateWithLifecycle()
+                ServicesScreen(
+                    services, busy, readOnly,
+                    onControl = { service, action ->
+                        val done = when (action) {
+                            ServiceAction.START -> "iniciado"
+                            ServiceAction.STOP -> "detenido"
+                            ServiceAction.RESTART -> "reiniciado"
+                        }
+                        model.act("${serviceName(service.service)} $done", serviceKey(service)) { controlService(service.service, action) }
+                    },
+                    onAutostart = { service, enable ->
+                        val done = if (enable) "arrancará con el NAS" else "ya no arrancará con el NAS"
+                        model.act("${serviceName(service.service)} $done", serviceKey(service)) { setServiceAutostart(service, enable) }
+                    },
+                )
+            }
+            MoreItem.Snapshots -> {
+                val datasets by model.datasets.collectAsStateWithLifecycle()
+                SnapshotsScreen(datasets, model::snapshots, busy, readOnly, remember(model) { ModelSnapshotActions(model) })
+            }
+            MoreItem.Jobs -> {
+                val jobs by model.jobs.collectAsStateWithLifecycle()
+                JobsScreen(jobs, readOnly) { job -> model.act("Tarea cancelada") { abortJob(job.id) } }
+            }
+        }
+    }
+}
+
+private class ModelSnapshotActions(private val model: NasViewModel) : SnapshotActions {
+    override fun create(dataset: String, name: String, recursive: Boolean) =
+        model.act("Snapshot creado", snapshotKey(dataset)) { createSnapshot(dataset, name, recursive) }
+
+    override fun rollback(snapshot: Snapshot, destroyNewer: Boolean) =
+        model.act("${snapshot.dataset} restaurado", snapshotKey(snapshot.dataset)) { rollbackSnapshot(snapshot.id, destroyNewer) }
+
+    override fun delete(snapshot: Snapshot) =
+        model.act("Snapshot borrado", snapshotKey(snapshot.dataset)) { deleteSnapshot(snapshot.id) }
+
+    override fun clone(snapshot: Snapshot, newDataset: String) =
+        model.act("Copiado en $newDataset", snapshotKey(snapshot.dataset)) { cloneSnapshot(snapshot.id, newDataset) }
 }
 
 private enum class Power { Reboot, Shutdown }
@@ -175,7 +324,7 @@ fun MainScaffold(
     var serverMenu by remember { mutableStateOf(false) }
     var optionsMenu by remember { mutableStateOf(false) }
     var power by remember { mutableStateOf<Power?>(null) }
-    val pendingAlerts = (state as? NasState.Ready)?.data?.alerts?.value.orEmpty().count { !it.dismissed }
+    val pendingAlerts = (state as? NasState.Ready)?.data?.pendingAlerts ?: 0
 
     Scaffold(
         topBar = {
@@ -221,7 +370,7 @@ fun MainScaffold(
                         onClick = { onTab(entry) },
                         label = { Text(entry.label) },
                         icon = {
-                            BadgedBox({ if (entry == Tab.Alerts && pendingAlerts > 0) Badge { Text("$pendingAlerts") } }) {
+                            BadgedBox({ if (entry == Tab.More && pendingAlerts > 0) Badge { Text("$pendingAlerts") } }) {
                                 Icon(painterResource(entry.icon), null)
                             }
                         },

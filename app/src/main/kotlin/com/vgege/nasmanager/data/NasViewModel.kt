@@ -4,12 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.JobDetachedException
+import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.LoginException
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
+import com.vgege.nasmanager.core.api.ShellDeniedException
+import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TrueNasApi
+import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.core.rpc.CertificateInfo
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
@@ -24,15 +29,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,7 +58,9 @@ data class NasData(
     val realtime: Realtime? = null,
     val cpuHistory: List<Float> = emptyList(),
     val networkHistory: List<Float> = emptyList(),
-)
+) {
+    val pendingAlerts get() = alerts.value.orEmpty().count { !it.dismissed }
+}
 
 sealed interface NasState {
     data object Connecting : NasState
@@ -73,8 +85,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     private val attempt = MutableStateFlow(0)
     private val refresh = MutableStateFlow(0)
 
-    @Volatile
-    private var api: TrueNasApi? = null
+    /** The connection in use, if any. */
+    private val api = MutableStateFlow<TrueNasApi?>(null)
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
@@ -94,10 +106,52 @@ class NasViewModel(private val store: Store) : ViewModel() {
         }
     }
 
-    fun act(done: String, action: suspend TrueNasApi.() -> Unit) {
+    val apps = live(10_000) { apps() }
+    val virtualMachines = live(10_000) { virtualMachines() }
+    val containers = live(10_000) { containers() }
+    val services = live(15_000) { services() }
+    val datasets = live(60_000) { datasets() }
+    val jobs = live(3_000) { jobs() }
+
+    fun snapshots(dataset: String): Flow<Section<List<Snapshot>>> = watch(60_000) { snapshots(dataset) }
+
+    fun upgradeSummary(app: String): Flow<Section<UpgradeSummary>> = flow {
+        val current = api.value ?: return@flow
+        emit(load { current.upgradeSummary(app) })
+    }.flowOn(Dispatchers.IO)
+
+    /** The latest lines, oldest first. */
+    fun logs(app: String, containerId: String): Flow<Section<List<String>>> = flow {
+        val current = api.value ?: return@flow
+        emitAll(current.appLogs(app, containerId).runningFold(emptyList<String>()) { lines, line -> (lines + line).takeLast(1_000) })
+    }.map { Section(it) }
+        .catch { emit(Section(error = describe(it))) }
+        .conflate()
+        .flowOn(Dispatchers.IO)
+
+    private val _busy = MutableStateFlow<Set<String>>(emptySet())
+
+    /** What has an action under way: the keys given to [act]. */
+    val busy: StateFlow<Set<String>> = _busy.asStateFlow()
+
+    /** Asks again and again while there is a connection. Keeps the last answer between one and the next. */
+    private fun <T> watch(period: Long, ask: suspend TrueNasApi.() -> T): Flow<Section<T>> = api.flatMapLatest { current ->
+        if (current == null) flowOf(Section()) else combine(refresh, ticks(period)) { _, _ -> }.map { load { current.ask() } }
+    }.flowOn(Dispatchers.IO)
+
+    /** The same, shared, and only while a screen shows it. */
+    private fun <T> live(period: Long, ask: suspend TrueNasApi.() -> T): StateFlow<Section<T>> =
+        watch(period, ask).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
+
+    /** @param key what the action is on, so that its card shows it as busy and it is not started twice. */
+    fun act(done: String, key: String? = null, action: suspend TrueNasApi.() -> Unit) {
+        if (key != null) {
+            if (key in _busy.value) return
+            _busy.update { it + key }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val message = try {
-                val current = api
+                val current = api.value
                 if (current == null) {
                     "Sin conexión con el NAS"
                 } else {
@@ -108,9 +162,11 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 describe(e)
+            } finally {
+                if (key != null) _busy.update { it - key }
             }
-            _messages.send(message)
             refresh.update { it + 1 }
+            _messages.send(message)
         }
     }
 
@@ -123,7 +179,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 rpc = RpcClient.connect(server.host, server.port, server.certificateSha256)
                 val current = TrueNasApi(rpc, server.readOnly)
                 current.login(server.username, server.apiKey)
-                api = current
+                api.value = current
                 pause = 2_000
                 coroutineScope {
                     val work = launch { observe(current) { send(NasState.Ready(it)) } }
@@ -136,7 +192,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
             } catch (e: Exception) {
                 e
             } finally {
-                api = null
+                api.value = null
                 rpc?.close()
             }
             when (failure) {
@@ -220,14 +276,25 @@ class NasViewModel(private val store: Store) : ViewModel() {
     }
 }
 
+/** TrueNAS starts its messages with a code such as `[EFAULT]`. */
+private val ERRNO = Regex("^\\[E[A-Z]+] ")
+
 fun describe(e: Throwable): String = when (e) {
+    is JobException -> e.message.orEmpty().replace(ERRNO, "")
+    is JobDetachedException -> "Se ha perdido la conexión, pero la tarea sigue en el NAS"
+    is ShellDeniedException -> "Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado"
+    is UntrustedCertificateException -> "El certificado del NAS no está aceptado. Abre el panel para revisarlo"
     is ReadOnlyException -> "El modo de solo lectura está activado para este servidor"
     is LoginException -> when (e.reason) {
         LoginException.Reason.BAD_CREDENTIALS -> "Usuario o clave API incorrectos"
         LoginException.Reason.EXPIRED -> "La clave API ha caducado o está revocada"
         LoginException.Reason.UNSUPPORTED -> "El servidor no admite este tipo de acceso"
     }
-    is RpcException -> if (e.notAuthorized) "Tu usuario no tiene permiso para esto" else e.message.orEmpty()
+    is RpcException -> when {
+        e.notAuthorized -> "Tu usuario no tiene permiso para esto"
+        e.methodMissing -> "Tu versión de TrueNAS no ofrece esta función"
+        else -> e.message.orEmpty().replace(ERRNO, "")
+    }
     is java.net.UnknownHostException -> "No se encuentra el servidor. Revisa la dirección y que estés en la misma red o VPN"
     is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->
         "El servidor no responde. ¿Estás en la misma red o con la VPN activada?"

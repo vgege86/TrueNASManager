@@ -7,20 +7,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.vgege.nasmanager.core.api.Alert
+import com.vgege.nasmanager.core.api.AppContainer
+import com.vgege.nasmanager.core.api.AppWorkloads
+import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.Job
+import com.vgege.nasmanager.core.api.JobProgress
+import com.vgege.nasmanager.core.api.Machine
+import com.vgege.nasmanager.core.api.NasApp
+import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolScan
 import com.vgege.nasmanager.core.api.PoolSpace
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Realtime
+import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.Topology
+import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.VdevStats
 import com.vgege.nasmanager.core.rpc.CertificateInfo
@@ -30,13 +42,25 @@ import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ui.AlertsScreen
+import com.vgege.nasmanager.ui.AppsScreen
 import com.vgege.nasmanager.ui.ConnectedContent
 import com.vgege.nasmanager.ui.DashboardScreen
+import com.vgege.nasmanager.ui.JobsScreen
+import com.vgege.nasmanager.ui.MachinesScreen
 import com.vgege.nasmanager.ui.MainScaffold
+import com.vgege.nasmanager.ui.MoreScreen
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.ServerFormScreen
+import com.vgege.nasmanager.ui.ServicesScreen
+import com.vgege.nasmanager.ui.SnapshotActions
+import com.vgege.nasmanager.ui.SnapshotsScreen
 import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.Tab
+import com.vgege.nasmanager.ui.appKey
+import java.io.File
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +68,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** Renders each screen with sample data and leaves the pictures in app/build/screenshots. */
 @RunWith(RobolectricTestRunner::class)
@@ -78,7 +101,7 @@ class ScreenshotTest {
         ConnectedContent(state, {}, {}, {}) {
             when (tab) {
                 Tab.Storage -> StorageScreen(it, false) { _, _ -> }
-                Tab.Alerts -> AlertsScreen(it, false, {}, {})
+                Tab.More -> MoreScreen(it.pendingAlerts) {}
                 else -> DashboardScreen(it) {}
             }
         }
@@ -94,7 +117,145 @@ class ScreenshotTest {
     fun storage() = shoot("discos") { Main(Tab.Storage) }
 
     @Test
-    fun alerts() = shoot("alertas") { Main(Tab.Alerts) }
+    fun alerts() = shoot("alertas") { AlertsScreen(DATA, false, {}, {}) }
+
+    @Test
+    fun more() = shoot("mas") { Main(Tab.More) }
+
+    @Composable
+    private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet()) = AppsScreen(
+        Section(APPS), busy, readOnly,
+        logs = { _, _ -> flowOf(Section(listOf("[INFO] Starting server", "[INFO] Listening on port 8096"))) },
+        upgradeSummary = { flowOf(Section(UpgradeSummary("10.9.12", "Corrige la reproducción."))) },
+        onAction = { app, action -> done += "${app.name} $action" },
+        onOpenUrl = { done += it },
+        onShell = { app, container -> done += "${app.name} ${container.id}" },
+    )
+
+    private val done = mutableListOf<String>()
+
+    private fun menu(title: String, option: String) {
+        compose.onNode(hasContentDescription("Opciones de $title")).performClick()
+        compose.onNodeWithText(option).performClick()
+    }
+
+    @Test
+    fun apps() = shoot("apps") { Apps(busy = setOf(appKey("nextcloud"))) }
+
+    @Test
+    fun appLogs() {
+        compose.setContent { NasTheme(true) { Surface(color = MaterialTheme.colorScheme.background) { Apps() } } }
+        menu("Jellyfin", "Ver registros")
+        compose.onNodeWithText("jellyfin").performClick()
+        compose.onNodeWithText("[INFO] Listening on port 8096").assertExists()
+        save("registros")
+    }
+
+    @Test
+    fun appActions() {
+        compose.setContent { NasTheme { Apps() } }
+        // Only one of its two containers is running, so there is nothing to ask.
+        menu("Jellyfin", "Abrir consola")
+        menu("Jellyfin", "Detener")
+        assertEquals(listOf("jellyfin c1"), done)
+        compose.onNodeWithText("Detener").performClick()
+        compose.onNodeWithText("Actualizar").performClick()
+        compose.onNodeWithText("10.9.11 → 10.9.12").assertExists()
+        compose.onAllNodesWithText("Actualizar")[1].performClick()
+        compose.onNodeWithText("Iniciar").performClick()
+        assertEquals(listOf("jellyfin c1", "jellyfin Stop", "jellyfin Upgrade", "mi-web Start"), done)
+    }
+
+    @Test
+    fun readOnlyAppsOfferNoChanges() {
+        compose.setContent { NasTheme { Apps(readOnly = true) } }
+        compose.onNodeWithText("Actualizar").assertDoesNotExist()
+        compose.onNodeWithText("Iniciar").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Opciones de Jellyfin")).performClick()
+        listOf("Detener", "Reiniciar", "Volver a desplegar", "Abrir consola").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("Ver registros").assertExists()
+    }
+
+    @Test
+    fun machines() = shoot("maquinas") {
+        MachinesScreen(
+            Section(
+                listOf(
+                    Machine(Machine.Kind.VM, "1", "debian", "RUNNING", isVm = true, cpus = "4", memory = 4L shl 30, autostart = true),
+                    Machine(Machine.Kind.VM, "2", "windows", "SUSPENDED", isVm = true, cpus = "2", memory = 8L shl 30),
+                ),
+            ),
+            Section(listOf(Machine(Machine.Kind.CONTAINER, "7", "alpine", "STOPPED"))),
+            emptySet(), false, { _, _ -> }, {},
+        )
+    }
+
+    @Test
+    fun machinesShowWhatCouldBeLoaded() {
+        compose.setContent {
+            NasTheme {
+                MachinesScreen(
+                    Section(listOf(Machine(Machine.Kind.VM, "1", "debian", "RUNNING", isVm = true))),
+                    Section(error = "Tu usuario no tiene permiso para esto"), emptySet(), false, { _, _ -> }, {},
+                )
+            }
+        }
+        compose.onNodeWithText("debian").assertExists()
+    }
+
+    @Test
+    fun services() = shoot("servicios") {
+        ServicesScreen(
+            Section(listOf(NasService(1, "cifs", true, "RUNNING"), NasService(2, "nfs", false, "STOPPED"), NasService(3, "ssh", true, "RUNNING"))),
+            setOf("service:nfs"), false, { _, _ -> }, { _, _ -> },
+        )
+    }
+
+    @Test
+    fun jobs() = shoot("tareas") {
+        JobsScreen(
+            Section(
+                listOf(
+                    Job(3, "cloudsync.sync", "Copia a la nube", "RUNNING", JobProgress(42.0, "Transferring files"), abortable = true, started = 1_761_050_000_000),
+                    Job(2, "replication.run", null, "FAILED", error = "[EFAULT] Connection refused", started = 1_761_040_000_000),
+                    Job(1, "pool.scrub.scrub", null, "SUCCESS", started = 1_761_000_000_000),
+                ),
+            ),
+            false,
+        ) {}
+    }
+
+    @Test
+    fun rollbackWarnsAboutNewerSnapshots() {
+        val actions = object : SnapshotActions {
+            override fun create(dataset: String, name: String, recursive: Boolean) = Unit
+            override fun rollback(snapshot: Snapshot, destroyNewer: Boolean) { done += "rollback ${snapshot.id} $destroyNewer" }
+            override fun delete(snapshot: Snapshot) = Unit
+            override fun clone(snapshot: Snapshot, newDataset: String) = Unit
+        }
+        val list = listOf(
+            Snapshot("tank/fotos@b", 200, 1_761_050_000_000, 120_000_000, 1),
+            Snapshot("tank/fotos@a", 100, 1_761_000_000_000, 90_000_000, 1),
+        )
+        val datasets = listOf(Dataset("tank", false, 5 * TB, 3 * TB), Dataset("tank/fotos", false, TB, 3 * TB))
+        compose.setContent {
+            NasTheme(true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    SnapshotsScreen(Section(datasets), { flowOf(Section(list)) }, emptySet(), false, actions)
+                }
+            }
+        }
+        save("datasets")
+        compose.onNodeWithText("fotos").performClick()
+        save("snapshots")
+        menu("a", "Restaurar")
+        compose.onNodeWithText("También se borrará 1 snapshot más reciente", substring = true).assertExists()
+        assertEquals(emptyList<String>(), done)
+        compose.onNodeWithText("Restaurar").performClick()
+        menu("b", "Restaurar")
+        compose.onNodeWithText("Restaurar").performClick()
+        assertEquals(listOf("rollback tank/fotos@a true", "rollback tank/fotos@b false"), done)
+    }
 
     @Test
     fun form() = shoot("formulario") { ServerFormScreen(null, null, {}, {}, {}) }
@@ -108,7 +269,7 @@ class ScreenshotTest {
     @Test
     fun rebootNeedsConfirmation() {
         compose.setContent { NasTheme { Main(Tab.Dashboard) } }
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("Más opciones")).performClick()
+        compose.onNode(hasContentDescription("Más opciones")).performClick()
         compose.onNodeWithText("Reiniciar el NAS").performClick()
         assertEquals(0, reboots)
         compose.onNodeWithText("Reiniciar").performClick()
@@ -142,6 +303,17 @@ class ScreenshotTest {
                 ),
                 PoolSpace(9 * TB / 10, TB / 10),
             ),
+        )
+
+        val APPS = listOf(
+            NasApp(
+                "jellyfin", "RUNNING", upgradeAvailable = true, version = "10.9.11",
+                metadata = buildJsonObject { put("title", "Jellyfin") },
+                portals = mapOf("Web UI" to "http://192.168.1.10:8096/"),
+                workloads = AppWorkloads(listOf(AppContainer("c1", "jellyfin", state = "running"), AppContainer("c2", "permissions", state = "exited"))),
+            ),
+            NasApp("nextcloud", "RUNNING", version = "31.0.1", workloads = AppWorkloads(listOf(AppContainer("c3", "nextcloud", state = "running")))),
+            NasApp("mi-web", "STOPPED", custom = true, version = "1.0.0"),
         )
 
         val DATA = NasData(
