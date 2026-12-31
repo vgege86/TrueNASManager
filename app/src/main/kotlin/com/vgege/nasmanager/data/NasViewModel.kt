@@ -90,8 +90,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     /** The connection in use, if any. */
     private val api = MutableStateFlow<TrueNasApi?>(null)
 
-    private val _messages = Channel<String>(Channel.BUFFERED)
-    val messages: Flow<String> = _messages.receiveAsFlow()
+    private val _messages = Channel<Notice>(Channel.BUFFERED)
+    val messages: Flow<Notice> = _messages.receiveAsFlow()
 
     /** Connected only while a screen is looking, so nothing drains the battery in the background. */
     val state: StateFlow<NasState> = combine(store.state, attempt) { app, n -> app.selected?.let { Target(it, n) } }
@@ -160,23 +160,23 @@ class NasViewModel(private val store: Store) : ViewModel() {
             _busy.update { it + key }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val message = try {
+            val notice = try {
                 val current = api.value
                 if (current == null) {
-                    "Sin conexión con el NAS"
+                    Notice("Sin conexión con el NAS", failed = true)
                 } else {
                     current.action()
-                    done
+                    Notice(done, failed = false)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                describe(e)
+                Notice(describe(e), failed = true)
             } finally {
                 if (key != null) _busy.update { it - key }
             }
             refresh.update { it + 1 }
-            _messages.send(message)
+            _messages.send(notice)
         }
     }
 
@@ -285,6 +285,9 @@ class NasViewModel(private val store: Store) : ViewModel() {
         const val HISTORY = 60
     }
 }
+
+/** How something the user asked for ended. */
+class Notice(val text: String, val failed: Boolean)
 
 /** TrueNAS starts its messages with a code such as `[EFAULT]`, and then the field at fault, such as `user_create.username`. */
 private val ERRNO = Regex("^\\[E[A-Z]+] ([a-z0-9_]+(\\.[a-z0-9_]+)+: )?", RegexOption.MULTILINE)

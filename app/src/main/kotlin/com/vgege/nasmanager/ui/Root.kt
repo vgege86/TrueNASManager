@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -122,7 +123,12 @@ fun Root(
     val state by model.state.collectAsStateWithLifecycle()
     val sessions by ssh.sessions.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(model) { model.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(model) {
+        model.messages.collect {
+            // What went wrong takes longer to read.
+            snackbar.showSnackbar(it.text, withDismissAction = it.failed, duration = if (it.failed) SnackbarDuration.Long else SnackbarDuration.Short)
+        }
+    }
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
