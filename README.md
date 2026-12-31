@@ -1,2 +1,68 @@
-# TrueNASManager
-app manager para gestionar truenas
+# NAS Manager
+
+App Android para gestionar TrueNAS desde el móvil, con consola SSH. Habla directamente con el NAS por su
+API JSON-RPC sobre WebSocket: no hay servidor intermedio ni cuenta.
+
+Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afiliada a TrueNAS ni a iXsystems.
+
+## Qué hace la versión 0.1
+
+- Varios NAS, con modo de solo lectura por cada uno.
+- Panel en directo: CPU, temperatura, memoria, red y discos.
+- Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
+- Alertas: ver, descartar y recuperar.
+- Reiniciar y apagar, con confirmación.
+- Consola SSH: varias sesiones que siguen abiertas en segundo plano, teclas especiales, comandos guardados,
+  acceso con contraseña o con clave creada en el móvil.
+
+## Instalar
+
+1. En GitHub, pestaña **Actions**, abre la última ejecución de *Android* y descarga `nas-manager-apk`.
+2. Descomprime el archivo y abre el `.apk` en el móvil.
+
+### Firma (recomendado, una sola vez)
+
+Android solo actualiza una app si las dos versiones llevan la misma firma. Sin configurar nada, cada compilación
+de GitHub usa una distinta y habría que desinstalar antes de actualizar, perdiendo los datos guardados. Para evitarlo:
+
+```sh
+keytool -genkeypair -v -keystore release.jks -alias nasmanager -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 release.jks
+```
+
+Usa la misma contraseña para el almacén y la clave. En GitHub, *Settings → Secrets and variables → Actions*, crea
+`KEYSTORE_BASE64` con la salida del segundo comando y `KEYSTORE_PASSWORD` con la contraseña. Guarda `release.jks` en
+un lugar seguro y no lo subas al repositorio.
+
+## Conectar con tu NAS
+
+- **Clave API:** en la web de TrueNAS, menú de tu usuario → *My API Keys* → *Add*. La app usa siempre `https`:
+  TrueNAS revoca las claves API que se usan sin cifrar.
+- **Certificado:** TrueNAS crea uno propio. La primera vez la app muestra su huella y, cuando la aceptas, exige
+  siempre ese mismo.
+- **SSH:** activa el servicio en *System → Services*. Si usas clave, copia la clave pública de la app en
+  *Credentials → Users → tu usuario → Authorized Keys*.
+- **Fuera de casa:** usa una VPN (Tailscale, WireGuard). No abras el NAS a internet.
+
+## Seguridad
+
+Las claves y contraseñas se guardan cifradas con una clave del Android Keystore y quedan fuera de las copias de
+seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado.
+
+## Desarrollo
+
+| Módulo | Contenido |
+|---|---|
+| `core` | Cliente de la API, modelos y SSH. Kotlin puro, sin Android |
+| `mock-nas` | NAS simulado, para las pruebas y para usar la app sin tocar el real |
+| `app` | La aplicación (Jetpack Compose) |
+
+```sh
+./gradlew :core:test :app:testDebugUnitTest   # pruebas; deja capturas en app/build/screenshots
+./gradlew :app:assembleDebug
+./gradlew :mock-nas:run                       # NAS simulado en el puerto 8443
+```
+
+Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` y clave API `1-demo`.
+
+La consola usa [termlib](https://github.com/connectbot/termlib) (Apache 2.0) y `sshlib` (BSD), de ConnectBot.

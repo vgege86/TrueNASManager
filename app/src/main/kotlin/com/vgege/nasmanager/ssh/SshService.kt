@@ -1,0 +1,70 @@
+package com.vgege.nasmanager.ssh
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import com.vgege.nasmanager.App
+import com.vgege.nasmanager.MainActivity
+import com.vgege.nasmanager.R
+
+/** Keeps the process alive while there are open consoles. The sessions themselves belong to [SshManager]. */
+class SshService : Service() {
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService() obliges us to do this first, even when about to stop.
+        val notification = notification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, notification)
+        }
+        val ssh = (application as App).ssh
+        if (intent?.action == CLOSE_ALL) ssh.closeAll()
+        if (ssh.sessions.value.isEmpty()) stopSelf(startId)
+        return START_NOT_STICKY
+    }
+
+    private fun notification(): Notification {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Consolas abiertas", NotificationManager.IMPORTANCE_LOW),
+        )
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val close = PendingIntent.getService(
+            this, 1, Intent(this, SshService::class.java).setAction(CLOSE_ALL), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_terminal)
+            .setContentTitle("Consola SSH abierta")
+            .setContentText("La sesión sigue activa en segundo plano")
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Cerrar todas", close).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL = "ssh"
+        private const val CLOSE_ALL = "close_all"
+
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, SshService::class.java))
+        }
+
+        /**
+         * Asks the service to notice there is nothing left. Stopping it from here instead would crash the app
+         * if a start were still on its way, because that start has to reach startForeground().
+         */
+        fun stopIfIdle(context: Context) {
+            runCatching { context.startService(Intent(context, SshService::class.java)) }
+        }
+    }
+}
