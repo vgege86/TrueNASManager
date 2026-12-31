@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
@@ -89,8 +90,14 @@ class NasWidget : AppWidgetProvider() {
         fun draw(context: Context, manager: AppWidgetManager, id: Int, note: String? = null) {
             val store = WidgetStore(context)
             val server = (context.applicationContext as App).store.state.value.servers.find { it.id == store.server(id) }
-            val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            manager.updateAppWidget(id, views(context, id, server, server?.let { store.data(it.id) }, height, note))
+            manager.updateAppWidget(id, views(context, id, server, server?.let { store.data(it.id) }, height(context, manager.getAppWidgetOptions(id)), note))
+        }
+
+        /** The room there is, in dp. */
+        fun height(context: Context, options: Bundle): Int {
+            // The least of them is that of the phone on its side.
+            val upright = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            return options.getInt(if (upright) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
         }
 
         private val POOLS = listOf(

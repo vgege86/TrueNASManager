@@ -206,6 +206,11 @@ class ScreenshotTest {
             val time = draw(data, height).second.findViewById<android.view.View>(R.id.time)
             assertEquals("$height", true, time.bottom <= (time.parent as android.view.View).height && time.height > 0)
         }
+        val options = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 80)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+        }
+        assertEquals(180, NasWidget.height(context, options))
         val old = draw(data.copy(failure = "x", at = 1_000), 180).second.findViewById<android.widget.TextView>(R.id.time).text
         assertEquals(true, old.startsWith("Sin conexión · datos de"))
     }
