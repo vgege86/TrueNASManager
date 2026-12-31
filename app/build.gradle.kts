@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.biometric)
+    implementation(libs.fragment) // biometric brings one too old for permission requests
     implementation(libs.termlib)
 
     testImplementation(platform(libs.compose.bom))

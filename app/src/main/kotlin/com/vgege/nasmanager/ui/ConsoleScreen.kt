@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -96,7 +97,7 @@ fun ConsoleScreen(
         }
         SessionStatus(current, server, { onReconnect(current) }, { onTrust(current, it) }, onConfigure)
         if (current.status == SshStatus.Connected || current.status == SshStatus.Closed) {
-            key(current) { TerminalPane(current, Modifier.weight(1f)) }
+            key(current) { TerminalPane(current, frozen = showSnippets, Modifier.weight(1f)) }
             ExtraKeys(current)
         }
     }
@@ -111,8 +112,9 @@ fun ConsoleScreen(
     }
 }
 
+/** @param frozen keeps the size while the keyboard hides under a sheet, instead of resizing at every frame. */
 @Composable
-private fun TerminalPane(session: TerminalSession, modifier: Modifier) {
+private fun TerminalPane(session: TerminalSession, frozen: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     Box(modifier.fillMaxWidth().background(Color.Black)) {
         Terminal(
@@ -120,6 +122,7 @@ private fun TerminalPane(session: TerminalSession, modifier: Modifier) {
             modifier = Modifier.fillMaxSize(),
             keyboardEnabled = true,
             modifierManager = session.modifiers,
+            resizeSuspended = frozen,
             onPasteRequest = {
                 context.getSystemService(ClipboardManager::class.java).primaryClip
                     ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
@@ -235,7 +238,8 @@ private fun SnippetSheet(
     onDismiss: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismiss) {
+    // Opening halfway would leave the field for new commands off the screen.
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text("Toca un comando para ejecutarlo", style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.weight(1f, fill = false)) {
