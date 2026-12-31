@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,6 +149,8 @@ fun Root(
         tab = Tab.Console
     }
 
+    // So that what was open and searched for is still there after a form, which takes the whole screen.
+    val saved = rememberSaveableStateHolder()
     val answer by model.answer.collectAsStateWithLifecycle()
     answer?.let {
         AnswerScreen(it, onCopy, model::closeAnswer)
@@ -159,58 +162,60 @@ fun Root(
         return
     }
 
-    MainScaffold(
-        app = app,
-        server = server,
-        state = state,
-        tab = tab,
-        snackbar = snackbar,
-        onTab = {
-            if (it == Tab.More) {
-                more = null
+    saved.SaveableStateProvider("main") {
+        MainScaffold(
+            app = app,
+            server = server,
+            state = state,
+            tab = tab,
+            snackbar = snackbar,
+            onTab = {
+                if (it == Tab.More) {
+                    more = null
+                    model.openService(null)
+                }
+                tab = it
+            },
+            onSelect = { id ->
                 model.openService(null)
-            }
-            tab = it
-        },
-        onSelect = { id ->
-            model.openService(null)
-            store.update { it.copy(selectedId = id) }
-        },
-        onAdd = { editing = NEW },
-        onEdit = { editing = server.id },
-        onToggleLock = onToggleLock,
-        onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio pedido desde NAS Manager") } },
-        onShutdown = { model.act("Apagando el NAS…") { shutdown("Apagado pedido desde NAS Manager") } },
-    ) {
-        if (tab == Tab.Console) {
-            ConsoleScreen(
-                server = server,
-                sessions = sessions.filter { it.serverId == server.id },
-                selected = console,
-                snippets = app.snippets,
-                onSnippets = { list -> store.update { it.copy(snippets = list) } },
-                onSelect = { console = it },
-                onOpen = ::openConsole,
-                onClose = ssh::close,
-                onReconnect = ssh::connect,
-                onTrust = ssh::trustHost,
-                onConfigure = { editing = server.id },
-            )
-        } else {
-            ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }) { data ->
-                // Another NAS starts afresh, without what was open or half chosen in this one.
-                key(server.id) {
-                    when (tab) {
-                        Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
-                        Tab.Storage -> StorageScreen(data, server.readOnly) { pool, start ->
-                            if (start) {
-                                model.act("Verificación de $pool iniciada") { startScrub(pool) }
-                            } else {
-                                model.act("Verificación de $pool detenida") { stopScrub(pool) }
+                store.update { it.copy(selectedId = id) }
+            },
+            onAdd = { editing = NEW },
+            onEdit = { editing = server.id },
+            onToggleLock = onToggleLock,
+            onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio pedido desde NAS Manager") } },
+            onShutdown = { model.act("Apagando el NAS…") { shutdown("Apagado pedido desde NAS Manager") } },
+        ) {
+            if (tab == Tab.Console) {
+                ConsoleScreen(
+                    server = server,
+                    sessions = sessions.filter { it.serverId == server.id },
+                    selected = console,
+                    snippets = app.snippets,
+                    onSnippets = { list -> store.update { it.copy(snippets = list) } },
+                    onSelect = { console = it },
+                    onOpen = ::openConsole,
+                    onClose = ssh::close,
+                    onReconnect = ssh::connect,
+                    onTrust = ssh::trustHost,
+                    onConfigure = { editing = server.id },
+                )
+            } else {
+                ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }) { data ->
+                    // Another NAS starts afresh, without what was open or half chosen in this one.
+                    key(server.id) {
+                        when (tab) {
+                            Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
+                            Tab.Storage -> StorageScreen(data, server.readOnly) { pool, start ->
+                                if (start) {
+                                    model.act("Verificación de $pool iniciada") { startScrub(pool) }
+                                } else {
+                                    model.act("Verificación de $pool detenida") { stopScrub(pool) }
+                                }
                             }
+                            Tab.More -> MoreTab(model, data, server, more) { more = it }
+                            else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                         }
-                        Tab.More -> MoreTab(model, data, server, more) { more = it }
-                        else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                     }
                 }
             }
