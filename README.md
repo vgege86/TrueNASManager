@@ -140,7 +140,7 @@ prueba comprueba que no falte ningún texto.
 
 1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.10.0 es 1000).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
-3. Crea la etiqueta: `git tag v0.10.0 && git push origin v0.10.0`. GitHub publica el APK firmado; hace falta haber
+3. En GitHub, *Actions → Release → Run workflow*, con la rama `main`. Crea la etiqueta y publica el APK firmado; hace falta haber
    configurado la firma.
 
 Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).

@@ -7,8 +7,9 @@
 - [ ] Probar la app con un TrueNAS real.
 - [ ] Configurar la firma (ver el README principal).
 - [ ] Hacer público el repositorio: *Settings → General → Change visibility*.
-- [ ] Pasar el código a la rama principal y crear la etiqueta `v0.10.0`. Comprobar que GitHub publica el APK.
-- [ ] Obtener la huella de la firma, a partir de ese APK: `apksigner verify --print-certs nas-manager-0.10.0.apk`
+- [ ] Pasar el código a la rama principal y, en *Actions → Release*, pulsar *Run workflow*: crea la etiqueta `v0.10.0` y
+      publica el APK.
+- [ ] Obtener la huella de la firma: sale en los avisos de esa ejecución, o con `apksigner verify --print-certs nas-manager-0.10.0.apk`
       (la línea *SHA-256 digest* del certificado).
 - [ ] En la ficha, cambiar `commit: v0.10.0` por el identificador completo del commit y añadir lo de abajo.
 - [ ] En GitLab, hacer un *fork* de <https://gitlab.com/fdroid/fdroiddata>, copiar la ficha en `metadata/` y abrir una
