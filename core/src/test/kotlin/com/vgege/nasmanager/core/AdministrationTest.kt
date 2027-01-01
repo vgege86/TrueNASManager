@@ -16,6 +16,7 @@ import com.vgege.nasmanager.mock.Release
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,5 +217,43 @@ class AdministrationTest(release: Release) {
     @Test
     fun `the addresses to turn it on`() = runBlocking {
         assertEquals(listOf("aa:bb:cc:00:11:22", "aa:bb:cc:00:11:23"), api().macs())
+    }
+
+    @Test
+    fun `a broken disk is replaced by a free one`() = runBlocking {
+        val api = api()
+        // Neither those in use nor sdc, which is in a pool although the server says that it is not used.
+        val (new, old) = api.freeDisks()
+        assertEquals(listOf("sde", "sdf"), listOf(new.name, old.name))
+        assertFalse(new.hasData)
+        assertTrue(old.hasData)
+        assertEquals("viejo", old.exportedPool)
+
+        val pool = api.pools().first { it.pool.name == "backup" }.pool
+        val broken = pool.topology!!.data.single().children[1]
+        assertNull(broken.disk)
+        assertEquals("ST-0002", broken.missing!!.serial)
+        failure<ReadOnlyException> { api(readOnly = true).replaceDisk(pool, broken, new) }
+        api.replaceDisk(pool, broken, new)
+        val sent = nas.replacements.single()
+        assertEquals("guid-gone", sent["label"]!!.jsonPrimitive.content)
+        assertEquals("{serial}NEW", sent["disk"]!!.jsonPrimitive.content)
+        assertEquals("false", sent["force"]!!.jsonPrimitive.content)
+        assertEquals("sde", api.pools().first { it.pool.name == "backup" }.pool.topology!!.data.single().children[1].disk)
+
+        api.replaceDisk(pool, broken, old)
+        assertEquals("true", nas.replacements.last()["force"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a disk is taken out of its pool and back`() = runBlocking {
+        val api = api()
+        suspend fun tank() = api.pools().first { it.pool.name == "tank" }.pool
+        suspend fun disk() = tank().topology!!.data.single().children[0]
+        failure<ReadOnlyException> { api(readOnly = true).offlineDisk(tank(), disk()) }
+        api.offlineDisk(tank(), disk())
+        assertEquals("OFFLINE", disk().status)
+        api.onlineDisk(tank(), disk())
+        assertEquals("ONLINE", disk().status)
     }
 }

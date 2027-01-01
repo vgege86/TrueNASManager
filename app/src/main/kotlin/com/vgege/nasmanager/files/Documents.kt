@@ -10,6 +10,7 @@ import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
 
 /** Asks for places of the phone. Belongs to the activity, and not to a screen, since the app may be locked meanwhile. */
 class Documents(private val activity: ComponentActivity) {
@@ -65,4 +66,20 @@ fun Context.view(uri: Uri, name: String) {
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, "No hay ninguna app para abrirlo", Toast.LENGTH_LONG).show()
     }
+}
+
+/** What comes after the name of the app in the address of the files it lends to others. */
+const val PROVIDER = ".files"
+
+/**
+ * What another app shared. Only what that app lends: a plain path would be read as this app, and so could be that of
+ * its own keys, and the same goes for what this one lends.
+ */
+fun sharedFiles(intent: Intent, own: String): List<Uri> {
+    val uris = when (intent.action) {
+        Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
+    }
+    return uris.filter { it.scheme == "content" && it.authority?.substringAfterLast('@') != own + PROVIDER }
 }

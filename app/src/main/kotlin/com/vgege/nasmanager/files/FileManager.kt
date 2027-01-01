@@ -2,6 +2,7 @@ package com.vgege.nasmanager.files
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.FileProvider
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.ssh.FileException
 import com.vgege.nasmanager.core.ssh.NasFile
@@ -10,6 +11,7 @@ import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ssh.SshService
 import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,8 @@ data class FileTransfer(
     val result: String? = null,
     val failed: Boolean = false,
     val saved: Uri? = null,
+    /** Only to be seen now. */
+    val preview: Boolean = false,
 )
 
 /** Looks at and changes the files of the NAS. What is being copied goes on when the app is left. */
@@ -111,6 +115,23 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         "Descargado"
     }
 
+    /** Downloads it to where Android may delete it, to open it with another app. */
+    fun preview(server: Server, file: NasFile) = transfer(server, FileTransfer(server.id, file.name, false, total = file.size, preview = true)) { files, progress ->
+        val place = File(context.cacheDir, "opened")
+        // The last one is not needed any more.
+        place.deleteRecursively()
+        if (file.size > place.parentFile!!.usableSpace) throw PhoneFullException()
+        val target = File(place, "${System.nanoTime()}/${file.name}").apply { parentFile!!.mkdirs() }
+        try {
+            target.outputStream().use { files.download(file.path, it, progress) }
+        } catch (e: Throwable) {
+            place.deleteRecursively()
+            throw e
+        }
+        _transfer.update { it?.copy(saved = FileProvider.getUriForFile(context, context.packageName + PROVIDER, target)) }
+        "Abierto"
+    }
+
     fun upload(server: Server, folder: String, sources: List<Uri>) {
         if (server.readOnly) return
         transfer(server, FileTransfer(server.id, context.describe(sources.first()).first, true)) { files, progress ->
@@ -173,7 +194,10 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     }
 }
 
+class PhoneFullException : IOException("No space left")
+
 fun fileProblem(server: Server, e: Exception): String = when {
+    e is PhoneFullException -> "No cabe en el móvil"
     e is FileException && e.reason == FileException.Reason.Denied -> "Tu usuario SSH (${server.ssh.username}) no tiene permiso para esto"
     e is FileException && e.reason == FileException.Reason.Missing -> "Ya no existe"
     e is FileException -> "El NAS no lo ha permitido. Puede que ya haya algo con ese nombre o que no quede espacio (${e.message})"

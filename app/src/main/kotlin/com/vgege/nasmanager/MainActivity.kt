@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -34,6 +35,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.files.Documents
+import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.Centered
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.Root
@@ -57,6 +59,8 @@ class MainActivity : FragmentActivity() {
 
     /** What waits for the answer about notifications. */
     private var onAllowed: (() -> Unit)? = null
+    /** What another app shared, until it is left somewhere. */
+    private var incoming by mutableStateOf<List<Uri>>(emptyList())
     private var openAlerts by mutableStateOf(false)
 
     private var locked by mutableStateOf(false)
@@ -92,6 +96,8 @@ class MainActivity : FragmentActivity() {
                             onNotify = ::setNotify,
                             openAlerts = openAlerts,
                             onAlertsOpened = { openAlerts = false },
+                            incoming = incoming,
+                            onPlaced = { incoming = emptyList() },
                             onExport = ::export,
                             onImport = transfer::import,
                         )
@@ -109,6 +115,13 @@ class MainActivity : FragmentActivity() {
 
     /** The NAS of the widget that was tapped, if it still is there. */
     private fun show(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            // Opened again from the recent apps, which repeats what was shared back then.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            incoming = sharedFiles(intent, packageName)
+            if (incoming.isEmpty()) toast("No hay ningún fichero que subir") else if (app.store.state.value.selected == null) toast("Añade antes tu NAS")
+            return
+        }
         val id = intent.getStringExtra(SERVER) ?: return
         val state = app.store.state.value
         // With something half filled in for another NAS, that goes first.

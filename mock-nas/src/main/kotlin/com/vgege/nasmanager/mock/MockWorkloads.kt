@@ -158,6 +158,8 @@ internal class MockWorkloads(private val release: Release) {
     @Synchronized
     fun start(method: String): JsonElement = job(method) {}.also { jobs.last().polls = 1_000 }
 
+    fun start(method: String, error: String?, action: () -> Unit) = job(method, error, action)
+
     private fun job(method: String, error: String? = null, action: () -> Unit): JsonElement {
         val job = MockJob(jobs.maxOf { it.id } + 1, method, polls = 2, error = error)
         jobs += job

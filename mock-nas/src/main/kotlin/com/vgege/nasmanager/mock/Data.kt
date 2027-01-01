@@ -31,7 +31,8 @@ internal const val DISKS = """[
 ]"""
 
 private fun disk(name: String?, status: String, checksum: Int = 0) =
-    """{"name": "${name ?: "12345678901234567890"}", "type": "DISK", "status": "$status", "disk": ${name?.let { "\"$it\"" }},
+    """{"name": "${name ?: "12345678901234567890"}", "type": "DISK", "status": "$status", "disk": ${name?.let { "\"$it\"" }}, "guid": "guid-${name ?: "gone"}",
+        "unavail_disk": ${if (name == null) """{"name": "sdd", "serial": "ST-0002", "model": "ST1000DM010", "size": $TB}""" else "null"},
         "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": $checksum}, "children": []}"""
 
 private fun mirror(status: String, vararg disks: String) =
@@ -39,7 +40,9 @@ private fun mirror(status: String, vararg disks: String) =
         "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": 0}, "children": [${disks.joinToString()}]}],
         "log": [], "cache": [], "spare": [], "special": [], "dedup": []}"""
 
-internal fun pools(scrubbing: Boolean): String {
+/** @param states that of the disks that are not as at first, by guid. @param replaced the new disk in place of the absent one. */
+internal fun pools(scrubbing: Boolean, states: Map<String, String> = emptyMap(), replaced: String? = null): String {
+    fun status(name: String) = states["guid-$name"] ?: "ONLINE"
     val scan = if (scrubbing) {
         """{"function": "SCRUB", "state": "SCANNING", "percentage": 37.5, "errors": 0, "total_secs_left": 5400,
             "start_time": {"${'$'}date": 1761050000000}, "end_time": null}"""
@@ -50,11 +53,11 @@ internal fun pools(scrubbing: Boolean): String {
     return """[
       {"id": 1, "name": "tank", "guid": "1", "status": "ONLINE", "healthy": true, "warning": false,
        "status_code": "OK", "status_detail": null, "size": ${8 * TB}, "allocated": ${5 * TB}, "fragmentation": "4",
-       "scan": $scan, "topology": ${mirror("ONLINE", disk("sda", "ONLINE"), disk("sdb", "ONLINE"))}},
+       "scan": $scan, "topology": ${mirror("ONLINE", disk("sda", status("sda")), disk("sdb", status("sdb")))}},
       {"id": 2, "name": "backup", "guid": "2", "status": "DEGRADED", "healthy": false, "warning": false,
        "status_code": "FAULTED_DEV_R", "status_detail": "One or more devices are faulted in response to persistent errors.",
        "size": $TB, "allocated": ${9 * TB / 10}, "fragmentation": "21", "scan": null,
-       "topology": ${mirror("DEGRADED", disk("sdc", "ONLINE", 3), disk(null, "FAULTED"))}}
+       "topology": ${mirror("DEGRADED", disk("sdc", status("sdc"), 3), if (replaced == null) disk(null, "FAULTED") else disk(replaced, "ONLINE"))}}
     ]"""
 }
 
@@ -63,3 +66,14 @@ internal val LOGS = listOf(
     "\u001b[33m[WARN]\u001b[0m Hardware acceleration is not available",
     "[INFO] Listening on port 8096",
 )
+
+internal const val FREE_DISKS = """{"used": [
+  {"identifier": "{serial}WD1", "name": "sda", "devname": "sda", "serial": "WD-0001", "model": "WDC", "size": ${4 * TB}, "partitions": [{}],
+   "imported_zpool": "tank", "exported_zpool": null, "duplicate_serial": []},
+  {"identifier": "{serial}OLD", "name": "sdf", "devname": "sdf", "serial": "OLD-1", "model": "ST2000DM008", "size": ${2 * TB}, "partitions": [{}],
+   "imported_zpool": null, "exported_zpool": "viejo", "duplicate_serial": []}],
+ "unused": [
+  {"identifier": "{serial}ST1", "name": "sdc", "devname": "sdc", "serial": "ST-0001", "model": "ST1000DM010", "size": $TB, "partitions": [{}],
+   "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []},
+  {"identifier": "{serial}NEW", "name": "sde", "devname": "sde", "serial": "NEW-1", "model": "ST2000DM008", "size": ${2 * TB}, "partitions": [],
+   "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []}]}"""

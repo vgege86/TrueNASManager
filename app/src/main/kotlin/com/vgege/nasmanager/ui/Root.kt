@@ -1,5 +1,6 @@
 package com.vgege.nasmanager.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
@@ -54,15 +55,18 @@ import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.DatasetPurpose
+import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
+import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SnapshotPlan
+import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.updatesSystem
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
@@ -111,6 +115,8 @@ fun Root(
     onNotify: (Server, Boolean) -> Unit,
     openAlerts: Boolean,
     onAlertsOpened: () -> Unit,
+    incoming: List<Uri>,
+    onPlaced: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
@@ -166,6 +172,14 @@ fun Root(
             tab = Tab.More
             more = MoreItem.Alerts
             onAlertsOpened()
+        }
+    }
+
+    if (incoming.isNotEmpty()) {
+        LaunchedEffect(incoming, server.id) {
+            model.openService(null)
+            tab = Tab.More
+            more = MoreItem.Files
         }
     }
 
@@ -234,7 +248,7 @@ fun Root(
                     key(server.id) {
                         when (tab) {
                             Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
-                            Tab.Storage -> StorageScreen(data, server.readOnly) { pool, start ->
+                            Tab.Storage -> StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
                                     model.act("Verificación de $pool iniciada") { startScrub(pool) }
                                 } else {
@@ -249,6 +263,7 @@ fun Root(
                                         server, datasets, files, documents, { editing = server.id },
                                         onTrust = { print -> store.updateServer(server.id) { it.copy(ssh = it.ssh.copy(hostFingerprint = print)) } },
                                         onView = { transfer -> transfer.saved?.let { context.view(it, transfer.name) } },
+                                        incoming, onPlaced,
                                     )
                                 },
                             ) { more = it }
@@ -476,6 +491,16 @@ private class ModelServiceActions(private val model: NasViewModel, private val s
 
     override fun delete(method: ApiMethod, id: JsonElement, title: String) =
         model.act("«$title» borrado", "${service.name}:$title") { callMethod(method, listOf(id)) }
+}
+
+private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
+    override fun free() = model.freeDisks()
+
+    override fun replace(pool: Pool, old: Vdev, new: FreeDisk) =
+        model.act("${new.name} ya está en ${pool.name}. Ahora se copian los datos", poolKey(pool)) { replaceDisk(pool, old, new) }
+
+    override fun offline(pool: Pool, disk: Vdev) = model.act("${disk.disk ?: "El disco"} retirado de ${pool.name}", poolKey(pool)) { offlineDisk(pool, disk) }
+    override fun online(pool: Pool, disk: Vdev) = model.act("${disk.disk ?: "El disco"} activado", poolKey(pool)) { onlineDisk(pool, disk) }
 }
 
 private class ModelDatasetActions(private val model: NasViewModel) : DatasetActions {

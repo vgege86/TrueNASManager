@@ -10,13 +10,15 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Varios NAS, con modo de solo lectura por cada uno.
 - Panel en directo: CPU, temperatura, memoria, red y discos.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
+- Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
   catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas.
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, y guardar en el móvil una copia de su configuración.
-- Archivos: ver, descargar, subir, crear carpetas, renombrar y borrar, por SSH.
+- Archivos: abrir, descargar, subir, crear carpetas, renombrar y borrar, por SSH. También se pueden subir desde otra
+  app del móvil con *Compartir*.
 - Encender el NAS por la red (Wake-on-LAN).
 - Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
@@ -69,6 +71,8 @@ un lugar seguro y no lo subas al repositorio.
   puerto serie, así que el sistema invitado tiene que usarlo.
 - **Archivos:** usan el mismo acceso SSH que la consola, con los permisos de ese usuario. Lo que se copia sigue aunque
   salgas de la app. Los datasets no se pueden borrar ni renombrar desde ahí, tampoco las carpetas que los contienen.
+- **Cambiar un disco:** en Discos, el menú ⋮ de cada disco del pool. Comprueba el número de serie antes de sacar nada.
+  La app no amplía pools, ni los crea o destruye.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
   Wake-on-LAN en la BIOS del NAS y estar en su misma red.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo

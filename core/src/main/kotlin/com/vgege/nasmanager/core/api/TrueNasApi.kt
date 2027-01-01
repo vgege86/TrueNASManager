@@ -130,6 +130,33 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         return disks.sortedBy { it.name }.map { DiskStatus(it, temperatures?.number(it.name)) }
     }
 
+    /** Those no pool is using, with whether they have something. */
+    suspend fun freeDisks(): List<FreeDisk> {
+        val options = buildJsonObject {
+            put("join_partitions", true)
+            put("type", "BOTH")
+        }
+        val answer = rpc.call("disk.details", options, timeoutMillis = SLOW) as JsonObject
+        val disks = answer.values.flatMap { NasJson.decodeFromJsonElement<List<FreeDisk>>(it) }
+        // One whose place a spare took is still in its pool, though the server does not count it as used.
+        val taken = NasJson.decodeFromJsonElement<List<Pool>>(rpc.call("pool.query")).flatMap { it.topology?.disks.orEmpty() }.toSet()
+        return disks.filter { it.pool == null && it.name !in taken }.sortedBy { it.name }
+    }
+
+    /** Ends when the new one is in its place. Copying the data goes on afterwards, as the scan of the pool. */
+    suspend fun replaceDisk(pool: Pool, old: Vdev, new: FreeDisk, progress: (Job) -> Unit = {}) {
+        val options = buildJsonObject {
+            put("label", old.guid)
+            put("disk", new.identifier)
+            put("force", new.hasData)
+        }
+        job("pool.replace", JsonPrimitive(pool.id), options, progress = progress)
+    }
+
+    suspend fun offlineDisk(pool: Pool, disk: Vdev) = change("pool.offline", JsonPrimitive(pool.id), buildJsonObject { put("label", disk.guid) })
+
+    suspend fun onlineDisk(pool: Pool, disk: Vdev) = change("pool.online", JsonPrimitive(pool.id), buildJsonObject { put("label", disk.guid) })
+
     /** Both are jobs: the server answers with a job number at once and then goes down. */
     suspend fun reboot(reason: String) = change("system.reboot", JsonPrimitive(reason))
 

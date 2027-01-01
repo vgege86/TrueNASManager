@@ -58,6 +58,10 @@ class MockNas(
 
     /** Options received by the web shell, and the sizes it was given. */
     val shellOptions = CopyOnWriteArrayList<JsonObject>()
+    /** The options of each replaced disk. */
+    val replacements = CopyOnWriteArrayList<JsonObject>()
+    private val diskStates = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile private var replacement: String? = null
     val downloads = CopyOnWriteArrayList<JsonArray>()
     @Volatile
     var refuseShells = false
@@ -243,7 +247,20 @@ class MockNas(
         )
         "alert.dismiss" -> JsonNull.also { dismissed += params[0].jsonPrimitive.content }
         "alert.restore" -> JsonNull.also { dismissed -= params[0].jsonPrimitive.content }
-        "pool.query" -> Json.parseToJsonElement(pools(scrubbing))
+        "pool.query" -> Json.parseToJsonElement(pools(scrubbing, diskStates, replacement))
+        "disk.details" -> Json.parseToJsonElement(FREE_DISKS)
+        "pool.offline", "pool.online" -> {
+            diskStates[params[1].jsonObject.getValue("label").jsonPrimitive.content] = if (method == "pool.offline") "OFFLINE" else "ONLINE"
+            JsonPrimitive(true)
+        }
+        "pool.replace" -> {
+            val options = params[1].jsonObject
+            replacements += options
+            when (options.getValue("disk").jsonPrimitive.content) {
+                "{serial}NEW" -> workloads.start(method, null) { replacement = "sde" }
+                else -> workloads.start(method, if (options["force"] == JsonPrimitive(true)) null else "[EINVAL] options.force: Force must be specified.") { replacement = "sdf" }
+            }
+        }
         "pool.scrub.scrub" -> JsonPrimitive(101).also { scrubbing = params[1].jsonPrimitive.content == "START" }
         "disk.query" -> Json.parseToJsonElement(DISKS)
         "disk.temperatures" -> Json.parseToJsonElement("""{"sda": 34, "sdb": 36, "sdc": 47, "nvme0n1": null}""")

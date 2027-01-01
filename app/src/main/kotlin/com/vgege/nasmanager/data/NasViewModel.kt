@@ -9,6 +9,7 @@ import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Dependents
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.JobDetachedException
@@ -141,6 +142,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     fun snapshots(dataset: String): Flow<Section<List<Snapshot>>> = watch(60_000) { snapshots(dataset) }
 
     fun history(kind: GraphKind, period: Period): Flow<Section<List<History>>> = watch(60_000) { history(kind, period) }
+
+    fun freeDisks(): Flow<Section<List<FreeDisk>>> = once { freeDisks() }
 
     fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>> = once { dependents(dataset) }
 

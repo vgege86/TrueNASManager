@@ -284,6 +284,22 @@ fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any
     ) { items(list, key = { key(it) }) { item(it) } }
 }
 
+@Composable
+fun OptionsMenu(description: String, items: List<MenuItem>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(R.drawable.ic_more, description) { open = true }
+        DropdownMenu(open, { open = false }) {
+            items.forEach {
+                DropdownMenuItem(
+                    { Text(it.label, color = if (it.dangerous) Status.bad else Color.Unspecified) },
+                    { open = false; it.onClick() },
+                )
+            }
+        }
+    }
+}
+
 /** Something with a name, a state and things that can be done to it. */
 @Composable
 fun ItemCard(
@@ -296,7 +312,6 @@ fun ItemCard(
     menu: List<MenuItem> = emptyList(),
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
-    var open by remember { mutableStateOf(false) }
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Dot(color)
@@ -308,17 +323,7 @@ fun ItemCard(
             }
             Text(state, color = color, style = MaterialTheme.typography.labelLarge)
             if (menu.isNotEmpty()) {
-                Box {
-                    IconAction(R.drawable.ic_more, "Opciones de $title") { open = true }
-                    DropdownMenu(open, { open = false }) {
-                        menu.forEach {
-                            DropdownMenuItem(
-                                { Text(it.label, color = if (it.dangerous) Status.bad else Color.Unspecified) },
-                                { open = false; it.onClick() },
-                            )
-                        }
-                    }
-                }
+                OptionsMenu("Opciones de $title", menu)
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

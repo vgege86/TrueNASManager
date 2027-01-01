@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.data.NasData
@@ -146,9 +149,11 @@ private fun poolStatus(status: String) = when (status) {
     else -> status
 }
 
+/** @param actions what to do with the disks of the pools, or null to only show them. */
 @Composable
-fun StorageScreen(data: NasData, readOnly: Boolean, onScrub: (pool: String, start: Boolean) -> Unit) {
+fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null, busy: Set<String> = emptySet(), onScrub: (pool: String, start: Boolean) -> Unit) {
     var confirm by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var step by remember { mutableStateOf<Triple<Pool, Vdev, DiskStep>?>(null) }
     LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
         val pools = data.pools.value
         if (pools == null) {
@@ -157,7 +162,10 @@ fun StorageScreen(data: NasData, readOnly: Boolean, onScrub: (pool: String, star
             item { Panel(title = "Pools") { Text("No hay ningún pool") } }
         } else {
             items(pools, key = { it.pool.id }) { status ->
-                PoolCard(status, readOnly) { start -> confirm = status.pool.name to start }
+                // While it is copying data to one, moving another would be too much.
+                val free = !readOnly && actions != null && poolKey(status.pool) !in busy && !status.pool.resilvering
+                val onStep = if (free) ({ disk: Vdev, chosen: DiskStep -> step = Triple(status.pool, disk, chosen) }) else null
+                PoolCard(status, readOnly, poolKey(status.pool) in busy, onStep) { start -> confirm = status.pool.name to start }
             }
         }
         item {
@@ -172,6 +180,10 @@ fun StorageScreen(data: NasData, readOnly: Boolean, onScrub: (pool: String, star
                 }
             }
         }
+    }
+    step?.let { (pool, disk, chosen) ->
+        val known = data.disks.value?.firstOrNull { it.disk.name == disk.disk }?.disk
+        if (actions != null) DiskStepDialog(chosen, pool, disk, known?.serial, known?.size, actions) { step = null }
     }
     confirm?.let { (pool, start) ->
         Confirm(
@@ -189,10 +201,11 @@ fun StorageScreen(data: NasData, readOnly: Boolean, onScrub: (pool: String, star
 }
 
 @Composable
-private fun PoolCard(status: PoolStatus, readOnly: Boolean, onScrub: (Boolean) -> Unit) {
+private fun PoolCard(status: PoolStatus, readOnly: Boolean, busy: Boolean, onStep: ((Vdev, DiskStep) -> Unit)?, onScrub: (Boolean) -> Unit) {
     val pool = status.pool
     Panel {
         PoolSummary(status)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         pool.statusDetail?.takeIf { !pool.healthy || pool.warning }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = poolColor(status))
         }
@@ -214,16 +227,15 @@ private fun PoolCard(status: PoolStatus, readOnly: Boolean, onScrub: (Boolean) -
         }
         pool.topology?.let { topology ->
             HorizontalDivider()
-            VdevGroup("Datos", topology.data)
-            VdevGroup("Metadatos", topology.special)
-            VdevGroup("Deduplicación", topology.dedup)
-            VdevGroup("Registro", topology.log)
-            VdevGroup("Caché", topology.cache)
-            VdevGroup("Reserva", topology.spare)
+            VdevGroup("Datos", topology.data, onStep)
+            VdevGroup("Metadatos", topology.special, onStep)
+            VdevGroup("Deduplicación", topology.dedup, onStep)
+            VdevGroup("Registro", topology.log, onStep)
+            VdevGroup("Caché", topology.cache, null)
+            VdevGroup("Reserva", topology.spare, null)
         }
         val scrubbing = pool.scan?.running == true && pool.scan?.function != "RESILVER"
-        val resilvering = pool.scan?.running == true && !scrubbing
-        if (!readOnly && !resilvering) {
+        if (!readOnly && !pool.resilvering) {
             OutlinedButton(onClick = { onScrub(!scrubbing) }) {
                 Text(if (scrubbing) "Detener verificación" else "Verificar ahora")
             }
@@ -232,14 +244,14 @@ private fun PoolCard(status: PoolStatus, readOnly: Boolean, onScrub: (Boolean) -
 }
 
 @Composable
-private fun VdevGroup(title: String, vdevs: List<Vdev>) {
+private fun VdevGroup(title: String, vdevs: List<Vdev>, onStep: ((Vdev, DiskStep) -> Unit)?) {
     if (vdevs.isEmpty()) return
     Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    vdevs.forEach { VdevRow(it, depth = 0) }
+    vdevs.forEach { VdevRow(it, null, 0, onStep) }
 }
 
 @Composable
-private fun VdevRow(vdev: Vdev, depth: Int) {
+private fun VdevRow(vdev: Vdev, parent: Vdev?, depth: Int, onStep: ((Vdev, DiskStep) -> Unit)?) {
     val errors = vdev.stats?.total ?: 0
     val color = when {
         vdev.status !in listOf("ONLINE", "AVAIL", "") -> Status.bad
@@ -253,7 +265,11 @@ private fun VdevRow(vdev: Vdev, depth: Int) {
     ) {
         Dot(color)
         Text(
-            if (vdev.type == "DISK") vdev.disk ?: "Disco ausente" else vdev.name,
+            when {
+                vdev.type != "DISK" -> vdev.name
+                vdev.disk != null -> vdev.disk.orEmpty()
+                else -> "Disco ausente" + vdev.missing?.serial?.ifEmpty { null }?.let { " · $it" }.orEmpty()
+            },
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -264,8 +280,12 @@ private fun VdevRow(vdev: Vdev, depth: Int) {
         if (detail.isNotEmpty()) {
             Text(detail.joinToString(" · "), color = color, style = MaterialTheme.typography.bodySmall)
         }
+        val steps = if (onStep != null) diskSteps(vdev, parent) else emptyList()
+        if (onStep != null && steps.isNotEmpty()) {
+            OptionsMenu("Opciones de ${vdev.disk ?: "disco ausente"}", steps.map { MenuItem(it.label) { onStep(vdev, it) } })
+        }
     }
-    vdev.children.forEach { VdevRow(it, depth + 1) }
+    vdev.children.forEach { VdevRow(it, vdev, depth + 1, onStep) }
 }
 
 @Composable

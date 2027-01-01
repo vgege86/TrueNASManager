@@ -59,6 +59,9 @@ class FilesScreenTest {
         override fun open(path: String) { done += "open $path" }
         override fun retry() { done += "retry" }
         override fun trust(fingerprint: String) { done += "trust $fingerprint" }
+        override fun preview(file: NasFile) { done += "preview ${file.name}" }
+        override fun place() { done += "place" }
+        override fun forget() { done += "forget" }
         override fun download(file: NasFile) { done += "download ${file.name}" }
         override fun upload() { done += "upload" }
         override fun createFolder(name: String) { done += "create $name" }
@@ -121,7 +124,7 @@ class FilesScreenTest {
         tap("vídeo.mp4")
         tap("Subir")
         compose.onNodeWithContentDescription("Subir un nivel").performClick()
-        assertEquals(listOf("open $folder/fotos", "download vídeo.mp4", "upload", "open /mnt"), done)
+        assertEquals(listOf("open $folder/fotos", "preview vídeo.mp4", "upload", "open /mnt"), done)
     }
 
     @Test
@@ -162,7 +165,7 @@ class FilesScreenTest {
         compose.onNodeWithContentDescription("Opciones de Apuntes").assertDoesNotExist()
         menu("vídeo.mp4")
         compose.onNodeWithText("Borrar").assertDoesNotExist()
-        tap("Descargar")
+        tap("Guardar en el móvil")
         assertEquals(listOf("download vídeo.mp4"), done)
     }
 

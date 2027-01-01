@@ -7,6 +7,7 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -68,7 +69,10 @@ data class Pool(
     val fragmentation: String? = null,
     val scan: PoolScan? = null,
     val topology: Topology? = null,
-)
+) {
+    /** Copying to a disk what it lacks. */
+    val resilvering get() = scan?.running == true && scan.function == "RESILVER"
+}
 
 @Serializable
 data class PoolScan(
@@ -90,7 +94,13 @@ data class Topology(
     val spare: List<Vdev> = emptyList(),
     val special: List<Vdev> = emptyList(),
     val dedup: List<Vdev> = emptyList(),
-)
+) {
+    /** The names of all those in it, whatever they are for. */
+    val disks: List<String> get() {
+        fun Vdev.names(): List<String> = listOfNotNull(disk) + children.flatMap { it.names() }
+        return (data + log + cache + spare + special + dedup).flatMap { it.names() }
+    }
+}
 
 @Serializable
 data class Vdev(
@@ -99,8 +109,35 @@ data class Vdev(
     val status: String = "",
     val disk: String? = null,
     val stats: VdevStats? = null,
+    val guid: String = "",
+    /** What is known of the disk that is not answering. */
+    @SerialName("unavail_disk") val missing: MissingDisk? = null,
     val children: List<Vdev> = emptyList(),
 )
+
+@Serializable
+data class MissingDisk(val serial: String = "", val model: String? = null, val size: Long? = null)
+
+/**
+ * One that no pool is using.
+ *
+ * @param exportedPool the pool it belongs to, disconnected without deleting it.
+ * @param sameSerial others that say they are this same one, as those of some USB boxes do.
+ */
+@Serializable
+data class FreeDisk(
+    val identifier: String,
+    val name: String,
+    val serial: String = "",
+    val model: String? = null,
+    val size: Long? = null,
+    @SerialName("imported_zpool") internal val pool: String? = null,
+    @SerialName("exported_zpool") val exportedPool: String? = null,
+    @SerialName("duplicate_serial") val sameSerial: List<String> = emptyList(),
+    internal val partitions: JsonArray = JsonArray(emptyList()),
+) {
+    val hasData get() = exportedPool != null || partitions.isNotEmpty()
+}
 
 @Serializable
 data class VdevStats(

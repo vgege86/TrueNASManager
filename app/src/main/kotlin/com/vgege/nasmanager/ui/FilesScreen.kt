@@ -1,5 +1,6 @@
 package com.vgege.nasmanager.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,8 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,11 +68,16 @@ interface FileActions {
     fun open(path: String)
     fun retry()
     fun trust(fingerprint: String)
+    /** With an app of the phone, without keeping it. */
+    fun preview(file: NasFile)
     fun download(file: NasFile)
     fun upload()
     fun createFolder(name: String)
     fun rename(file: NasFile, name: String)
     fun delete(file: NasFile)
+    /** Leaves here what another app shared, or nowhere. */
+    fun place()
+    fun forget()
     fun cancel()
     fun dismiss()
     fun view(transfer: FileTransfer)
@@ -89,6 +93,8 @@ fun FilesTab(
     onConfigure: () -> Unit,
     onTrust: (String) -> Unit,
     onView: (FileTransfer) -> Unit,
+    incoming: List<Uri>,
+    onPlaced: () -> Unit,
 ) {
     if (!server.ssh.ready) {
         Centered {
@@ -116,6 +122,12 @@ fun FilesTab(
             Listing.Unknown(e.fingerprint, e.algorithm, e.changed)
         } catch (e: Exception) {
             Listing.Failed(fileProblem(server, e))
+        }
+    }
+    LaunchedEffect(shown) {
+        if (shown?.preview == true && shown.saved != null && shown.result != null) {
+            onView(shown)
+            manager.dismiss()
         }
     }
     BackHandler(folder != ROOT) {
@@ -151,6 +163,7 @@ fun FilesTab(
         }
 
         override fun trust(fingerprint: String) = onTrust(fingerprint)
+        override fun preview(file: NasFile) = manager.preview(server, file)
         override fun download(file: NasFile) = documents.create(file.name) { manager.download(server, file, it) }
 
         override fun upload() {
@@ -165,11 +178,17 @@ fun FilesTab(
 
         override fun rename(file: NasFile, name: String) = change { it.rename(file.path, "${parent(file.path)}/$name") }
         override fun delete(file: NasFile) = change { it.delete(file) }
+        override fun place() {
+            manager.upload(server, folder, incoming)
+            onPlaced()
+        }
+
+        override fun forget() = onPlaced()
         override fun cancel() = manager.cancel()
         override fun dismiss() = manager.dismiss()
         override fun view(transfer: FileTransfer) = onView(transfer)
     }
-    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions)
+    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size)
     problem?.let { Notice("No se ha podido", it) { problem = null } }
 }
 
@@ -184,6 +203,7 @@ fun FilesScreen(
     datasets: List<Dataset>?,
     readOnly: Boolean,
     actions: FileActions,
+    incoming: Int = 0,
 ) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -198,6 +218,21 @@ fun FilesScreen(
             if (changeable && listing is Listing.Ready) {
                 TextButton({ creating = true }, enabled = !changing) { Text("Nueva carpeta") }
                 TextButton(actions::upload, enabled = !copying) { Text("Subir") }
+            }
+        }
+        if (incoming > 0) {
+            Panel(Modifier.padding(16.dp), title = if (incoming == 1) "1 fichero para subir" else "$incoming ficheros para subir") {
+                Text(
+                    when {
+                        readOnly -> "Este NAS está en solo lectura. Elige otro arriba, o quítaselo al editarlo."
+                        writable(folder) -> "Se subirán a $folder"
+                        else -> "Entra en la carpeta donde quieres dejarlos"
+                    },
+                )
+                Row {
+                    TextButton(actions::place, enabled = changeable && !copying && listing is Listing.Ready) { Text("Subir aquí") }
+                    TextButton(actions::forget) { Text("Cancelar") }
+                }
             }
         }
         if (transfer != null) TransferCard(transfer, actions)
@@ -226,9 +261,12 @@ fun FilesScreen(
                         val tie = datasetTie(file, datasets)
                         FileRow(
                             file, tie,
-                            onClick = { if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.download(file) },
+                            onClick = { if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.preview(file) },
                             menu = buildList {
-                                if (!file.folder && !copying) add(MenuItem("Descargar") { actions.download(file) })
+                                if (!file.folder && !copying) {
+                                    add(MenuItem("Abrir") { actions.preview(file) })
+                                    add(MenuItem("Guardar en el móvil") { actions.download(file) })
+                                }
                                 if (changeable && tie == null && !changing) {
                                     add(MenuItem("Cambiar el nombre") { renaming = file })
                                     add(MenuItem("Borrar", dangerous = true) { deleting = file })
@@ -260,7 +298,6 @@ fun FilesScreen(
 
 @Composable
 private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: List<MenuItem>) {
-    var open by remember { mutableStateOf(false) }
     val details = listOfNotNull(
         when {
             file.link -> "Enlace"
@@ -278,17 +315,7 @@ private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: 
         },
         trailingContent = {
             if (menu.isNotEmpty()) {
-                Box {
-                    IconAction(R.drawable.ic_more, "Opciones de ${file.name}") { open = true }
-                    DropdownMenu(open, { open = false }) {
-                        menu.forEach {
-                            DropdownMenuItem(
-                                { Text(it.label, color = if (it.dangerous) Status.bad else Color.Unspecified) },
-                                { open = false; it.onClick() },
-                            )
-                        }
-                    }
-                }
+                OptionsMenu("Opciones de ${file.name}", menu)
             }
         },
         modifier = Modifier.clickable(onClick = onClick),
