@@ -251,6 +251,9 @@ fun FilesScreen(
     var deleting by remember { mutableStateOf(emptyList<NasFile>()) }
     // By path, since the list is loaded again now and then.
     var chosen by remember(folder) { mutableStateOf(emptySet<String>()) }
+    val files = remember(listing, hidden, search) {
+        sorted((listing as? Listing.Ready)?.files.orEmpty(), hidden).filter { it.name.contains(search.orEmpty().trim(), ignoreCase = true) }
+    }
     val some = (listing as? Listing.Ready)?.files.orEmpty().filter { it.path in chosen }
     BackHandler(some.isNotEmpty()) { chosen = emptySet() }
     BackHandler(some.isEmpty() && search != null) { search = null }
@@ -273,6 +276,7 @@ fun FilesScreen(
                         TextButton({ actions.carry(some, true); chosen = emptySet() }) { Text(tr(R.string.move)) }
                         TextButton({ deleting = some }, enabled = !changing) { Text(tr(R.string.delete), color = Status.bad) }
                     }
+                    TextButton({ chosen += files.filter { datasetTie(it, datasets) == null }.map { it.path } }) { Text(tr(R.string.choose_all)) }
                     TextButton({ chosen = emptySet() }) { Text(tr(R.string.cancel)) }
                 }
             }
@@ -329,9 +333,6 @@ fun FilesScreen(
             }
             is Listing.Unknown -> HostIdentity(listing.fingerprint, listing.algorithm, listing.changed, actions::trust)
             is Listing.Ready -> {
-                val files = remember(listing, hidden, search) {
-                    sorted(listing.files, hidden).filter { it.name.contains(search.orEmpty().trim(), ignoreCase = true) }
-                }
                 LazyColumn {
                     parent(folder)?.let { up ->
                         item {

@@ -240,6 +240,10 @@ class FilesScreenTest {
         compose.onNodeWithText("Apuntes").performTouchInput { longClick() }
         tap("Guardar en el móvil")
         assertEquals(listOf("download all vídeo.mp4, Apuntes", "download vídeo.mp4", "download all Apuntes"), done)
+        // Except for the datasets, and what is hidden.
+        compose.onNodeWithText("Apuntes").performTouchInput { longClick() }
+        tap("Seleccionar todo")
+        compose.onNodeWithText("2 seleccionados").assertExists()
     }
 
     @Test

@@ -1042,6 +1042,7 @@
     <string name="it_is_not_text">It is not text, or its encoding is not UTF-8.</string>
 
     <!-- ui/FilesScreen.kt -->
+    <string name="choose_all">Choose all</string>
     <string name="see_the_text">See the text</string>
     <string name="open_with_another_app">Open with another app</string>
     <string name="search_in_this_folder">Search in this folder</string>
