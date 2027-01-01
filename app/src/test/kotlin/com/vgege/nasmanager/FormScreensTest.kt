@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.JobException
+import com.vgege.nasmanager.core.api.PathEntry
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.form.at
 import com.vgege.nasmanager.core.rpc.RpcClient
@@ -83,7 +84,7 @@ class FormScreensTest {
 
     private fun show(content: @Composable () -> Unit) = compose.setContent { NasTheme { content() } }
     private fun show(draft: FormDraft) = show {
-        FormScreen(draft, { Section(listOf("media", "fotos")) }, { submitted++ }, { closed++ })
+        FormScreen(draft, { _, _ -> Section(listOf(PathEntry("media"), PathEntry("fotos"))) }, { submitted++ }, { closed++ })
     }
 
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()

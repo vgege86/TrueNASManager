@@ -15,10 +15,14 @@ import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.JobDetachedException
 import com.vgege.nasmanager.core.api.JobException
+import com.vgege.nasmanager.core.api.Machine
+import com.vgege.nasmanager.core.api.MachineDevice
 import com.vgege.nasmanager.core.api.NotInstallableException
 import com.vgege.nasmanager.core.api.NotInstalledException
 import com.vgege.nasmanager.core.api.LoginException
+import com.vgege.nasmanager.core.api.PathEntry
 import com.vgege.nasmanager.core.api.Period
+import com.vgege.nasmanager.core.api.Permissions
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
@@ -29,6 +33,10 @@ import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.UpgradeSummary
+import com.vgege.nasmanager.core.api.cronJobs
+import com.vgege.nasmanager.core.api.machineDevices
+import com.vgege.nasmanager.core.api.permissions
+import com.vgege.nasmanager.core.api.startupTasks
 import com.vgege.nasmanager.core.form.at
 import com.vgege.nasmanager.core.rpc.CertificateInfo
 import com.vgege.nasmanager.core.rpc.RpcClient
@@ -134,6 +142,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     val virtualMachines = live(10_000) { virtualMachines() }
     val containers = live(10_000) { containers() }
     val services = live(15_000) { services() }
+    val cronJobs = live(30_000) { cronJobs() }
+    val startupTasks = live(30_000) { startupTasks() }
     val datasets = live(60_000) { datasets() }
     val jobs = live(3_000) { jobs() }
     val smbShares = live(30_000) { shares(ShareKind.SMB) }
@@ -150,6 +160,13 @@ class NasViewModel(private val store: Store) : ViewModel() {
     fun history(kind: GraphKind, period: Period): Flow<Section<List<History>>> = watch(60_000) { history(kind, period) }
 
     fun freeDisks(): Flow<Section<List<FreeDisk>>> = once { freeDisks() }
+
+    fun devices(machine: Machine): Flow<Section<List<MachineDevice>>> = watch(30_000) { machineDevices(machine) }
+
+    /** Not asked for again by itself, as it may be being changed. */
+    fun permissions(path: String): Flow<Section<Permissions>> = api.flatMapLatest { current ->
+        if (current == null) flowOf(Section()) else refresh.map { load { current.permissions(path) } }
+    }.flowOn(Dispatchers.IO)
 
     fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>> = once { dependents(dataset) }
 
@@ -252,7 +269,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 val outcome = draft.submit(connected(), draft) { job -> draft.sending = progressText(job) }
                 if (_form.value === draft) _form.value = null
                 if (outcome.answer != null) _answer.value = Answer(draft.title, outcome.answer)
-                _messages.send(Notice(outcome.done, failed = false))
+                _messages.send(Notice(outcome.done, outcome.failed))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -267,7 +284,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
         }
     }
 
-    suspend fun folders(path: String): Section<List<String>> = withContext(Dispatchers.IO) { load { connected().folders(path) } }
+    suspend fun folder(path: String, files: Boolean): Section<List<PathEntry>> = withContext(Dispatchers.IO) { load { connected().folder(path, files) } }
 
     /** The connection, giving it time to come back when the app has just been returned to. */
     private suspend fun connected(): TrueNasApi =

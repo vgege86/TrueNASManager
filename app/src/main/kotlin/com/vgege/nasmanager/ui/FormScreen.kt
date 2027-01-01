@@ -34,13 +34,12 @@ import com.vgege.nasmanager.core.form.prettyJson
 import com.vgege.nasmanager.core.form.visible
 import com.vgege.nasmanager.data.Answer
 import com.vgege.nasmanager.data.FormDraft
-import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 
 /** A form that takes the whole screen. */
 @Composable
-fun FormScreen(draft: FormDraft, folders: suspend (String) -> Section<List<String>>, onSubmit: () -> Unit, onClose: () -> Unit) {
+fun FormScreen(draft: FormDraft, folders: Folders, onSubmit: () -> Unit, onClose: () -> Unit) {
     var leaving by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var strict by remember { mutableStateOf(false) }
@@ -86,7 +85,7 @@ fun FormScreen(draft: FormDraft, folders: suspend (String) -> Section<List<Strin
                 Button(
                     {
                         strict = true
-                        if (problems.isEmpty()) if (draft.warning != null) confirming = true else onSubmit()
+                        if (problems.isEmpty()) if (draft.warning(draft.values) != null) confirming = true else onSubmit()
                     },
                     enabled = sending == null && (draft.changed || !draft.onlyChanges),
                 ) { Text(draft.action) }
@@ -95,7 +94,7 @@ fun FormScreen(draft: FormDraft, folders: suspend (String) -> Section<List<Strin
     }
 
     if (leaving) Confirm(tr(R.string.discard_what_you_have_typed), tr(R.string.what_you_have_filled_in_will), tr(R.string.discard), dangerous = true, { leaving = false }, onClose)
-    if (confirming) Confirm(draft.title, draft.warning.orEmpty(), draft.action, onDismiss = { confirming = false }, onConfirm = onSubmit)
+    if (confirming) Confirm(draft.title, draft.warning(draft.values).orEmpty(), draft.action, onDismiss = { confirming = false }, onConfirm = onSubmit)
 }
 
 /** What the NAS answered, as it came. */

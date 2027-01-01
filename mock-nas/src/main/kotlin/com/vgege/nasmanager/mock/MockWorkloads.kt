@@ -18,8 +18,6 @@ internal class MockWorkloads(private val release: Release) {
 
     private val apps = mutableListOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"), Entry("paperless", "RUNNING", true))
     private val customApps = mutableSetOf("mi-web")
-    private val vms = listOf(Entry("debian", "RUNNING"), Entry("windows", "STOPPED"))
-    private val guests = listOf(Entry("alpine", "RUNNING"))
     private val services = listOf(
         Entry("cifs", "RUNNING", true), Entry("ftp", "STOPPED"), Entry("nfs", "STOPPED"),
         Entry("snmp", "STOPPED"), Entry("ssh", "RUNNING", true),
@@ -58,12 +56,6 @@ internal class MockWorkloads(private val release: Release) {
                     "upgrade_human_version": "10.9.12_1.3.0", "available_versions_for_upgrade": [],
                     "changelog": "Corrige la reproducción en algunos televisores."}""",
             )
-            "vm.query" -> json(vms.withIndex().joinToString(",", "[", "]") { (index, vm) -> vm(index + 1, vm) })
-            "vm.start", "vm.resume" -> direct { vm(params).state = "RUNNING" }
-            "vm.suspend" -> direct { vm(params).state = "SUSPENDED" }
-            "vm.poweroff" -> direct { vm(params).state = "STOPPED" }
-            "vm.stop" -> job(method) { vm(params).state = "STOPPED" }
-            "vm.restart" -> job(method) { vm(params).state = "RUNNING" }
             "service.query" -> json(
                 services.withIndex().joinToString(",", "[", "]") { (index, it) ->
                     """{"id": ${index + 1}, "service": "${it.name}", "enable": ${it.flag}, "state": "${it.state}", "pids": []}"""
@@ -81,24 +73,11 @@ internal class MockWorkloads(private val release: Release) {
 
     private fun handleReleaseSpecific(method: String, params: JsonArray): Any? {
         val snapshots = if (release == Release.V25_04) "zfs.snapshot." else "pool.snapshot."
-        val guest = guests.first()
         return when {
             method.startsWith(snapshots) -> snapshot(method.removePrefix(snapshots), params)
             method == "service.control" && release != Release.V25_04 -> control(params[0].jsonPrimitive.content, params[1], params[2], asJob = true)
             method.startsWith("service.") && release == Release.V25_04 ->
                 control(method.removePrefix("service.").uppercase(), params[0], params[1], asJob = false)
-            method == "virt.instance.query" && release != Release.V26 -> json(
-                """[{"id": "alpine", "name": "alpine", "type": "CONTAINER", "status": "${guest.state}", "cpu": "2",
-                     "memory": 536870912, "autostart": true, "image": {}}]""",
-            )
-            method == "virt.instance.start" && release != Release.V26 -> job(method) { guest.state = "RUNNING" }
-            method == "virt.instance.stop" && release != Release.V26 -> job(method) { guest.state = "STOPPED" }
-            method == "container.query" && release == Release.V26 -> json(
-                """[{"id": 7, "uuid": "u", "name": "alpine", "description": "", "autostart": true,
-                     "status": {"state": "${guest.state}", "pid": 1, "domain_state": null}}]""",
-            )
-            method == "container.start" && release == Release.V26 -> direct { guest.state = "RUNNING" }
-            method == "container.stop" && release == Release.V26 -> job(method) { guest.state = "STOPPED" }
             else -> null
         }
     }
@@ -160,7 +139,8 @@ internal class MockWorkloads(private val release: Release) {
     fun removeApp(name: String) = apps.removeAll { it.name == name }
 
     @Synchronized
-    fun run(method: String, error: String? = null, action: () -> Unit = {}): JsonElement = job(method, error, action)
+    fun run(method: String, error: String? = null, result: String? = null, action: () -> Unit = {}): JsonElement =
+        job(method, error, action).also { if (result != null) jobs.last().result = result }
 
     /** A long one, so that it can be seen and aborted. */
     @Synchronized
@@ -190,11 +170,6 @@ internal class MockWorkloads(private val release: Release) {
         })
     }
 
-    private fun vm(params: JsonArray) = vms[params[0].jsonPrimitive.content.toInt() - 1]
-
-    private fun vm(id: Int, it: Entry) =
-        """{"id": $id, "name": "${it.name}", "description": "", "vcpus": 1, "cores": 2, "threads": 2, "memory": 4096,
-            "autostart": true, "devices": [], "status": {"state": "${it.state}", "pid": null, "domain_state": "${it.state}"}}"""
 
     private fun app(it: Entry) =
         """{"id": "${it.name}", "name": "${it.name}", "state": "${it.state}", "upgrade_available": ${it.flag},

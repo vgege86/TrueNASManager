@@ -168,7 +168,7 @@ class ScreenshotTest {
             ),
         )
         val draft = FormDraft("Instalar Fototeca", listOf("Configuración" to fields), "Instalar", "Versión 3.1.") { _, _ -> Outcome("") }
-        shoot("install") { FormScreen(draft, { Section() }, {}, {}) }
+        shoot("install") { FormScreen(draft, { _, _ -> Section() }, {}, {}) }
     }
 
     @Test
@@ -296,7 +296,7 @@ class ScreenshotTest {
                 ),
             ),
             Section(listOf(Machine(Machine.Kind.CONTAINER, "7", "alpine", "STOPPED"))),
-            emptySet(), false, { _, _ -> }, {},
+            emptySet(), false, noMachineActions, {}, {},
         )
     }
 
@@ -306,7 +306,7 @@ class ScreenshotTest {
             NasTheme {
                 MachinesScreen(
                     Section(listOf(Machine(Machine.Kind.VM, "1", "debian", "RUNNING", isVm = true))),
-                    Section(error = "Tu usuario no tiene permiso para esto"), emptySet(), false, { _, _ -> }, {},
+                    Section(error = "Tu usuario no tiene permiso para esto"), emptySet(), false, noMachineActions, {}, {},
                 )
             }
         }

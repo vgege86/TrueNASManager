@@ -865,6 +865,177 @@
     <string name="not_supported_here">This version of TrueNAS does not support %1$s %2$s</string>
     <string name="no_longer_installed">%1$s is no longer installed</string>
 
+    <!-- data/MachineDrafts.kt -->
+    <string name="vm_name_rule">only unaccented letters, numbers and underscores</string>
+    <string name="container_name_rule">unaccented letters, numbers and hyphens, starting with a letter</string>
+    <string name="processors">Processors</string>
+    <string name="description">Description</string>
+    <string name="start_it_when_done">Start it when done</string>
+    <string name="memory_gib">Memory (GiB)</string>
+    <string name="memory_limit_gib">Memory limit (GiB)</string>
+    <string name="memory_limit_help">If empty, it can use all the memory of the NAS.</string>
+    <string name="processors_limit_help">If empty, it can use all those of the NAS.</string>
+    <string name="x_bridge">%1$s (bridge)</string>
+    <string name="without_network">No network</string>
+    <string name="bridge_help">Through a bridge it can also talk to the NAS. Through a network card it reaches the rest of the network, but not the NAS itself.</string>
+    <string name="no_bridge_help">It will reach the rest of the network, but not the NAS itself. That takes creating a bridge in the network of TrueNAS first.</string>
+    <string name="disk_connection">Disk connection</string>
+    <string name="virtio_fast">VirtIO (faster)</string>
+    <string name="sata_compatible">SATA (more compatible)</string>
+    <string name="e1000_compatible">Intel e1000 (more compatible)</string>
+    <string name="disk_connection_help">If the system does not find the disk while installing, choose SATA.</string>
+    <string name="existing_disk">Use an existing one</string>
+    <string name="without_disk">No disk</string>
+    <string name="disk">Disk</string>
+    <string name="keep_it_in">Keep it in</string>
+    <string name="keep_it_in_help">The dataset where the disk will be created.</string>
+    <string name="size_gib">Size (GiB)</string>
+    <string name="existing_disk_help">Only those no other machine is using are shown.</string>
+    <string name="installation_image">Installation image (ISO)</string>
+    <string name="installation_image_help">A file of the NAS. It has to be in a dataset, not at the top of the pool.</string>
+    <string name="display_password">Password of the display</string>
+    <string name="display_password_help">You will be asked for it when opening the display. 8 characters at most.</string>
+    <string name="listens_at">Address of the NAS it is seen at</string>
+    <string name="any_address">Any</string>
+    <string name="created_but_not_started">%1$s has been created, but it does not start: %2$s</string>
+    <string name="create_virtual_machine">Create virtual machine</string>
+    <string name="operating_system">System it will run</string>
+    <string name="linux_or_other">Linux or other</string>
+    <string name="operating_system_help">For Windows, what its installer asks for is added: TPM chip, secure boot, and a disk and a network it recognises.</string>
+    <string name="power">Power</string>
+    <string name="display">Display</string>
+    <string name="with_display">With a display</string>
+    <string name="with_display_help">To install the system and use it from the browser.</string>
+    <string name="startup">Startup</string>
+    <string name="create_container">Create container</string>
+    <string name="distribution">Distribution</string>
+    <string name="distribution_help">The Linux system it will run. The NAS downloads it from the internet.</string>
+    <string name="pool">Pool</string>
+    <string name="containers_pool_help">All the containers will be kept in it.</string>
+    <string name="changes_need_restart">It is running: what you change may not take effect until you shut it down and start it again.</string>
+    <string name="add_disk">Add disk</string>
+    <string name="add_cd">Add CD</string>
+    <string name="add_network">Add network</string>
+    <string name="card">Card</string>
+    <string name="add_display">Add display</string>
+    <string name="add_folder">Add folder</string>
+    <string name="folder_of_the_nas">Folder of the NAS</string>
+    <string name="seen_inside_as">Seen inside at</string>
+    <string name="seen_inside_as_help">For example, /mnt/data</string>
+    <string name="added_to_x">Added to %1$s</string>
+
+    <!-- data/TaskDrafts.kt -->
+    <string name="monday">Monday</string>
+    <string name="tuesday">Tuesday</string>
+    <string name="wednesday">Wednesday</string>
+    <string name="thursday">Thursday</string>
+    <string name="friday">Friday</string>
+    <string name="saturday">Saturday</string>
+    <string name="sunday">Sunday</string>
+    <string name="how_often">How often</string>
+    <string name="every_few_minutes">Every few minutes</string>
+    <string name="another_way">Another way</string>
+    <string name="minutes_between">Minutes between one run and the next</string>
+    <string name="minute_of_the_hour">Minute of the hour</string>
+    <string name="day_of_the_week">Day of the week</string>
+    <string name="day_of_the_month">Day of the month</string>
+    <string name="day_of_the_month_help">With 29, 30 or 31, the months without it are skipped.</string>
+    <string name="time_rule">a time such as 03:00</string>
+    <string name="time_of_the_nas">By the clock of the NAS.</string>
+    <string name="cron_expression">Cron expression</string>
+    <string name="cron_rule">five parts separated by spaces</string>
+    <string name="cron_help">Minute, hour, day of the month, month and day of the week. For example, 0 3 * * 1-5: at 3:00 from Monday to Friday.</string>
+    <string name="new_task">New scheduled task</string>
+    <string name="new_startup_task">New startup or shutdown task</string>
+    <string name="edit_task">Edit the task</string>
+    <string name="command">Command</string>
+    <string name="command_help">With the full path of every file, such as /mnt/tank/scripts/clean.sh</string>
+    <string name="run_as">Run as</string>
+    <string name="run_as_help">root can do anything on the NAS.</string>
+    <string name="mail">Mail</string>
+    <string name="mail_output">Mail what it writes</string>
+    <string name="mail_output_help">To the address of that user, if mail is set up on the NAS.</string>
+    <string name="mail_errors">Mail its errors</string>
+    <string name="task_created">Task created</string>
+    <string name="what_to_run">What to run</string>
+    <string name="script">A script</string>
+    <string name="script_help">The file has to be executable.</string>
+    <string name="as_root_help">It is run by root, who can do anything on the NAS.</string>
+    <string name="after_starting">At startup, once everything is ready</string>
+    <string name="before_starting">At startup, before the disks are mounted</string>
+    <string name="when_shutting_down">At shutdown</string>
+    <string name="when_to_help">Before the disks are mounted your data cannot be reached.</string>
+    <string name="seconds_to_wait">Seconds to wait for it</string>
+    <string name="seconds_to_wait_help">After that time the NAS goes on without waiting for it to end.</string>
+
+    <!-- ui/Editor.kt -->
+    <string name="choose_a_file">Choose a file</string>
+
+    <!-- ui/MachinesScreen.kt -->
+    <string name="see_its_display">See its display</string>
+    <string name="devices">Devices</string>
+    <string name="delete_vm_text">The virtual machine will be deleted. If you do not tick its disks, they will stay on the NAS and you can use them in another one.</string>
+    <string name="delete_container_text">The container will be deleted with everything inside it. The folders of the NAS it uses are not touched.</string>
+    <string name="also_delete_its_disks">Also delete its disks, with everything on them</string>
+    <string name="also_delete_its_snapshots">Also delete its snapshots and whatever depends on them</string>
+    <string name="opening_the_display">Opening the display</string>
+
+    <!-- ui/DevicesScreen.kt -->
+    <string name="cd">CD</string>
+    <string name="devices_of_x">Devices of %1$s</string>
+    <string name="shut_it_down_to_remove">To remove any of them, shut it down first.</string>
+    <string name="it_has_no_devices">It has none</string>
+    <string name="remove_device_text">%1$s will no longer have it.</string>
+    <string name="also_delete_its_data">Also delete %1$s with everything on it</string>
+
+    <!-- ui/TasksScreen.kt -->
+    <string name="at_their_hours">At their hours</string>
+    <string name="no_scheduled_tasks">There are no scheduled tasks</string>
+    <string name="as_x">as %1$s</string>
+    <string name="at_startup_and_shutdown">When the NAS starts and shuts down</string>
+    <string name="no_startup_tasks">There are none</string>
+    <string name="run_task_text">The NAS will run it right now as %1$s.</string>
+    <string name="delete_task_text">The NAS will stop running it. The files it uses are not deleted.</string>
+    <string name="x_has_finished">%1$s has finished</string>
+
+    <!-- ui/PermissionsScreen.kt -->
+    <string name="permissions">Permissions</string>
+    <string name="full_control">Full control</string>
+    <string name="read_and_write">Read and write</string>
+    <string name="only_read">Only read</string>
+    <string name="only_pass_through">Only pass through to what is inside</string>
+    <string name="nothing_at_all">Nothing</string>
+    <string name="owners">Owners</string>
+    <string name="owner">Owner</string>
+    <string name="owner_group">Owner group</string>
+    <string name="group">Group</string>
+    <string name="the_owner_x">%1$s (owner)</string>
+    <string name="the_group_x">Group %1$s</string>
+    <string name="everyone_else">Everyone else</string>
+    <string name="denied">Denied</string>
+    <string name="can">Can</string>
+    <string name="remove_access">Remove access</string>
+    <string name="also_what_is_inside">Also apply it to everything inside</string>
+    <string name="also_what_is_inside_help">If you do not tick it, what is already inside stays as it is and only what is new will have these permissions.</string>
+    <string name="also_inner_datasets">And to the datasets inside</string>
+    <string name="change_permissions">Change the permissions</string>
+    <string name="change_permissions_of_x">It will change who can get into %1$s. If any app uses the folder, check that its user still can.</string>
+    <string name="change_permissions_inside">The permissions of %1$s and of everything inside it will change, losing those each thing had. This can\'t be undone.</string>
+    <string name="permissions_changed">Permissions changed</string>
+    <string name="give_access">Give access</string>
+    <string name="to_whom">To whom</string>
+
+    <!-- ui/MoreScreens.kt -->
+    <string name="machines_and_containers">Virtual machines and containers</string>
+    <string name="machines_and_containers_about">Create, start, change and delete</string>
+    <string name="vms_and_containers">VMs and containers</string>
+    <string name="scheduled_tasks">Scheduled tasks</string>
+    <string name="scheduled_tasks_about">Commands at their hours, at startup and at shutdown</string>
+    <string name="create_a_new_one">Create a new one</string>
+    <string name="task_active">Active</string>
+    <string name="custom_access">Custom</string>
+    <string name="who_has_access">Who can get in</string>
+
     <!-- Amounts -->
     <plurals name="servers_imported">
         <item quantity="one">%1$s NAS imported</item>

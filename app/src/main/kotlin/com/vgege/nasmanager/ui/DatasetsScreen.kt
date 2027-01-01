@@ -32,6 +32,7 @@ interface DatasetActions {
     /** With only what changes, and a quota of 0 for none. */
     fun update(dataset: Dataset, quota: Long?, compression: String?)
     fun delete(dataset: Dataset)
+    fun permissions(dataset: Dataset)
     fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>>
 }
 
@@ -83,7 +84,10 @@ fun DatasetsScreen(datasets: Section<List<Dataset>>, busy: Set<String>, readOnly
                 ).joinToString(" · "),
                 busy = working,
                 buttons = { if (!readOnly && !working) OutlinedButton({ editing = dataset }) { Text(tr(R.string.adjust)) } },
-                menu = if (readOnly || working || dataset.isRoot) emptyList() else listOf(MenuItem(tr(R.string.delete), dangerous = true) { deleting = dataset }),
+                menu = buildList {
+                    if (dataset.path?.let(::hasPermissions) == true) add(MenuItem(tr(R.string.permissions)) { actions.permissions(dataset) })
+                    if (!readOnly && !working && !dataset.isRoot) add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = dataset })
+                },
             ) {
                 val quota = dataset.quota
                 val used = dataset.used

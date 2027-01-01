@@ -205,7 +205,6 @@ internal data class BackupEntry(
     }
 }
 
-private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
 
 // Network
 

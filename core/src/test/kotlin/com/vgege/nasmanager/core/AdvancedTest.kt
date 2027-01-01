@@ -124,7 +124,7 @@ class AdvancedTest(release: Release) {
         assertTrue(api.apps().first { it.name == "mia" }.custom)
         api.setCompose("mia", json("""{"services": {}}""")) {}
         assertEquals("""["mia",{"custom_compose_config":{"services":{}}}]""", nas.sent("app.update").toString())
-        assertEquals(listOf("fotos", "media"), api.folders("/mnt/tank"))
+        assertEquals(listOf("fotos", "iso", "media"), api.folder("/mnt/tank").map { it.name })
     }
 
     @Test

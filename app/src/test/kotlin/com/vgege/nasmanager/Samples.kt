@@ -3,6 +3,7 @@ package com.vgege.nasmanager
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.Dataset
+import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
@@ -14,6 +15,8 @@ import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.ui.MachineAction
+import com.vgege.nasmanager.ui.MachineActions
 
 /** What the administration screens show in the tests. */
 object Samples {
@@ -66,4 +69,13 @@ object Samples {
         ),
         NetworkSettings("truenas", "local", nameserver1 = "1.1.1.1"), listOf("192.168.1.1"), listOf("1.1.1.1"),
     )
+}
+
+val noMachineActions = object : MachineActions {
+    override fun control(machine: Machine, action: MachineAction) = Unit
+    override fun createVm() = Unit
+    override fun createContainer() = Unit
+    override fun edit(machine: Machine) = Unit
+    override fun delete(machine: Machine, withData: Boolean) = Unit
+    override fun display(machine: Machine) = Unit
 }

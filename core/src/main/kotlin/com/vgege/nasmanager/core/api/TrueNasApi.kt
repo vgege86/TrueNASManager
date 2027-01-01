@@ -59,8 +59,11 @@ class NotInstalledException(val name: String) : Exception(name)
 /** The connection dropped while waiting for a job, which goes on in the server. */
 class JobDetachedException(cause: Throwable) : IOException(cause)
 
+/** Something inside a folder of the NAS. */
+data class PathEntry(val name: String, val folder: Boolean = true)
+
 /** Typed access to the methods the app uses. Anything that changes the NAS goes through [change]. */
-class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
+class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
 
     suspend fun login(username: String, apiKey: String) {
         val answer = rpc.call(
@@ -272,17 +275,15 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         )
     }
 
-    /** The folders inside one, to choose where something goes. */
-    suspend fun folders(path: String): List<String> {
-        val filters = buildJsonArray {
-            add(buildJsonArray {
-                add("type")
-                add("=")
-                add("DIRECTORY")
-            })
-        }
-        val found = rpc.call("filesystem.listdir", JsonPrimitive(path), filters, select(listOf("name", "type"))) as JsonArray
-        return found.mapNotNull { (it as? JsonObject)?.text("name") }.sortedBy { it.lowercase() }
+    /** What is inside a folder, to choose something: only folders, or files too. */
+    suspend fun folder(path: String, files: Boolean = false): List<PathEntry> {
+        val filters = if (files) JsonArray(emptyList()) else where("type", JsonPrimitive("DIRECTORY"))
+        val found = rpc.call("filesystem.listdir", JsonPrimitive(path), filters, select(listOf("name", "type")), timeoutMillis = SLOW) as JsonArray
+        return found.mapNotNull { entry ->
+            if (entry !is JsonObject) return@mapNotNull null
+            val type = entry.text("type")
+            if (type == "DIRECTORY" || type == "FILE") entry.text("name")?.let { PathEntry(it, type == "DIRECTORY") } else null
+        }.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
     }
 
     /** Every part of the API, for the advanced mode. */
@@ -305,7 +306,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
             .mapNotNull { (name, it) -> (it as? JsonObject)?.let { method -> apiMethod(name, method) } }
             .sortedBy { it.name }
 
-    private suspend fun jobResult(id: JsonElement): JsonElement {
+    internal suspend fun jobResult(id: JsonElement): JsonElement {
         val filters = buildJsonArray {
             add(buildJsonArray {
                 add("id")
@@ -801,7 +802,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     }
 
     /** Starts a job and waits until it ends. Gives its id, or null if there was none. */
-    private suspend fun job(method: String, vararg params: JsonElement, progress: (Job) -> Unit = {}): JsonElement {
+    internal suspend fun job(method: String, vararg params: JsonElement, progress: (Job) -> Unit = {}): JsonElement {
         if (readOnly) throw ReadOnlyException()
         val id = rpc.call(method, *params) as? JsonPrimitive ?: return JsonNull
         val filters = buildJsonArray {
@@ -829,7 +830,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     /** Methods this server is known not to have. */
     private val missing = ConcurrentHashMap.newKeySet<String>()
 
-    private suspend fun <T> newOrOld(method: String, new: suspend (String) -> T, old: suspend () -> T): T {
+    internal suspend fun <T> newOrOld(method: String, new: suspend (String) -> T, old: suspend () -> T): T {
         if (method !in missing) {
             try {
                 return new(method)
@@ -852,7 +853,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         .filter { it.collection == ALERTS }
         .mapNotNull { }
 
-    private suspend fun change(method: String, vararg params: JsonElement) {
+    internal suspend fun change(method: String, vararg params: JsonElement) {
         if (readOnly) throw ReadOnlyException()
         rpc.call(method, *params)
     }
@@ -863,7 +864,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
 
         private const val REALTIME = "reporting.realtime"
         private const val ALERTS = "alert.list"
-        private const val SLOW = 120_000L
+        internal const val SLOW = 120_000L
         private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
         private val CATALOG_FIELDS = listOf(
             "name", "title", "description", "train", "categories", "installed", "recommended", "home", "latest_app_version", "healthy",
@@ -903,6 +904,15 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
     }
 }
 
+/** The filter for what has a value. */
+internal fun where(name: String, value: JsonElement) = buildJsonArray {
+    add(buildJsonArray {
+        add(name)
+        add("=")
+        add(value)
+    })
+}
+
 internal fun parseRealtime(fields: JsonObject): Realtime {
     val cpu = fields.child("cpu")?.child("cpu")
     val memory = fields.child("memory")
@@ -921,8 +931,8 @@ internal fun parseRealtime(fields: JsonObject): Realtime {
     )
 }
 
-private fun JsonObject.child(key: String) = this[key] as? JsonObject
+internal fun JsonObject.child(key: String) = this[key] as? JsonObject
 private fun JsonObject.number(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
-private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+internal fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.rawLong(key: String) = child(key)?.text("rawvalue")?.toLongOrNull()
 private fun JsonObject.parsedLong(key: String) = child(key)?.number("parsed")?.toLong()

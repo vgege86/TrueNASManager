@@ -64,6 +64,7 @@ class FilesScreenTest {
 
     private val done = mutableListOf<String>()
     private val actions = object : FileActions {
+        override fun permissions(folder: NasFile) { done += "permisos ${folder.path}" }
         override fun open(path: String) { done += "open $path" }
         override fun retry() { done += "retry" }
         override fun trust(fingerprint: String) { done += "trust $fingerprint" }
@@ -158,7 +159,10 @@ class FilesScreenTest {
     @Test
     fun aFolderWithADatasetInsideIsNotTouched() {
         showFiles()
-        compose.onNodeWithContentDescription("Opciones de fotos").assertDoesNotExist()
+        menu("fotos")
+        for (text in listOf("Borrar", "Mover", "Renombrar")) compose.onNodeWithText(text).assertDoesNotExist()
+        tap("Permisos")
+        assertEquals(listOf("permisos $folder/fotos"), done)
         compose.onNodeWithText("Contiene datasets", substring = true).assertExists()
         assertEquals(DatasetTie.Inside, datasetTie(files[1], datasets))
         assertEquals(DatasetTie.Same, datasetTie(files[1].copy(path = "$folder/fotos/2024"), datasets))
@@ -173,11 +177,13 @@ class FilesScreenTest {
     fun readOnlyStillDownloads() {
         showFiles(readOnly = true)
         for (text in listOf("Subir", "Nueva carpeta")) compose.onNodeWithText(text).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Opciones de Apuntes").assertDoesNotExist()
+        menu("Apuntes")
+        for (text in listOf("Borrar", "Mover", "Renombrar")) compose.onNodeWithText(text).assertDoesNotExist()
+        tap("Permisos")
         menu("vídeo.mp4")
         compose.onNodeWithText("Borrar").assertDoesNotExist()
         tap("Guardar en el móvil")
-        assertEquals(listOf("download vídeo.mp4"), done)
+        assertEquals(listOf("permisos $folder/Apuntes", "download vídeo.mp4"), done)
     }
 
     @Test

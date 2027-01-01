@@ -15,12 +15,13 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
   catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
   las que elijas.
-- Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
+- Máquinas virtuales y contenedores Linux: crear, cambiar y borrar; añadir y quitar discos, CD, red, pantalla y carpetas
+  del NAS; iniciar, apagar, reiniciar, pausar y forzar el apagado. La pantalla de una máquina se abre en el navegador.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
-- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar y borrar, uno o varios, por SSH. También se pueden subir desde otra
-  app del móvil con *Compartir*.
+- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar y borrar, uno o varios, por SSH. También
+  se pueden subir desde otra app del móvil con *Compartir*.
 - Encender el NAS por la red (Wake-on-LAN).
 - Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
@@ -31,6 +32,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   snapshots; las demás se crean en la web de TrueNAS, porque piden credenciales del otro lado.
 - Red: interfaces, nombre, puerta de enlace y DNS. Las direcciones IP solo se ven, para no perder el acceso al NAS.
 - Servicios (SMB, NFS, SSH…): iniciar, detener, reiniciar y arranque automático.
+- Tareas programadas (cron) y comandos al arrancar y al apagar el NAS: crear, cambiar, pausar, ejecutar y borrar.
+- Permisos de carpetas: propietarios, y qué puede hacer cada usuario y grupo, también en todo lo que hay dentro.
 - Tareas en curso y recientes del NAS, y alertas.
 - Reiniciar y apagar, con confirmación.
 - Consola SSH: varias sesiones que siguen abiertas en segundo plano, teclas especiales, comandos guardados,
@@ -126,9 +129,9 @@ prueba comprueba que no falte ningún texto.
 
 ### Publicar una versión
 
-1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.9.0 es 900).
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.10.0 es 1000).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
-3. Crea la etiqueta: `git tag v0.9.0 && git push origin v0.9.0`. GitHub publica el APK firmado; hace falta haber
+3. Crea la etiqueta: `git tag v0.10.0 && git push origin v0.10.0`. GitHub publica el APK firmado; hace falta haber
    configurado la firma.
 
 Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).

@@ -89,6 +89,7 @@ class UpkeepScreensTest {
     )
 
     private val actions = object : DatasetActions {
+        override fun permissions(dataset: Dataset) { done += "permisos ${dataset.id}" }
         override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) { done += "create $name $purpose $quota $compression" }
         override fun update(dataset: Dataset, quota: Long?, compression: String?) { done += "update ${dataset.id} $quota $compression" }
         override fun delete(dataset: Dataset) { done += "delete ${dataset.id}" }
@@ -148,7 +149,11 @@ class UpkeepScreensTest {
         save("datasets")
         compose.onNodeWithText("Ajustar").assertDoesNotExist()
         compose.onNodeWithText("Crear un dataset").assertDoesNotExist()
-        compose.onNode(hasContentDescription("Opciones de tank/fotos")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Opciones de tank")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Opciones de tank/fotos")).performClick()
+        compose.onNodeWithText("Borrar").assertDoesNotExist()
+        compose.onNodeWithText("Permisos").performClick()
+        assertEquals(listOf("permisos tank/fotos"), done)
     }
 
     @Test

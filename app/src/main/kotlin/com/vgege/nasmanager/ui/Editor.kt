@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.PathEntry
 import com.vgege.nasmanager.core.form.Field
 import com.vgege.nasmanager.core.form.FieldType
 import com.vgege.nasmanager.core.form.Option
@@ -62,7 +65,10 @@ import kotlinx.serialization.json.booleanOrNull
  *
  * @param strict whether to point out what is missing too, once the user has tried to go on.
  */
-class FormContext(val editing: Boolean, val strict: Boolean, val folders: suspend (String) -> Section<List<String>>)
+class FormContext(val editing: Boolean, val strict: Boolean, val folders: Folders)
+
+/** What is inside a folder of the NAS, with its files too if asked for. */
+typealias Folders = suspend (path: String, files: Boolean) -> Section<List<PathEntry>>
 
 /** Edits anything a form can hold. */
 @Composable
@@ -176,7 +182,7 @@ private fun TextEditor(field: Field, value: JsonElement?, context: FormContext, 
         )
         if (locked) Help(tr(R.string.it_cant_be_changed_once_created, field.help)) else Help(field.help)
     }
-    if (picking) FolderPicker(text, context.folders, { picking = false }) { onChange(JsonPrimitive(it)) }
+    if (picking) FolderPicker(text, type is FieldType.Text && type.file, context.folders, { picking = false }) { onChange(JsonPrimitive(it)) }
 }
 
 @Composable
@@ -303,30 +309,42 @@ private fun VariantEditor(field: Field, type: FieldType.OneOf, value: JsonElemen
 
 /** Goes through the folders of the NAS to choose one. */
 @Composable
-private fun FolderPicker(current: String, folders: suspend (String) -> Section<List<String>>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    var path by remember { mutableStateOf(current.trimEnd('/').takeIf { it.startsWith("$ROOT/") } ?: ROOT) }
-    var section by remember { mutableStateOf(Section<List<String>>()) }
+private fun FolderPicker(current: String, file: Boolean, folders: Folders, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var path by remember {
+        val folder = if (file) current.substringBeforeLast('/', "") else current.trimEnd('/')
+        mutableStateOf(folder.takeIf { it.startsWith("$ROOT/") } ?: ROOT)
+    }
+    var section by remember { mutableStateOf(Section<List<PathEntry>>()) }
     LaunchedEffect(path) {
         section = Section()
-        section = folders(path)
+        section = folders(path, file)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.choose_a_folder)) },
+        title = { Text(tr(if (file) R.string.choose_a_file else R.string.choose_a_folder)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(path, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
                 if (path != ROOT) TextButton({ path = path.substringBeforeLast('/') }) { Text(tr(R.string.up_one_level)) }
                 SectionContent(section) { list ->
-                    if (list.isEmpty()) Text(tr(R.string.it_has_no_folders_inside), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (list.isEmpty()) Text(tr(if (file) R.string.it_is_empty else R.string.it_has_no_folders_inside), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                        items(list) { Text(it, Modifier.fillMaxWidth().clickable { path = "$path/$it" }.padding(vertical = 12.dp)) }
+                        items(list) { entry ->
+                            val inside = "$path/${entry.name}"
+                            Row(
+                                Modifier.fillMaxWidth().clickable { if (entry.folder) path = inside else { onDismiss(); onPick(inside) } }.padding(vertical = 12.dp),
+                                Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (file) Icon(painterResource(if (entry.folder) R.drawable.ic_folder else R.drawable.ic_file), null)
+                                Text(entry.name)
+                            }
+                        }
                     }
                 }
             }
         },
         // The pools themselves are inside this one, which is part of TrueNAS and not of the user.
-        confirmButton = { TextButton({ onDismiss(); onPick(path) }, enabled = path != ROOT) { Text(tr(R.string.use_this_one)) } },
+        confirmButton = { if (!file) TextButton({ onDismiss(); onPick(path) }, enabled = path != ROOT) { Text(tr(R.string.use_this_one)) } },
         dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }

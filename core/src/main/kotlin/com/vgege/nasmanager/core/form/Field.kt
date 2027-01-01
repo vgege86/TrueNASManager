@@ -44,6 +44,8 @@ sealed interface FieldType {
         val multiline: Boolean = false,
         /** A folder or file of the NAS. */
         val path: Boolean = false,
+        /** Of those, only files. */
+        val file: Boolean = false,
         /** Takes numbers too, which are sent as such. */
         val orNumber: Boolean = false,
     ) : FieldType

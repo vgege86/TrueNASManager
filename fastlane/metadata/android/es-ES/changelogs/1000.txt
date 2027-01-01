@@ -1,0 +1,4 @@
+* Crear, cambiar y borrar máquinas virtuales y contenedores, con sus discos, CD, red, pantalla y carpetas
+* Ver la pantalla de una máquina virtual en el navegador
+* Tareas programadas, y comandos al arrancar y al apagar el NAS
+* Permisos de carpetas, por usuario y por grupo

@@ -10,9 +10,11 @@ Disponible en español y en inglés.
 * Widget para la pantalla de inicio
 
 <b>Gestionar</b>
-* Apps, actualizando varias a la vez, máquinas virtuales y contenedores
+* Apps, actualizando varias a la vez
+* Máquinas virtuales y contenedores: crear, cambiar y borrar
 * Datasets, snapshots, carpetas compartidas y copias
-* Usuarios, red y servicios
+* Usuarios, permisos de carpetas, red y servicios
+* Tareas programadas
 * Cambiar un disco averiado
 * Actualizar TrueNAS, guardando antes su configuración
 * Modo avanzado con el resto de la API

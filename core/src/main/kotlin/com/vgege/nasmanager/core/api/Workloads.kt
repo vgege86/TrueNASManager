@@ -53,6 +53,8 @@ data class Machine(
     val cpus: String? = null,
     val memory: Long? = null,
     val autostart: Boolean = false,
+    /** Whether it has a screen to look at, which the NAS shows as a web page. */
+    val display: Boolean = false,
 ) {
     enum class Kind { VM, INCUS, CONTAINER }
 
@@ -78,11 +80,12 @@ internal data class VmEntry(
     /** In MiB. */
     val memory: Long = 0,
     val autostart: Boolean = false,
+    @SerialName("display_available") val display: Boolean = false,
     val status: MachineStatus = MachineStatus(),
 ) {
     fun toMachine() = Machine(
         Machine.Kind.VM, id.toString(), name, status.state, description, isVm = true,
-        cpus = (vcpus * cores * threads).toString(), memory = memory * 1024 * 1024, autostart = autostart,
+        cpus = (vcpus * cores * threads).toString(), memory = memory * 1024 * 1024, autostart = autostart, display = display,
     )
 }
 
@@ -107,11 +110,15 @@ internal data class ContainerEntry(
     val id: Long,
     val name: String,
     val description: String = "",
+    /** In MiB, or null without a limit. */
+    val memory: Long? = null,
+    val cpuset: String? = null,
     val autostart: Boolean = false,
     val status: MachineStatus = MachineStatus(),
 ) {
-    fun toMachine() =
-        Machine(Machine.Kind.CONTAINER, id.toString(), name, status.state, description, autostart = autostart)
+    fun toMachine() = Machine(
+        Machine.Kind.CONTAINER, id.toString(), name, status.state, description, memory = memory?.let { it * 1024 * 1024 }, autostart = autostart,
+    )
 }
 
 @Serializable

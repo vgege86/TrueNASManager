@@ -1,0 +1,4 @@
+* Create, change and delete virtual machines and containers, with their disks, CD, network, display and folders
+* See the display of a virtual machine in the browser
+* Scheduled tasks, and commands when the NAS starts and shuts down
+* Folder permissions, by user and by group

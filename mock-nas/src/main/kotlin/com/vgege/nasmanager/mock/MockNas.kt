@@ -50,6 +50,10 @@ class MockNas(
     private val dismissed = mutableSetOf<String>()
     private var scrubbing = false
     private val workloads = MockWorkloads(release)
+    private val guests = MockMachines(release, workloads)
+
+    /** What was asked about machines, containers, startup tasks and permissions. */
+    val asked: List<Pair<String, JsonArray>> get() = guests.calls
     private val administration = MockAdministration(release)
     private val advanced = MockAdvanced(release, workloads)
     private val upkeep = MockUpkeep(release, workloads)
@@ -268,7 +272,7 @@ class MockNas(
         "auth.generate_token" -> JsonPrimitive("token-${tokens.size}-${System.nanoTime()}".also { tokens += it })
         "core.unsubscribe" -> JsonNull
         "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
-        else -> upkeep.handle(method, params) ?: advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: workloads.handle(method, params) ?: NoMethod
+        else -> upkeep.handle(method, params) ?: advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: guests.handle(method, params) ?: workloads.handle(method, params) ?: NoMethod
     }
 
     private fun realtime(): String {

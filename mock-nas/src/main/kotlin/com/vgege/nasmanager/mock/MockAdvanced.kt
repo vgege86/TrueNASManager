@@ -85,13 +85,17 @@ internal class MockAdvanced(release: Release, private val workloads: MockWorkloa
                 val app = (workloads.handle("app.query", params) as JsonArray).map { it.jsonObject }.filter { it["name"] == name }
                 JsonArray(app.map { JsonObject(it + ("version_details" to json("""{"schema": $QUESTIONS}"""))) })
             }
-            "filesystem.listdir" -> json(
-                when (params[0].jsonPrimitive.contentOrNull) {
-                    "/mnt" -> """[{"name": "tank", "type": "DIRECTORY"}, {"name": "backup", "type": "DIRECTORY"}]"""
-                    "/mnt/tank" -> """[{"name": "media", "type": "DIRECTORY"}, {"name": "fotos", "type": "DIRECTORY"}]"""
-                    else -> "[]"
-                },
-            )
+            "filesystem.listdir" -> {
+                val all = json(
+                    when (params[0].jsonPrimitive.contentOrNull) {
+                        "/mnt" -> """[{"name": "tank", "type": "DIRECTORY"}, {"name": "backup", "type": "DIRECTORY"}]"""
+                        "/mnt/tank" -> """[{"name": "media", "type": "DIRECTORY"}, {"name": "fotos", "type": "DIRECTORY"}, {"name": "iso", "type": "DIRECTORY"}]"""
+                        "/mnt/tank/iso" -> """[{"name": "debian-13.iso", "type": "FILE"}, {"name": "viejas", "type": "DIRECTORY"}]"""
+                        else -> "[]"
+                    },
+                ).jsonArray
+                if (params[1].jsonArray.isEmpty()) all else JsonArray(all.filter { it.jsonObject["type"]?.jsonPrimitive?.content == "DIRECTORY" })
+            }
             else -> null.also { sent.remove(method) }
         }
     }

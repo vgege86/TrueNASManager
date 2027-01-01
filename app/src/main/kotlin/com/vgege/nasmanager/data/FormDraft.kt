@@ -24,8 +24,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** @param answer what the NAS gave back, when it is worth showing. */
-class Outcome(val done: String, val answer: JsonElement? = null)
+/** @param answer what the NAS gave back, when it is worth showing. @param failed when part of it did not go well. */
+class Outcome(val done: String, val answer: JsonElement? = null, val failed: Boolean = false)
 
 /** What the NAS answered to something run by hand. */
 class Answer(val title: String, val value: JsonElement)
@@ -36,14 +36,14 @@ class Answer(val title: String, val value: JsonElement)
  * @param sections each with its title, empty for none.
  * @param editing whether it is about something that exists, so that what cannot change is locked.
  * @param onlyChanges only what has changed is sent, so only that has to be right.
- * @param warning what to ask before sending it.
+ * @param warning what to ask before sending what was filled in, if anything.
  */
 class FormDraft(
     val title: String,
     val sections: List<Pair<String, List<Field>>>,
     val action: String,
     val help: String = "",
-    val warning: String? = null,
+    val warning: (JsonObject) -> String? = { null },
     val editing: Boolean = false,
     val onlyChanges: Boolean = false,
     start: (Field) -> JsonObject = { it.initial() as JsonObject },
@@ -121,7 +121,7 @@ suspend fun TrueNasApi.configureDraft(name: String, title: String, custom: Boole
         val field = Field("compose", tr(R.string.compose_file), FieldType.Json(FieldType.Json.Shape.Object), required = true)
         val current = compose(name)
         return FormDraft(
-            title = tr(R.string.configure_x, title), sections = listOf("" to listOf(field)), action = tr(R.string.save), warning = warning, editing = true,
+            title = tr(R.string.configure_x, title), sections = listOf("" to listOf(field)), action = tr(R.string.save), warning = { warning }, editing = true,
             help = tr(R.string.this_is_how_truenas_keeps_it),
             start = { it.load(JsonObject(mapOf("compose" to current))) as JsonObject },
         ) { draft, progress ->
@@ -131,7 +131,7 @@ suspend fun TrueNasApi.configureDraft(name: String, title: String, custom: Boole
     }
     val (form, current) = installedForm(name)
     return FormDraft(
-        title = tr(R.string.configure_x, title), sections = form.groups, action = tr(R.string.save), warning = warning, editing = true,
+        title = tr(R.string.configure_x, title), sections = form.groups, action = tr(R.string.save), warning = { warning }, editing = true,
         start = { it.load(current) as JsonObject },
     ) { draft, progress ->
         configureApp(name, draft.cleaned(form.fields), progress)
@@ -155,7 +155,7 @@ fun methodDraft(method: ApiMethod, known: Map<String, JsonElement> = emptyMap())
         sections = listOf("" to method.parameters),
         action = tr(R.string.run),
         help = method.description,
-        warning = unknown().takeIf { !method.reads },
+        warning = { unknown().takeIf { !method.reads } },
         start = { root ->
             val fields = (root.type as FieldType.Group).fields
             JsonObject(fields.zip(fields.start()).mapNotNull { (field, value) -> (known[field.name] ?: value)?.let { field.name to it } }.toMap())

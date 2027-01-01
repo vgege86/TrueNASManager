@@ -8,8 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
@@ -21,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -29,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -54,12 +59,15 @@ import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
+import com.vgege.nasmanager.core.api.CronJob
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.DatasetPurpose
 import com.vgege.nasmanager.core.api.FreeDisk
+import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
+import com.vgege.nasmanager.core.api.Permissions
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.Share
@@ -67,20 +75,38 @@ import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SnapshotPlan
+import com.vgege.nasmanager.core.api.StartupTask
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.core.api.deleteCronJob
+import com.vgege.nasmanager.core.api.deleteMachine
+import com.vgege.nasmanager.core.api.deleteStartupTask
+import com.vgege.nasmanager.core.api.displayAddress
+import com.vgege.nasmanager.core.api.enableCronJob
+import com.vgege.nasmanager.core.api.enableStartupTask
+import com.vgege.nasmanager.core.api.removeDevice
+import com.vgege.nasmanager.core.api.runCronJob
+import com.vgege.nasmanager.core.api.setAcl
+import com.vgege.nasmanager.core.api.setMode
 import com.vgege.nasmanager.core.api.updatesSystem
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.NasViewModel
+import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
 import com.vgege.nasmanager.data.beforeUpdating
 import com.vgege.nasmanager.data.composeDraft
 import com.vgege.nasmanager.data.configureDraft
+import com.vgege.nasmanager.data.containerDraft
+import com.vgege.nasmanager.data.cronDraft
+import com.vgege.nasmanager.data.deviceDraft
 import com.vgege.nasmanager.data.installDraft
+import com.vgege.nasmanager.data.machineDraft
 import com.vgege.nasmanager.data.methodDraft
+import com.vgege.nasmanager.data.startupDraft
 import com.vgege.nasmanager.data.updateDraft
+import com.vgege.nasmanager.data.vmDraft
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.discard
@@ -92,6 +118,8 @@ import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -176,6 +204,7 @@ fun Root(
         }
     }
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
+    var workloads by rememberSaveable { mutableStateOf(Workloads.Apps) }
     var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
 
@@ -212,7 +241,7 @@ fun Root(
     }
     val form by model.form.collectAsStateWithLifecycle()
     form?.let {
-        key(it) { FormScreen(it, model::folders, { model.submit(it) }, model::closeForm) }
+        key(it) { FormScreen(it, model::folder, { model.submit(it) }, model::closeForm) }
         return
     }
 
@@ -266,7 +295,7 @@ fun Root(
                     // Another NAS starts afresh, without what was open or half chosen in this one.
                     key(server.id) {
                         when (tab) {
-                            Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
+                            Tab.Apps -> WorkloadsTab(model, server, workloads, { workloads = it }, onOpenUrl, ::openConsole)
                             Tab.Storage -> StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
                                     model.act(tr(R.string.check_of_x_started, pool)) { startScrub(pool) }
@@ -276,16 +305,23 @@ fun Root(
                             }
                             Tab.More -> MoreTab(
                                 model, data, server, more, onOpenUrl, { onNotify(server, it) }, documents,
-                                files = { datasets ->
+                                files = { datasets, onPermissions ->
                                     val context = LocalContext.current
                                     FilesTab(
                                         server, datasets, files, documents, { editing = server.id },
                                         onTrust = { print -> store.updateServer(server.id) { it.copy(ssh = it.ssh.copy(hostFingerprint = print)) } },
                                         onView = { transfer -> transfer.saved?.let { context.view(it, transfer.name) } },
-                                        incoming, onPlaced,
+                                        incoming, onPlaced, onPermissions,
                                     )
                                 },
-                            ) { more = it }
+                            ) {
+                                if (it == MoreItem.Machines) {
+                                    workloads = Workloads.Machines
+                                    tab = Tab.Apps
+                                } else {
+                                    more = it
+                                }
+                            }
                             else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                         }
                     }
@@ -296,19 +332,27 @@ fun Root(
 }
 
 private enum class Workloads(@StringRes private val title: Int) {
-    Apps(R.string.apps), Catalog(R.string.catalog), Machines(R.string.machines);
+    Apps(R.string.apps), Catalog(R.string.catalog), Machines(R.string.vms_and_containers);
 
     val label get() = tr(title)
 }
 
 /** Apps, those that could be installed, and the machines next to them. */
 @Composable
-private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (String) -> Unit, onConsole: (ConsoleTarget) -> Unit) {
-    var section by rememberSaveable { mutableStateOf(Workloads.Apps) }
+private fun WorkloadsTab(
+    model: NasViewModel,
+    server: Server,
+    section: Workloads,
+    onSection: (Workloads) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onConsole: (ConsoleTarget) -> Unit,
+) {
+    val readOnly = server.readOnly
+    var devicesOf by rememberSaveable { mutableStateOf<String?>(null) }
     val busy by model.busy.collectAsStateWithLifecycle()
     Column {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Workloads.entries.forEach { FilterChip(it == section, { section = it }, { Text(it.label) }) }
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Workloads.entries.forEach { FilterChip(it == section, { onSection(it) }, { Text(it.label) }) }
         }
         if (section == Workloads.Catalog) {
             val catalog by model.catalog.collectAsStateWithLifecycle()
@@ -320,28 +364,19 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
         } else if (section == Workloads.Machines) {
             val virtualMachines by model.virtualMachines.collectAsStateWithLifecycle()
             val containers by model.containers.collectAsStateWithLifecycle()
-            MachinesScreen(
+            val open = (virtualMachines.value.orEmpty() + containers.value.orEmpty()).find { machineKey(it) == devicesOf }
+            if (open != null) {
+                val devices by remember(model, devicesOf) { model.devices(open) }.collectAsStateWithLifecycle(Section())
+                DevicesScreen(
+                    open, devices, machineKey(open) in busy, readOnly,
+                    onAdd = { kind -> model.prepare(machineKey(open)) { deviceDraft(open, kind) } },
+                    onRemove = { device, withDisk -> model.act(tr(R.string.changes_saved), machineKey(open)) { removeDevice(open, device, withDisk) } },
+                ) { devicesOf = null }
+            } else MachinesScreen(
                 virtualMachines, containers, busy, readOnly,
-                onAction = { machine, action ->
-                    val done = when (action) {
-                        MachineAction.Start, MachineAction.Resume -> tr(R.string.x_is_running, machine.name)
-                        MachineAction.Stop -> tr(R.string.x_has_been_told_to_shut, machine.name)
-                        MachineAction.ForceStop -> tr(R.string.x_has_been_shut_down, machine.name)
-                        MachineAction.Restart -> tr(R.string.x_has_restarted, machine.name)
-                        MachineAction.Suspend -> tr(R.string.x_is_paused, machine.name)
-                    }
-                    model.act(done, machineKey(machine)) {
-                        when (action) {
-                            MachineAction.Start -> startMachine(machine)
-                            MachineAction.Stop -> stopMachine(machine)
-                            MachineAction.ForceStop -> stopMachine(machine, force = true)
-                            MachineAction.Restart -> restartMachine(machine)
-                            MachineAction.Suspend -> suspendMachine(machine)
-                            MachineAction.Resume -> resumeMachine(machine)
-                        }
-                    }
-                },
+                remember(model, server) { ModelMachineActions(model, server, onOpenUrl) },
                 onShell = { onConsole(ConsoleTarget(it.name, ShellTarget.Guest(it))) },
+                onDevices = { devicesOf = machineKey(it) },
             )
         } else {
             val apps by model.apps.collectAsStateWithLifecycle()
@@ -388,7 +423,7 @@ private fun MoreTab(
     onOpenUrl: (String) -> Unit,
     onNotify: (Boolean) -> Unit,
     documents: Documents,
-    files: @Composable (List<Dataset>?) -> Unit,
+    files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     onItem: (MoreItem?) -> Unit,
 ) {
     val readOnly = server.readOnly
@@ -400,6 +435,7 @@ private fun MoreTab(
     val back = { if (service != null) model.openService(null) else onItem(null) }
     BackHandler(onBack = back)
     val busy by model.busy.collectAsStateWithLifecycle()
+    var permissionsOf by rememberSaveable { mutableStateOf<String?>(null) }
     Column {
         Header(service?.name ?: item.label, back)
         when (item) {
@@ -411,11 +447,19 @@ private fun MoreTab(
             MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
             MoreItem.Datasets -> {
                 val datasets by model.datasets.collectAsStateWithLifecycle()
-                DatasetsScreen(datasets, busy, readOnly, remember(model) { ModelDatasetActions(model) })
+                DatasetsScreen(datasets, busy, readOnly, remember(model) { ModelDatasetActions(model) { permissionsOf = it } })
             }
             MoreItem.Files -> {
                 val datasets by model.datasets.collectAsStateWithLifecycle()
-                files(datasets.value)
+                files(datasets.value) { permissionsOf = it }
+            }
+            // It is next to the apps.
+            MoreItem.Machines -> Unit
+            MoreItem.Tasks -> {
+                val cron by model.cronJobs.collectAsStateWithLifecycle()
+                val startup by model.startupTasks.collectAsStateWithLifecycle()
+                if (NEW_CRON in busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                TasksScreen(cron, startup, busy, readOnly, remember(model) { ModelTaskActions(model) })
             }
             MoreItem.Config -> {
                 val context = LocalContext.current.applicationContext
@@ -525,6 +569,22 @@ private fun MoreTab(
             }
         }
     }
+    permissionsOf?.let { path ->
+        val permissions by remember(model, path) { model.permissions(path) }.collectAsStateWithLifecycle(Section())
+        val users by model.users.collectAsStateWithLifecycle()
+        val groups by model.groups.collectAsStateWithLifecycle()
+        // On top, so that what is below stays where it was.
+        Surface(Modifier.fillMaxSize()) {
+            PermissionsScreen(
+                path, permissions, users.value.orEmpty(), groups.value.orEmpty(), permissionsKey(path) in busy, readOnly,
+                onSave = { current, access, owners ->
+                    model.act(tr(R.string.permissions_changed), permissionsKey(path)) {
+                        if (current.type == Permissions.Type.DISABLED) setMode(path, current.modeWith(access), owners) else setAcl(path, current.entriesWith(access), owners)
+                    }
+                },
+            ) { permissionsOf = null }
+        }
+    }
 }
 
 private class ModelServiceActions(private val model: NasViewModel, private val service: ApiService) : ServiceActions {
@@ -548,7 +608,61 @@ private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
     override fun online(pool: Pool, disk: Vdev) = model.act(tr(R.string.x_is_back_online, disk.disk ?: tr(R.string.the_disk)), poolKey(pool)) { onlineDisk(pool, disk) }
 }
 
-private class ModelDatasetActions(private val model: NasViewModel) : DatasetActions {
+private class ModelMachineActions(private val model: NasViewModel, private val server: Server, private val onOpenUrl: (String) -> Unit) : MachineActions {
+    override fun control(machine: Machine, action: MachineAction) {
+        val done = when (action) {
+            MachineAction.Start, MachineAction.Resume -> tr(R.string.x_is_running, machine.name)
+            MachineAction.Stop -> tr(R.string.x_has_been_told_to_shut, machine.name)
+            MachineAction.ForceStop -> tr(R.string.x_has_been_shut_down, machine.name)
+            MachineAction.Restart -> tr(R.string.x_has_restarted, machine.name)
+            MachineAction.Suspend -> tr(R.string.x_is_paused, machine.name)
+        }
+        model.act(done, machineKey(machine)) {
+            when (action) {
+                MachineAction.Start -> startMachine(machine)
+                MachineAction.Stop -> stopMachine(machine)
+                MachineAction.ForceStop -> stopMachine(machine, force = true)
+                MachineAction.Restart -> restartMachine(machine)
+                MachineAction.Suspend -> suspendMachine(machine)
+                MachineAction.Resume -> resumeMachine(machine)
+            }
+        }
+    }
+
+    override fun createVm() = model.prepare(NEW_VM) { vmDraft() }
+    override fun createContainer() = model.prepare(NEW_CONTAINER) { containerDraft() }
+    override fun edit(machine: Machine) = model.prepare(machineKey(machine)) { machineDraft(machine) }
+
+    override fun delete(machine: Machine, withData: Boolean) =
+        model.act(tr(R.string.x_has_been_deleted, machine.name), machineKey(machine)) { deleteMachine(machine, withDisks = withData, withSnapshots = withData) }
+
+    override fun display(machine: Machine) = model.act(tr(R.string.opening_the_display), machineKey(machine)) {
+        val host = if (':' in server.host) "[${server.host}]" else server.host
+        val address = displayAddress(machine, if (server.port == 443) host else "$host:${server.port}")
+        withContext(Dispatchers.Main) { onOpenUrl(address) }
+    }
+}
+
+private class ModelTaskActions(private val model: NasViewModel) : TaskActions {
+    override fun edit(job: CronJob?) = model.prepare(job?.let(::taskKey) ?: NEW_CRON) { cronDraft(job) }
+    override fun edit(task: StartupTask?) = model.openForm(startupDraft(task))
+    override fun run(job: CronJob) = model.act(tr(R.string.x_has_finished, taskName(job)), taskKey(job)) { runCronJob(job) }
+
+    override fun enable(job: CronJob, enable: Boolean) =
+        model.act(tr(if (enable) R.string.x_resumed else R.string.x_paused, taskName(job)), taskKey(job)) { enableCronJob(job, enable) }
+
+    override fun enable(task: StartupTask, enable: Boolean) =
+        model.act(tr(if (enable) R.string.x_resumed else R.string.x_paused, taskName(task)), taskKey(task)) { enableStartupTask(task, enable) }
+
+    override fun delete(job: CronJob) = model.act(tr(R.string.x_deleted_x_eliminada, taskName(job)), taskKey(job)) { deleteCronJob(job) }
+    override fun delete(task: StartupTask) = model.act(tr(R.string.x_deleted_x_eliminada, taskName(task)), taskKey(task)) { deleteStartupTask(task) }
+}
+
+private class ModelDatasetActions(private val model: NasViewModel, private val onPermissions: (String) -> Unit) : DatasetActions {
+    override fun permissions(dataset: Dataset) {
+        dataset.path?.let(onPermissions)
+    }
+
     override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) =
         model.act(tr(R.string.x_created, name), "dataset:new") { createDataset(name, purpose, quota, compression) }
 

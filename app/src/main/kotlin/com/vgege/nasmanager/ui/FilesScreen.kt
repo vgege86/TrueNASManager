@@ -81,6 +81,7 @@ interface FileActions {
     fun download(file: NasFile)
     fun upload()
     fun createFolder(name: String)
+    fun permissions(folder: NasFile)
     fun rename(file: NasFile, name: String)
     fun delete(files: List<NasFile>)
     /** Takes them, to leave them in another folder. */
@@ -108,6 +109,7 @@ fun FilesTab(
     onView: (FileTransfer) -> Unit,
     incoming: List<Uri>,
     onPlaced: () -> Unit,
+    onPermissions: (String) -> Unit,
 ) {
     if (!server.ssh.ready) {
         Centered {
@@ -190,6 +192,7 @@ fun FilesTab(
             change { it.createFolder(path) }
         }
 
+        override fun permissions(folder: NasFile) = onPermissions(folder.path)
         override fun rename(file: NasFile, name: String) = change { it.rename(file.path, "${parent(file.path)}/$name") }
         override fun delete(files: List<NasFile>) = change { nas -> files.forEach { nas.delete(it) } }
         override fun carry(files: List<NasFile>, move: Boolean) = manager.carry(Carried(server.id, files, move))
@@ -320,6 +323,7 @@ fun FilesScreen(
                                     add(MenuItem(tr(R.string.copy)) { actions.carry(listOf(file), false) })
                                     add(MenuItem(tr(R.string.move)) { actions.carry(listOf(file), true) })
                                 }
+                                if (file.folder && hasPermissions(file.path)) add(MenuItem(tr(R.string.permissions)) { actions.permissions(file) })
                                 if (own && !changing) {
                                     add(MenuItem(tr(R.string.rename)) { renaming = file })
                                     add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = listOf(file) })
