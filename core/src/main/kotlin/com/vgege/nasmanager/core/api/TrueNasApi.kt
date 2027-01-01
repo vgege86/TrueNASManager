@@ -6,7 +6,9 @@ import com.vgege.nasmanager.core.rpc.NasJson
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +33,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -699,6 +702,29 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
             gateways = summary.gateways,
             nameservers = summary.nameservers,
         )
+    }
+
+    /** Those of the cards themselves, to turn the NAS on through them. */
+    suspend fun macs(): List<String> =
+        NasJson.decodeFromJsonElement<List<InterfaceEntry>>(rpc.call("interface.query")).mapNotNull(InterfaceEntry::cardMac).distinct()
+
+    /**
+     * Writes a copy of all the settings of TrueNAS, which its web can restore.
+     *
+     * @param secrets whether to add the key its passwords are encrypted with. Without it, they have to be typed again
+     * after restoring in another disk.
+     */
+    suspend fun saveConfig(secrets: Boolean, output: OutputStream) {
+        val options = buildJsonObject {
+            put("secretseed", secrets)
+            put("root_authorized_keys", secrets)
+        }
+        val name = JsonPrimitive(if (secrets) "truenas.tar" else "truenas.db")
+        val answer = rpc.call("core.download", JsonPrimitive("config.save"), JsonArray(listOf(options)), name, timeoutMillis = SLOW) as JsonArray
+        val path = answer[1].jsonPrimitive.content
+        val size = withContext(Dispatchers.IO) { rpc.download(path, output) }
+        // TrueNAS 25.04 says nothing else when it fails.
+        if (size == 0L) throw IOException("Empty file")
     }
 
     /** Sends only what differs, so that nothing else is validated or restarted. */

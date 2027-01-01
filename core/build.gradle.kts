@@ -25,4 +25,8 @@ dependencies {
 }
 
 // Most of them spend their time waiting for the simulated NAS.
-tasks.test { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }
+tasks.test {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    // So that the simulated one can have files with accents, wherever this runs.
+    environment("LC_ALL", "C.UTF-8")
+}

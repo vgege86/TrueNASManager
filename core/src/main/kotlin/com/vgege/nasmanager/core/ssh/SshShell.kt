@@ -115,47 +115,59 @@ class SshShell private constructor(private val connection: Connection, private v
             confirmedFingerprint: String?,
             columns: Int = 80,
             rows: Int = 24,
-        ): SshShell {
-            Ed25519Provider.insertIfNeeded()
-            val connection = Connection(host, port)
-            var rejected: HostKeyException? = null
-            val verifier = ServerHostKeyVerifier { _, _, algorithm, key ->
-                val actual = SshKeys.fingerprint(key)
-                val ok = actual == confirmedFingerprint
-                if (!ok) rejected = HostKeyException(actual, algorithm, changed = confirmedFingerprint != null)
-                ok
-            }
-            try {
-                connection.connect(verifier, 10_000, 20_000)
-                if (!authenticate(connection, username, auth)) throw SshAuthException()
-                val session = connection.openSession()
-                session.requestPTY("xterm-256color", columns, rows, 0, 0, null)
-                session.startShell()
-                return SshShell(connection, session)
-            } catch (e: Exception) {
-                connection.close()
-                throw rejected ?: e
-            }
+        ): SshShell = openSsh(host, port, username, auth, confirmedFingerprint) { connection ->
+            val session = connection.openSession()
+            session.requestPTY("xterm-256color", columns, rows, 0, 0, null)
+            session.startShell()
+            SshShell(connection, session)
         }
+    }
+}
 
-        private fun authenticate(connection: Connection, username: String, auth: SshAuth): Boolean = when (auth) {
-            is SshAuth.PrivateKey ->
-                connection.authenticateWithPublicKey(username, PEMDecoder.decode(auth.pem.toCharArray(), null))
+/** Blocks. Connects, checks who the server is, and logs in. */
+internal fun <T> openSsh(
+    host: String,
+    port: Int,
+    username: String,
+    auth: SshAuth,
+    confirmedFingerprint: String?,
+    use: (Connection) -> T,
+): T {
+    Ed25519Provider.insertIfNeeded()
+    val connection = Connection(host, port)
+    var rejected: HostKeyException? = null
+    val verifier = ServerHostKeyVerifier { _, _, algorithm, key ->
+        val actual = SshKeys.fingerprint(key)
+        val ok = actual == confirmedFingerprint
+        if (!ok) rejected = HostKeyException(actual, algorithm, changed = confirmedFingerprint != null)
+        ok
+    }
+    try {
+        connection.connect(verifier, 10_000, 20_000)
+        if (!authenticate(connection, username, auth)) throw SshAuthException()
+        return use(connection)
+    } catch (e: Exception) {
+        connection.close()
+        throw rejected ?: e
+    }
+}
 
-            is SshAuth.Password -> when {
-                connection.isAuthMethodAvailable(username, "password") ->
-                    connection.authenticateWithPassword(username, auth.password)
+private fun authenticate(connection: Connection, username: String, auth: SshAuth): Boolean = when (auth) {
+    is SshAuth.PrivateKey ->
+        connection.authenticateWithPublicKey(username, PEMDecoder.decode(auth.pem.toCharArray(), null))
 
-                connection.isAuthMethodAvailable(username, "keyboard-interactive") ->
-                    connection.authenticateWithKeyboardInteractive(
-                        username,
-                        InteractiveCallback { _, _, count, _, echo ->
-                            Array(count) { if (echo[it]) "" else auth.password }
-                        },
-                    )
+    is SshAuth.Password -> when {
+        connection.isAuthMethodAvailable(username, "password") ->
+            connection.authenticateWithPassword(username, auth.password)
 
-                else -> false
-            }
-        }
+        connection.isAuthMethodAvailable(username, "keyboard-interactive") ->
+            connection.authenticateWithKeyboardInteractive(
+                username,
+                InteractiveCallback { _, _, count, _, echo ->
+                    Array(count) { if (echo[it]) "" else auth.password }
+                },
+            )
+
+        else -> false
     }
 }

@@ -14,6 +14,7 @@ import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.Release
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -202,5 +203,18 @@ class AdministrationTest(release: Release) {
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun releases() = Release.entries
+    }
+
+    @Test
+    fun `its settings are saved to a file, also in read-only mode`() = runBlocking {
+        val output = java.io.ByteArrayOutputStream()
+        api(readOnly = true).saveConfig(secrets = true, output)
+        assertEquals(MockNas.CONFIG, output.toString())
+        assertEquals("true", nas.downloads.single()[1].jsonArray[0].jsonObject["secretseed"].toString())
+    }
+
+    @Test
+    fun `the addresses to turn it on`() = runBlocking {
+        assertEquals(listOf("aa:bb:cc:00:11:22", "aa:bb:cc:00:11:23"), api().macs())
     }
 }

@@ -44,6 +44,7 @@ import java.time.format.DateTimeFormatter
 enum class MoreItem(val label: String, val detail: String, @DrawableRes val icon: Int) {
     Alerts("Alertas", "Avisos del NAS", R.drawable.ic_alerts),
     History("Gráficas", "CPU, memoria, red, discos y temperaturas", R.drawable.ic_chart),
+    Files("Archivos", "Ver, descargar, subir y borrar", R.drawable.ic_file),
     Shares("Carpetas compartidas", "Las que se ven desde otros equipos", R.drawable.ic_folder),
     Users("Usuarios", "Cuentas, contraseñas y grupos", R.drawable.ic_person),
     Backups("Copias", "Snapshots automáticos, replicación, nube y rsync", R.drawable.ic_backup),
@@ -52,6 +53,7 @@ enum class MoreItem(val label: String, val detail: String, @DrawableRes val icon
     Datasets("Datasets", "Crear, poner cuotas y borrar", R.drawable.ic_storage),
     Snapshots("Snapshots", "Crear, restaurar y borrar", R.drawable.ic_backup),
     Jobs("Tareas", "Lo que está haciendo el NAS", R.drawable.ic_dashboard),
+    Config("Guardar la configuración", "Copia de los ajustes de TrueNAS", R.drawable.ic_backup),
     Update("Actualizar TrueNAS", "Versión instalada y si hay otra nueva", R.drawable.ic_update),
     Advanced("Avanzado", "Todas las demás opciones de TrueNAS", R.drawable.ic_tune),
 }

@@ -29,6 +29,7 @@ import com.vgege.nasmanager.core.rpc.CertificateInfo
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
+import com.vgege.nasmanager.core.rpc.wakeOnLan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -278,23 +279,38 @@ class NasViewModel(private val store: Store) : ViewModel() {
         watch(period, ask).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
 
     /** @param key what the action is on, so that its card shows it as busy and it is not started twice. */
-    fun act(done: String, key: String? = null, action: suspend TrueNasApi.() -> Unit) {
+    fun act(done: String, key: String? = null, action: suspend TrueNasApi.() -> Unit) = act(done, key, null, action)
+
+    /**
+     * For what follows choosing a file: the app was not on screen, so that the connection may have been closed.
+     *
+     * @param onFailure cleans up, whatever went wrong.
+     */
+    fun actOnReturn(done: String, key: String, onFailure: () -> Unit, action: suspend TrueNasApi.() -> Unit) = act(done, key, onFailure, action)
+
+    private fun act(done: String, key: String?, onFailure: (() -> Unit)?, action: suspend TrueNasApi.() -> Unit) {
         if (key != null) {
-            if (key in _busy.value) return
+            if (key in _busy.value) {
+                onFailure?.invoke()
+                return
+            }
             _busy.update { it + key }
         }
         viewModelScope.launch(Dispatchers.IO) {
             val notice = try {
-                val current = api.value
+                val current = if (onFailure == null) api.value else withTimeoutOrNull(30_000) { api.filterNotNull().first() }
                 if (current == null) {
+                    onFailure?.invoke()
                     Notice("Sin conexión con el NAS", failed = true)
                 } else {
                     current.action()
                     Notice(done, failed = false)
                 }
             } catch (e: CancellationException) {
+                onFailure?.invoke()
                 throw e
             } catch (e: Exception) {
+                onFailure?.invoke()
                 Notice(describe(e), failed = true)
             } finally {
                 if (key != null) _busy.update { it - key }
@@ -317,6 +333,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 pause = 2_000
                 coroutineScope {
                     val work = launch { observe(current) { send(NasState.Ready(it)) } }
+                    launch { quietly { learnMacs(server.id, current.macs()) } }
                     val cause = rpc.closed.await()
                     work.cancel()
                     cause
@@ -343,6 +360,24 @@ class NasViewModel(private val store: Store) : ViewModel() {
             send(NasState.Failed(describe(failure), retrying = true))
             delay(pause)
             pause = (pause * 2).coerceAtMost(30_000)
+        }
+    }
+
+    private fun learnMacs(id: String, macs: List<String>) {
+        val known = store.state.value.servers.find { it.id == id }?.macs
+        if (macs.isNotEmpty() && known != macs) store.updateServer(id) { it.copy(macs = macs) }
+    }
+
+    /** There is no answer to this, so that all there is to say is that it was sent. */
+    fun wake(server: Server) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val notice = try {
+                wakeOnLan(server.macs)
+                Notice("Orden de encendido enviada. Puede tardar unos minutos", failed = false)
+            } catch (_: java.io.IOException) {
+                Notice("No se ha podido enviar. ¿Estás en la misma red que el NAS?", failed = true)
+            }
+            _messages.send(notice)
         }
     }
 

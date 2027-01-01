@@ -1,0 +1,181 @@
+package com.vgege.nasmanager.files
+
+import android.content.Context
+import android.net.Uri
+import com.vgege.nasmanager.core.api.ReadOnlyException
+import com.vgege.nasmanager.core.ssh.FileException
+import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.SshFiles
+import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.ssh.SshService
+import com.vgege.nasmanager.ssh.auth
+import com.vgege.nasmanager.ssh.sshProblem
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Something that is being copied, or that was.
+ *
+ * @param total or null when it is not known.
+ * @param result how it ended, or null while it goes on.
+ * @param saved what was downloaded, to open it.
+ */
+data class FileTransfer(
+    val serverId: String,
+    val name: String,
+    val upload: Boolean,
+    val done: Long = 0,
+    val total: Long? = null,
+    val result: String? = null,
+    val failed: Boolean = false,
+    val saved: Uri? = null,
+)
+
+/** Looks at and changes the files of the NAS. What is being copied goes on when the app is left. */
+class FileManager(private val context: Context, private val scope: CoroutineScope) {
+    private val _transfer = MutableStateFlow<FileTransfer?>(null)
+    val transfer: StateFlow<FileTransfer?> = _transfer.asStateFlow()
+    val copying get() = _transfer.value?.let { it.result == null } == true
+    private var job: Job? = null
+
+    /** The connection to look around with, kept since each one takes a while. */
+    private var looking: Pair<Server, SshFiles>? = null
+    private val turn = Mutex()
+
+    private fun connect(server: Server) =
+        SshFiles.connect(server.host, server.ssh.port, server.ssh.username, server.ssh.auth(), server.ssh.hostFingerprint)
+
+    private suspend fun <T> use(server: Server, block: (SshFiles) -> T): T = withContext(Dispatchers.IO) {
+        turn.withLock {
+            val kept = looking?.takeIf { it.first.ssh == server.ssh && it.first.host == server.host }?.second
+            if (kept == null) forget()
+            try {
+                val files = kept ?: connect(server).also { looking = server to it }
+                block(files)
+            } catch (e: Exception) {
+                if (e !is FileException) forget()
+                throw e
+            }
+        }
+    }
+
+    private fun forget() {
+        looking?.second?.close()
+        looking = null
+    }
+
+    /** Nobody is looking any more. */
+    fun release() {
+        scope.launch(Dispatchers.IO) { turn.withLock { forget() } }
+    }
+
+    /** Looking changes nothing, so that if the connection was lost meanwhile it can be done again. */
+    suspend fun list(server: Server, folder: String): List<NasFile> {
+        val kept = looking != null
+        return try {
+            use(server) { it.list(folder) }
+        } catch (e: IOException) {
+            if (!kept || e is FileException) throw e
+            use(server) { it.list(folder) }
+        }
+    }
+
+    suspend fun change(server: Server, block: (SshFiles) -> Unit) {
+        if (server.readOnly) throw ReadOnlyException()
+        use(server, block)
+    }
+
+    fun download(server: Server, file: NasFile, target: Uri) = transfer(server, FileTransfer(server.id, file.name, false, total = file.size)) { files, progress ->
+        try {
+            val output = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException()
+            output.use { files.download(file.path, it, progress) }
+        } catch (e: Throwable) {
+            context.discard(target)
+            throw e
+        }
+        _transfer.update { it?.copy(saved = target) }
+        "Descargado"
+    }
+
+    fun upload(server: Server, folder: String, sources: List<Uri>) {
+        if (server.readOnly) return
+        transfer(server, FileTransfer(server.id, context.describe(sources.first()).first, true)) { files, progress ->
+            sources.forEachIndexed { index, source ->
+                val (name, size) = context.describe(source)
+                val label = if (sources.size > 1) "$name (${index + 1} de ${sources.size})" else name
+                _transfer.update { it?.copy(name = label, done = 0, total = size) }
+                val taken = files.list(folder).map { it.name }.toSet()
+                val free = freeName(name.replace('/', '_'), taken)
+                val input = context.contentResolver.openInputStream(source) ?: throw IOException()
+                input.use { files.upload(it, "$folder/$free", progress) }
+            }
+            if (sources.size > 1) _transfer.update { it?.copy(name = "${sources.size} ficheros") }
+            "Subido a $folder"
+        }
+    }
+
+    /** One at a time. Has its own connection, so that one can go on looking around. */
+    private fun transfer(server: Server, start: FileTransfer, work: suspend (SshFiles, (Long) -> Unit) -> String) {
+        if (copying) return
+        _transfer.value = start
+        job = scope.launch(Dispatchers.IO) {
+            val scope = this
+            val ended = try {
+                connect(server).use { files ->
+                    // Cancelling is noticed at the next piece. If none comes, this ends the wait.
+                    val watcher = this@FileManager.scope.launch(Dispatchers.IO) {
+                        while (scope.isActive) delay(1_000)
+                        delay(5_000)
+                        files.close()
+                    }
+                    try {
+                        val result = work(files) { done ->
+                            ensureActive()
+                            _transfer.update { it?.copy(done = done) }
+                        }
+                        _transfer.value?.copy(result = result)
+                    } finally {
+                        watcher.cancel()
+                    }
+                }
+            } catch (_: CancellationException) {
+                null
+            } catch (e: Exception) {
+                _transfer.value?.copy(result = if (isActive) fileProblem(server, e) else null, failed = true)?.takeIf { it.result != null }
+            }
+            _transfer.value = ended
+            SshService.stopIfIdle(context)
+        }
+        SshService.start(context)
+    }
+
+    fun cancel() {
+        job?.cancel()
+    }
+
+    /** The user has seen how it ended. */
+    fun dismiss() {
+        if (!copying) _transfer.value = null
+    }
+}
+
+fun fileProblem(server: Server, e: Exception): String = when {
+    e is FileException && e.reason == FileException.Reason.Denied -> "Tu usuario SSH (${server.ssh.username}) no tiene permiso para esto"
+    e is FileException && e.reason == FileException.Reason.Missing -> "Ya no existe"
+    e is FileException -> "El NAS no lo ha permitido. Puede que ya haya algo con ese nombre o que no quede espacio (${e.message})"
+    else -> sshProblem(server, e)
+}

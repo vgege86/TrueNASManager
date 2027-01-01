@@ -1,0 +1,41 @@
+package com.vgege.nasmanager.files
+
+import com.vgege.nasmanager.core.api.Dataset
+import com.vgege.nasmanager.core.ssh.NasFile
+
+/** Where TrueNAS keeps the pools. Nothing is shown outside, where the system itself is. */
+const val ROOT = "/mnt"
+
+fun parent(folder: String) = if (folder == ROOT) null else folder.substringBeforeLast('/')
+
+/** Next to the pools there is only the system disk, which is no place for files. */
+fun writable(folder: String) = folder.startsWith("$ROOT/")
+
+fun validName(name: String) = name.isNotBlank() && '/' !in name && '\u0000' !in name && name != "." && name != ".." && name.encodeToByteArray().size <= 255
+
+/** [name], or the same with a number if it is taken. */
+fun freeName(name: String, taken: Set<String>): String {
+    if (name !in taken) return name
+    val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+    return generateSequence(1) { it + 1 }.map { "${name.take(dot)} ($it)${name.drop(dot)}" }.first { it !in taken }
+}
+
+/** What a folder has to do with the datasets, which look like folders too. */
+enum class DatasetTie(val label: String) { Same("Dataset"), Inside("Contiene datasets"), Unknown("") }
+
+/**
+ * Emptying a dataset from here would take what the user thinks of as something else, so that one with a tie is not
+ * touched. Without knowing which ones there are, any folder may have it.
+ */
+fun datasetTie(file: NasFile, datasets: List<Dataset>?): DatasetTie? {
+    if (!file.folder || file.link) return null
+    val paths = datasets?.flatMap { listOfNotNull("$ROOT/${it.id}", it.path) } ?: return DatasetTie.Unknown
+    return when {
+        file.path in paths -> DatasetTie.Same
+        paths.any { it.startsWith("${file.path}/") } -> DatasetTie.Inside
+        else -> null
+    }
+}
+
+fun sorted(files: List<NasFile>, hidden: Boolean): List<NasFile> =
+    files.filter { hidden || !it.name.startsWith(".") }.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))

@@ -53,10 +53,12 @@ class MockNas(
     private val administration = MockAdministration(release)
     private val advanced = MockAdvanced(release, workloads)
     private val upkeep = MockUpkeep(release, workloads)
+    @Volatile private var downloadToken: String? = null
     private val tokens = CopyOnWriteArrayList<String>()
 
     /** Options received by the web shell, and the sizes it was given. */
     val shellOptions = CopyOnWriteArrayList<JsonObject>()
+    val downloads = CopyOnWriteArrayList<JsonArray>()
     @Volatile
     var refuseShells = false
     val shellSizes = CopyOnWriteArrayList<Pair<Int, Int>>()
@@ -77,6 +79,12 @@ class MockNas(
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 when (request.url.encodedPath) {
+                    "/_download/77" -> if (request.url.queryParameter("auth_token") == downloadToken) {
+                        downloadToken = null
+                        MockResponse.Builder().body(CONFIG).build()
+                    } else {
+                        MockResponse(code = 401)
+                    }
                     "/api/current" -> MockResponse.Builder().webSocketUpgrade(Connection()).build()
                     "/websocket/shell" -> MockResponse.Builder().webSocketUpgrade(Shell()).build()
                     else -> MockResponse(code = 404)
@@ -220,6 +228,12 @@ class MockNas(
     }
 
     private fun handle(method: String, params: JsonArray): Any = when (method) {
+        "core.download" -> {
+            require(params[0].jsonPrimitive.content == "config.save" && params[1] is JsonArray && params.size == 3)
+            downloads += params
+            downloadToken = "t${Random.nextInt()}"
+            JsonArray(listOf(JsonPrimitive(77), JsonPrimitive("/_download/77?auth_token=$downloadToken")))
+        }
         "system.info" -> Json.parseToJsonElement(SYSTEM_INFO)
         "alert.list" -> JsonArray(
             Json.parseToJsonElement(ALERTS).let { it as JsonArray }.map {
@@ -259,6 +273,9 @@ class MockNas(
     companion object {
         const val USERNAME = "demo"
         const val API_KEY = "1-demo"
+
+        /** What saving the configuration gives. */
+        const val CONFIG = "SQLite format 3 (demo)"
 
         fun selfSigned(): HeldCertificate = HeldCertificate.Builder()
             .commonName("localhost")

@@ -13,6 +13,7 @@ import com.vgege.nasmanager.core.ssh.SshAuth
 import com.vgege.nasmanager.core.ssh.SshAuthException
 import com.vgege.nasmanager.core.ssh.SshShell
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SshConfig
 import com.vgege.nasmanager.data.Store
 import com.vgege.nasmanager.data.describe
 import kotlinx.coroutines.CoroutineScope
@@ -126,23 +127,8 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
                 session.emulator.dimensions.let { if (it != size) shell.resize(it.columns, it.rows) }
             } catch (e: HostKeyException) {
                 session.status = SshStatus.UnknownHost(e.fingerprint, e.algorithm, e.changed)
-            } catch (_: SshAuthException) {
-                session.status = SshStatus.Failed(
-                    if (server.ssh.useKey) {
-                        "El servidor no acepta la clave. ¿Has pegado la clave pública en tu usuario de TrueNAS?"
-                    } else {
-                        "Usuario o contraseña incorrectos, o el usuario no puede entrar por SSH con contraseña."
-                    },
-                )
             } catch (e: Exception) {
-                session.status = SshStatus.Failed(
-                    if (session.target.shell != null || e is ReadOnlyException) {
-                        describe(e)
-                    } else {
-                        "No se puede conectar a ${server.host}:${server.ssh.port}. " +
-                            "¿Está activado el servicio SSH?\n(${e.message ?: e.javaClass.simpleName})"
-                    },
-                )
+                session.status = SshStatus.Failed(if (session.target.shell != null) describe(e) else sshProblem(server, e))
             }
         }
     }
@@ -158,7 +144,7 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
                 host = server.host,
                 port = server.ssh.port,
                 username = server.ssh.username,
-                auth = with(server.ssh) { if (useKey) SshAuth.PrivateKey(privateKey) else SshAuth.Password(password) },
+                auth = server.ssh.auth(),
                 confirmedFingerprint = server.ssh.hostFingerprint,
                 columns = columns,
                 rows = rows,
@@ -185,4 +171,14 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
 
     fun closeAll(serverId: String? = null) =
         _sessions.value.filter { serverId == null || it.serverId == serverId }.forEach(::close)
+}
+
+fun SshConfig.auth(): SshAuth = if (useKey) SshAuth.PrivateKey(privateKey) else SshAuth.Password(password)
+
+/** Why SSH does not work, and what may be done. */
+fun sshProblem(server: Server, e: Exception): String = when {
+    e is ReadOnlyException -> describe(e)
+    e is SshAuthException && server.ssh.useKey -> "El servidor no acepta la clave. ¿Has pegado la clave pública en tu usuario de TrueNAS?"
+    e is SshAuthException -> "Usuario o contraseña incorrectos, o el usuario no puede entrar por SSH con contraseña."
+    else -> "No se puede conectar a ${server.host}:${server.ssh.port}. ¿Está activado el servicio SSH?\n(${e.message ?: e.javaClass.simpleName})"
 }

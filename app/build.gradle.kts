@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
     }
 
     // Supplied by CI secrets (see README). Without them, builds use the machine's debug key.

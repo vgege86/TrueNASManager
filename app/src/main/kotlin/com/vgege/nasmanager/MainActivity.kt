@@ -33,6 +33,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.NasViewModel
+import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.ui.Centered
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.Root
@@ -51,6 +52,7 @@ class MainActivity : FragmentActivity() {
         if (allowed) action?.invoke() else if (action != null) toast("Sin permiso para mostrar notificaciones no puedo avisarte")
     }
 
+    private val documents = Documents(this)
     private val transfer = Transfer(this, { app.store }, ::toast)
 
     /** What waits for the answer about notifications. */
@@ -80,6 +82,8 @@ class MainActivity : FragmentActivity() {
                         Root(
                             store = app.store,
                             ssh = app.ssh,
+                            files = app.files,
+                            documents = documents,
                             model = model,
                             onToggleLock = ::toggleLock,
                             onConsoleOpened = ::askForNotifications,

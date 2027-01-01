@@ -63,7 +63,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the SSH sessions the user opened alive while the app is in the background" />
+                android:value="Keeps the SSH sessions and file copies the user started alive while the app is in the background" />
         </service>
     </application>
 </manifest>

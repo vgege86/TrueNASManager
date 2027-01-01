@@ -28,6 +28,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.internal.tls.OkHostnameVerifier
 import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -160,6 +161,16 @@ class RpcClient private constructor(private val http: OkHttpClient, private val 
     /** Another WebSocket to the same server, under the same TLS rules. It is closed by whoever asks for it. */
     internal fun openSocket(path: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(Request.Builder().url(base + path).build(), listener)
+
+    /** Blocks. Writes what the server leaves at [path], and returns how much it was. */
+    internal fun download(path: String, output: OutputStream): Long {
+        // What is being sent never stops for so long, unlike the socket, which is quiet when there is nothing to say.
+        val client = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+        client.newCall(Request.Builder().url(base + path).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} ${response.body.string().take(300)}".trim())
+            return response.body.byteStream().copyTo(output)
+        }
+    }
 
     fun close() {
         socket.close(1000, null)

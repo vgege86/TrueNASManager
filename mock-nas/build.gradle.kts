@@ -17,4 +17,6 @@ dependencies {
     api(libs.mockwebserver)
     api(libs.okhttp.tls)
     implementation(libs.serialization.json)
+    implementation(libs.sshd.sftp)
+    runtimeOnly(libs.slf4j.nop)
 }

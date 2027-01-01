@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -74,9 +75,15 @@ import com.vgege.nasmanager.data.configureDraft
 import com.vgege.nasmanager.data.installDraft
 import com.vgege.nasmanager.data.methodDraft
 import com.vgege.nasmanager.data.updateDraft
+import com.vgege.nasmanager.files.Documents
+import com.vgege.nasmanager.files.FileManager
+import com.vgege.nasmanager.files.discard
+import com.vgege.nasmanager.files.view
 import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshManager
 import com.vgege.nasmanager.ssh.TerminalSession
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -94,6 +101,8 @@ private const val NEW = "new"
 fun Root(
     store: Store,
     ssh: SshManager,
+    files: FileManager,
+    documents: Documents,
     model: NasViewModel,
     onToggleLock: () -> Unit,
     onConsoleOpened: () -> Unit,
@@ -220,7 +229,7 @@ fun Root(
                     onConfigure = { editing = server.id },
                 )
             } else {
-                ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }) { data ->
+                ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }, onWake = if (server.macs.isEmpty()) null else ({ model.wake(server) })) { data ->
                     // Another NAS starts afresh, without what was open or half chosen in this one.
                     key(server.id) {
                         when (tab) {
@@ -232,7 +241,17 @@ fun Root(
                                     model.act("Verificación de $pool detenida") { stopScrub(pool) }
                                 }
                             }
-                            Tab.More -> MoreTab(model, data, server, more, onOpenUrl, { onNotify(server, it) }) { more = it }
+                            Tab.More -> MoreTab(
+                                model, data, server, more, onOpenUrl, { onNotify(server, it) }, documents,
+                                files = { datasets ->
+                                    val context = LocalContext.current
+                                    FilesTab(
+                                        server, datasets, files, documents, { editing = server.id },
+                                        onTrust = { print -> store.updateServer(server.id) { it.copy(ssh = it.ssh.copy(hostFingerprint = print)) } },
+                                        onView = { transfer -> transfer.saved?.let { context.view(it, transfer.name) } },
+                                    )
+                                },
+                            ) { more = it }
                             else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
                         }
                     }
@@ -327,6 +346,8 @@ private fun MoreTab(
     item: MoreItem?,
     onOpenUrl: (String) -> Unit,
     onNotify: (Boolean) -> Unit,
+    documents: Documents,
+    files: @Composable (List<Dataset>?) -> Unit,
     onItem: (MoreItem?) -> Unit,
 ) {
     val readOnly = server.readOnly
@@ -350,6 +371,20 @@ private fun MoreTab(
             MoreItem.Datasets -> {
                 val datasets by model.datasets.collectAsStateWithLifecycle()
                 DatasetsScreen(datasets, busy, readOnly, remember(model) { ModelDatasetActions(model) })
+            }
+            MoreItem.Files -> {
+                val datasets by model.datasets.collectAsStateWithLifecycle()
+                files(datasets.value)
+            }
+            MoreItem.Config -> {
+                val context = LocalContext.current.applicationContext
+                ConfigScreen(CONFIG_KEY in busy) { secrets ->
+                    documents.create(configFileName(server.name, data.info.value?.version, secrets, LocalDate.now())) { uri ->
+                        model.actOnReturn("Configuración guardada", CONFIG_KEY, { context.discard(uri) }) {
+                            (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { saveConfig(secrets, it) }
+                        }
+                    }
+                }
             }
             MoreItem.Update -> {
                 val status by model.updateStatus.collectAsStateWithLifecycle()
@@ -627,6 +662,7 @@ fun ConnectedContent(
     onTrust: (String) -> Unit,
     onRetry: () -> Unit,
     onEdit: () -> Unit,
+    onWake: (() -> Unit)? = null,
     content: @Composable (NasData) -> Unit,
 ) {
     when (state) {
@@ -643,6 +679,8 @@ fun ConnectedContent(
             }
             Button(onRetry) { Text("Reintentar ahora") }
             OutlinedButton(onEdit) { Text("Revisar los datos") }
+            // After being refused it is clearly on.
+            if (onWake != null && state.retrying) OutlinedButton(onWake) { Text("Encender el NAS") }
         }
         is NasState.Untrusted -> Centered {
             Text(

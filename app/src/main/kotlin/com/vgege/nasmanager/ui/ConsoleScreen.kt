@@ -178,29 +178,35 @@ private fun SessionStatus(
             Button(onReconnect) { Text("Reintentar") }
             OutlinedButton(onConfigure) { Text("Revisar los datos") }
         }
-        is SshStatus.UnknownHost -> Centered {
-            Text(
-                if (status.changed) "La identidad del servidor ha cambiado" else "Primera conexión con este servidor",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (status.changed) Status.bad else Color.Unspecified,
-            )
-            Text(
-                if (status.changed) {
-                    "Puede ser porque has reinstalado TrueNAS, pero también porque alguien esté suplantándolo. " +
-                        "Si no has tocado el NAS, no sigas."
-                } else {
-                    "Si quieres asegurarte de que es tu NAS, compara esta huella con la que muestra el propio servidor."
-                },
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                "${status.algorithm}\n${status.fingerprint}",
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Button({ onTrust(status.fingerprint) }) {
-                Text(if (status.changed) "Aceptar la nueva identidad" else "Confiar y conectar")
-            }
+        is SshStatus.UnknownHost -> HostIdentity(status.fingerprint, status.algorithm, status.changed, onTrust)
+    }
+}
+
+/** Asks whether the server is who it should be. */
+@Composable
+fun HostIdentity(fingerprint: String, algorithm: String, changed: Boolean, onTrust: (String) -> Unit) {
+    Centered {
+        Text(
+            if (changed) "La identidad del servidor ha cambiado" else "Primera conexión con este servidor",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (changed) Status.bad else Color.Unspecified,
+        )
+        Text(
+            if (changed) {
+                "Puede ser porque has reinstalado TrueNAS, pero también porque alguien esté suplantándolo. " +
+                    "Si no has tocado el NAS, no sigas."
+            } else {
+                "Si quieres asegurarte de que es tu NAS, compara esta huella con la que muestra el propio servidor."
+            },
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "${algorithm}\n${fingerprint}",
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Button({ onTrust(fingerprint) }) {
+            Text(if (changed) "Aceptar la nueva identidad" else "Confiar y conectar")
         }
     }
 }

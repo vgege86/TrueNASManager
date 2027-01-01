@@ -1,0 +1,113 @@
+package com.vgege.nasmanager.core
+
+import com.vgege.nasmanager.core.rpc.isMac
+import com.vgege.nasmanager.core.rpc.magicPacket
+import com.vgege.nasmanager.core.ssh.FileException
+import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.SshAuth
+import com.vgege.nasmanager.core.ssh.SshFiles
+import com.vgege.nasmanager.mock.MockNas
+import com.vgege.nasmanager.mock.MockSsh
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.CancellationException
+import kotlin.random.Random
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SshFilesTest {
+    private val nas = MockSsh()
+    private val files = connect()
+    private val photos = "/mnt/tank/fotos"
+
+    private fun connect(): SshFiles {
+        val auth = SshAuth.Password(MockSsh.PASSWORD)
+        val identity = assertThrows(HostKeyException::class.java) { SshFiles.connect("127.0.0.1", nas.port, MockNas.USERNAME, auth, null) }
+        return SshFiles.connect("127.0.0.1", nas.port, MockNas.USERNAME, auth, identity.fingerprint)
+    }
+
+    @After
+    fun tearDown() {
+        files.close()
+        nas.close()
+    }
+
+    private fun names(folder: String = photos) = files.list(folder).map(NasFile::name).sorted()
+    private fun real(path: String) = nas.root.resolve(path.drop(1))
+
+    @Test
+    fun `a folder shows what it has`() {
+        assertEquals(listOf(".oculto", "2024", "notas.txt"), names())
+        val (folder, file) = listOf("2024", "notas.txt").map { name -> files.list(photos).single { it.name == name } }
+        assertTrue(folder.folder)
+        assertFalse(file.folder)
+        assertEquals(5, file.size)
+        assertEquals("$photos/notas.txt", file.path)
+        assertTrue(file.modified > 1_700_000_000)
+        assertEquals(FileException.Reason.Missing, assertThrows(FileException::class.java) { files.list("/mnt/nada") }.reason)
+    }
+
+    @Test
+    fun `files of any size come and go whole`() {
+        for (size in listOf(0, 1, 32_000, 256 * 1024, 256 * 1024 + 1, 5_000_003)) {
+            val data = Random(size).nextBytes(size)
+            val steps = mutableListOf<Long>()
+            files.upload(ByteArrayInputStream(data), "$photos/año ñ $size.bin") { steps += it }
+            assertArrayEquals(data, Files.readAllBytes(real("$photos/año ñ $size.bin")))
+            assertEquals(size.toLong(), steps.last())
+            val back = ByteArrayOutputStream()
+            files.download("$photos/año ñ $size.bin", back) { steps += it }
+            assertArrayEquals(data, back.toByteArray())
+            assertEquals(size.toLong(), steps.last())
+        }
+        assertFalse(names().any { it.endsWith(".part") })
+    }
+
+    @Test
+    fun `an upload that fails leaves nothing and one never replaces another`() {
+        val before = names()
+        val broken = object : java.io.InputStream() {
+            private var left = 2_000_000
+            override fun read() = if (left-- > 0) 1 else throw IOException("gone")
+        }
+        assertThrows(IOException::class.java) { files.upload(broken, "$photos/roto") {} }
+        assertThrows(CancellationException::class.java) {
+            files.upload(ByteArrayInputStream(ByteArray(3_000_000)), "$photos/cancelado") { throw CancellationException() }
+        }
+        assertThrows(FileException::class.java) { files.upload(ByteArrayInputStream(ByteArray(9)), "$photos/notas.txt") {} }
+        assertEquals(before, names())
+        assertEquals("Hola\n", Files.readString(real("$photos/notas.txt")))
+    }
+
+    @Test
+    fun `folders are made, renamed and deleted with what they have`() {
+        files.createFolder("$photos/nueva")
+        files.rename("$photos/nueva", "$photos/otra")
+        assertThrows(FileException::class.java) { files.rename("$photos/otra", "$photos/notas.txt") }
+        Files.createDirectories(real("$photos/otra/a/b"))
+        Files.writeString(real("$photos/otra/a/b/c"), "c")
+        // What is behind a link is not inside.
+        Files.createSymbolicLink(real("$photos/otra/enlace"), real("$photos/2024"))
+        files.delete(files.list(photos).single { it.name == "otra" })
+        assertEquals(listOf(".oculto", "2024", "notas.txt"), names())
+        assertEquals(listOf("playa.jpg"), names("$photos/2024"))
+    }
+
+    @Test
+    fun `the packet that turns it on`() {
+        val packet = magicPacket("aa:bb:CC:00:11:22")
+        assertEquals(102, packet.size)
+        assertEquals("ffffffffffffaabbcc001122aabbcc001122", packet.take(18).joinToString("") { "%02x".format(it) })
+        assertEquals("aabbcc001122", packet.takeLast(6).joinToString("") { "%02x".format(it) })
+        assertFalse(isMac("00:00:00:00:00:00"))
+        assertFalse(isMac(""))
+    }
+}

@@ -15,7 +15,9 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
-- Actualizar TrueNAS.
+- Actualizar TrueNAS, y guardar en el móvil una copia de su configuración.
+- Archivos: ver, descargar, subir, crear carpetas, renombrar y borrar, por SSH.
+- Encender el NAS por la red (Wake-on-LAN).
 - Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
 - Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
@@ -65,6 +67,10 @@ un lugar seguro y no lo subas al repositorio.
 - **Shell de TrueNAS y de las apps:** usa la clave API. El usuario necesita un privilegio con *Web Shell* activado
   (*Credentials → Groups → Privileges*); el administrador ya lo tiene. La consola de una máquina virtual muestra su
   puerto serie, así que el sistema invitado tiene que usarlo.
+- **Archivos:** usan el mismo acceso SSH que la consola, con los permisos de ese usuario. Lo que se copia sigue aunque
+  salgas de la app. Los datasets no se pueden borrar ni renombrar desde ahí, tampoco las carpetas que los contienen.
+- **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
+  Wake-on-LAN en la BIOS del NAS y estar en su misma red.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo
   espacia con el móvil en reposo), sin ningún servidor intermedio. De que no responde solo avisa si el móvil está en la
   misma red desde la que lo consultó por última vez, porque fuera de casa lo normal es no llegar a él.

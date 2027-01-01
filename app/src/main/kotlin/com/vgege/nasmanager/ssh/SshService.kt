@@ -13,7 +13,7 @@ import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 
-/** Keeps the process alive while there are open consoles. The sessions themselves belong to [SshManager]. */
+/** Keeps the process alive while there are open consoles, which belong to [SshManager], or files being copied. */
 class SshService : Service() {
     override fun onBind(intent: Intent?) = null
 
@@ -25,13 +25,17 @@ class SshService : Service() {
         } else {
             startForeground(1, notification)
         }
-        val ssh = (application as App).ssh
-        if (intent?.action == CLOSE_ALL) ssh.closeAll()
-        if (ssh.sessions.value.isEmpty()) stopSelf(startId)
+        val app = application as App
+        if (intent?.action == CLOSE_ALL) {
+            // Each notification offers to end what it talks of.
+            if (app.ssh.sessions.value.isEmpty()) app.files.cancel() else app.ssh.closeAll()
+        }
+        if (app.ssh.sessions.value.isEmpty() && !app.files.copying) stopSelf(startId)
         return START_NOT_STICKY
     }
 
     private fun notification(): Notification {
+        val consoles = (application as App).ssh.sessions.value.isNotEmpty()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Consolas abiertas", NotificationManager.IMPORTANCE_LOW),
         )
@@ -43,10 +47,10 @@ class SshService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_terminal)
-            .setContentTitle("Consola abierta")
-            .setContentText("La sesión sigue activa en segundo plano")
+            .setContentTitle(if (consoles) "Consola abierta" else "Copiando ficheros")
+            .setContentText(if (consoles) "La sesión sigue activa en segundo plano" else "Sigue aunque salgas de la app")
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Cerrar todas", close).build())
+            .addAction(Notification.Action.Builder(null, if (consoles) "Cerrar todas" else "Cancelar", close).build())
             .setOngoing(true)
             .build()
     }

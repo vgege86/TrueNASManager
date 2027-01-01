@@ -36,6 +36,8 @@ data class Server(
     val ssh: SshConfig = SshConfig(),
     /** Whether to tell of its alerts without the app being open. */
     val notify: Boolean = false,
+    /** Of its network cards, learnt while it is on, to turn it on. */
+    val macs: List<String> = emptyList(),
 )
 
 @Serializable

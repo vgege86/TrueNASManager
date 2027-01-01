@@ -1,5 +1,6 @@
 package com.vgege.nasmanager.core.api
 
+import com.vgege.nasmanager.core.rpc.isMac
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -248,10 +249,14 @@ internal data class NetworkSummary(
 @Serializable
 internal data class InterfaceEntry(
     val name: String,
+    val type: String = "",
     val description: String = "",
     @SerialName("ipv4_dhcp") val dhcp: Boolean = false,
     val state: InterfaceState = InterfaceState(),
 ) {
+    /** Inside a group, a card borrows the address of another. */
+    fun cardMac() = (state.cardMac ?: state.mac).takeIf { type == "PHYSICAL" && isMac(it) }
+
     fun toInterface() = NetworkInterface(
         name, description, state.link == "LINK_STATE_UP", state.speed,
         // Link-local ones (fe80::) are in every interface and say nothing.
@@ -266,6 +271,7 @@ internal data class InterfaceState(
     @SerialName("link_state") val link: String = "",
     @SerialName("active_media_subtype") val speed: String = "",
     @SerialName("link_address") val mac: String = "",
+    @SerialName("permanent_link_address") val cardMac: String? = null,
     val aliases: List<InterfaceAlias> = emptyList(),
 )
 
