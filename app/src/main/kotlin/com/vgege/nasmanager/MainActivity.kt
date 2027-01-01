@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -54,6 +55,12 @@ import com.vgege.nasmanager.ui.fahrenheit
 import com.vgege.nasmanager.watch.Notices
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.widget.WidgetStore
+
+/** The icons of the bars go by the theme of the app, which may not be that of the phone. */
+fun ComponentActivity.edgeToEdge(dark: Boolean) = enableEdgeToEdge(
+    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+    SystemBarStyle.auto(Color.argb(0xe6, 0xFF, 0xFF, 0xFF), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+)
 
 class MainActivity : FragmentActivity() {
     private val app get() = application as App
@@ -95,13 +102,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val state by app.store.state.collectAsStateWithLifecycle()
             val dark = state.theme.dark()
-            LaunchedEffect(dark) {
-                // The icons of the bars go by the theme of the app, which may not be that of the phone.
-                enableEdgeToEdge(
-                    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    SystemBarStyle.auto(Color.argb(0xe6, 0xFF, 0xFF, 0xFF), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
-                )
-            }
+            LaunchedEffect(dark) { edgeToEdge(dark) }
             LaunchedEffect(state.hidden) {
                 window.setFlags(if (state.hidden) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
             }

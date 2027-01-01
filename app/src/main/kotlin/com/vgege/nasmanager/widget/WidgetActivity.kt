@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.App
@@ -27,6 +28,7 @@ import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.edgeToEdge
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.dark
@@ -48,7 +50,9 @@ class WidgetActivity : ComponentActivity() {
         val state = (application as App).store.state.value
         enableEdgeToEdge()
         setContent {
-            NasTheme(state.theme.dark()) {
+            val dark = state.theme.dark()
+            LaunchedEffect(dark) { edgeToEdge(dark) }
+            NasTheme(dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     WidgetChoice(state, onChoose = { choose(id, it) }) {
                         startActivity(Intent(this, MainActivity::class.java))
