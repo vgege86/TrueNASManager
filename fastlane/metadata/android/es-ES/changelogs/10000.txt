@@ -1,0 +1,5 @@
+* Descargar a la vez varios archivos y carpetas enteras
+* Editor de ficheros de texto: YAML, configuración, XML, JSON…
+* Buscar por nombre en una carpeta
+* Widget de las apps: cuáles están en marcha y cuáles se pueden actualizar
+* Mantén pulsado el icono para ir a la consola, los archivos o las apps

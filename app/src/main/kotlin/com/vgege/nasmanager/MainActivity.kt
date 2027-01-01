@@ -45,6 +45,7 @@ import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.Centered
 import com.vgege.nasmanager.ui.NasTheme
+import com.vgege.nasmanager.ui.Opening
 import com.vgege.nasmanager.ui.Root
 import com.vgege.nasmanager.ui.SettingsActions
 import com.vgege.nasmanager.ui.SettingsScreen
@@ -72,7 +73,7 @@ class MainActivity : FragmentActivity() {
     private var onAllowed: (() -> Unit)? = null
     /** What another app shared, until it is left somewhere. */
     private var incoming by mutableStateOf<List<Uri>>(emptyList())
-    private var openAlerts by mutableStateOf(false)
+    private var opening by mutableStateOf<Opening?>(null)
 
     private var locked by mutableStateOf(false)
     private var prompting = false
@@ -90,6 +91,7 @@ class MainActivity : FragmentActivity() {
         }
         if (savedInstanceState == null) show(intent)
         Watch.schedule(this)
+        setShortcuts(this)
         setContent {
             val state by app.store.state.collectAsStateWithLifecycle()
             val dark = state.theme.dark()
@@ -122,8 +124,8 @@ class MainActivity : FragmentActivity() {
                             onCopy = ::copy,
                             onOpenUrl = ::openUrl,
                             onNotify = ::setNotify,
-                            openAlerts = openAlerts,
-                            onAlertsOpened = { openAlerts = false },
+                            opening = opening,
+                            onOpened = { opening = null },
                             incoming = incoming,
                             onPlaced = { incoming = emptyList() },
                             onImport = transfer::import,
@@ -162,14 +164,19 @@ class MainActivity : FragmentActivity() {
             if (incoming.isEmpty()) toast(tr(R.string.there_is_no_file_to_upload)) else if (app.store.state.value.selected == null) toast(tr(R.string.add_your_nas_first))
             return
         }
-        val id = intent.getStringExtra(SERVER) ?: return
+        val place = Opening.entries.find { it.name == intent.getStringExtra(OPEN) }
+        val id = intent.getStringExtra(SERVER)
+        if (id == null) {
+            if (app.store.state.value.selected != null) opening = place
+            return
+        }
         val state = app.store.state.value
         // With something half filled in for another NAS, that goes first.
         if (state.selected?.id != id && state.servers.any { it.id == id } && model.form.value == null) {
             model.openService(null)
             app.store.update { it.copy(selectedId = id) }
         }
-        openAlerts = intent.getBooleanExtra(ALERTS, false) && app.store.state.value.selected?.id == id
+        opening = place.takeIf { app.store.state.value.selected?.id == id }
     }
 
     override fun onStart() {
@@ -265,8 +272,8 @@ class MainActivity : FragmentActivity() {
         /** The id of the NAS to show. */
         const val SERVER = "server"
 
-        /** Whether to show its alerts. */
-        const val ALERTS = "alerts"
+        /** The name of an [Opening]. */
+        const val OPEN = "open"
 
         private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
         private const val GRACE_MILLIS = 60_000L

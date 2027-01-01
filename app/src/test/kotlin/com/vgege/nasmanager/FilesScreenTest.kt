@@ -72,6 +72,8 @@ class FilesScreenTest {
         override fun place() { done += "place" }
         override fun forget() { done += "forget" }
         override fun download(file: NasFile) { done += "download ${file.name}" }
+        override fun download(files: List<NasFile>) { done += "download all ${files.joinToString { it.name }}" }
+        override fun edit(file: NasFile) { done += "edit ${file.name}" }
         override fun upload() { done += "upload" }
         override fun createFolder(name: String) { done += "create $name" }
         override fun rename(file: NasFile, name: String) { done += "rename ${file.name} $name" }
@@ -90,12 +92,16 @@ class FilesScreenTest {
         NasFile("$folder/Apuntes", true, false, 4, 1_790_000_000),
         NasFile("$folder/.oculto", false, false, 4, 1_790_000_000),
     )
+    private val texts = listOf(
+        NasFile("$folder/docker-compose.yaml", false, false, 900, 1_790_000_000), NasFile("$folder/enorme.log", false, false, 50_000_000, 1_790_000_000),
+        NasFile("$folder/foto.jpg", false, false, 900, 1_790_000_000),
+    )
     private val datasets = listOf(Dataset("tank", false, 1, 1), Dataset("tank/fotos/2024", false, 1, 1))
 
     private fun show(content: @Composable () -> Unit) =
         compose.setContent { NasTheme(true) { Surface(color = MaterialTheme.colorScheme.background, content = content) } }
 
-    private fun showFiles(readOnly: Boolean = false, transfer: FileTransfer? = null, sets: List<Dataset>? = datasets) =
+    private fun showFiles(readOnly: Boolean = false, transfer: FileTransfer? = null, sets: List<Dataset>? = datasets, files: List<NasFile> = this.files) =
         show { FilesScreen(folder, Listing.Ready(files), transfer, transfer != null && transfer.result == null, false, sets, readOnly, actions) }
 
     private fun save(name: String) {
@@ -217,6 +223,52 @@ class FilesScreenTest {
         compose.onNodeWithText("2 elementos", substring = true).assertExists()
         tap("Borrar")
         assertEquals(listOf("carry Apuntes true", "carry vídeo.mp4, Apuntes false", "delete vídeo.mp4, Apuntes"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun downloadingSeveral() {
+        // It changes nothing in the NAS.
+        showFiles(readOnly = true)
+        compose.onNodeWithText("vídeo.mp4").performTouchInput { longClick() }
+        tap("Apuntes")
+        for (text in listOf("Copiar", "Mover", "Borrar")) compose.onNodeWithText(text).assertDoesNotExist()
+        tap("Guardar en el móvil")
+        // Just one is saved with the name one wants.
+        compose.onNodeWithText("vídeo.mp4").performTouchInput { longClick() }
+        tap("Guardar en el móvil")
+        compose.onNodeWithText("Apuntes").performTouchInput { longClick() }
+        tap("Guardar en el móvil")
+        assertEquals(listOf("download all vídeo.mp4, Apuntes", "download vídeo.mp4", "download all Apuntes"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun textsAreEdited() {
+        showFiles(files = texts)
+        tap("docker-compose.yaml")
+        // The phone would get stuck.
+        tap("enorme.log")
+        tap("foto.jpg")
+        menu("docker-compose.yaml")
+        compose.onNodeWithText("Abrir con otra app").assertExists()
+        tap("Editar")
+        menu("foto.jpg")
+        compose.onNodeWithText("Editar").assertDoesNotExist()
+        assertEquals(listOf("edit docker-compose.yaml", "preview enorme.log", "preview foto.jpg", "edit docker-compose.yaml"), done)
+    }
+
+    @Test
+    fun searching() {
+        showFiles(files = texts)
+        tap("Buscar")
+        compose.onNode(hasSetTextAction()).performTextReplacement("LOG")
+        compose.onNodeWithText("enorme.log").assertExists()
+        compose.onNodeWithText("foto.jpg").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("nada")
+        compose.onNodeWithText("No hay nada que coincida.").assertExists()
+        tap("Buscar")
+        compose.onNodeWithText("foto.jpg").assertExists()
     }
 
     @Test

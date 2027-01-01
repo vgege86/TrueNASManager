@@ -1036,6 +1036,39 @@
     <string name="custom_access">Custom</string>
     <string name="who_has_access">Who can get in</string>
 
+    <!-- files/FileManager.kt -->
+    <string name="downloaded_but_x">Downloaded, except for %1$s that cannot be read or are links: %2$s</string>
+    <string name="too_big_to_edit">It is too big to edit here. At most, %1$s.</string>
+    <string name="it_is_not_text">It is not text, or its encoding is not UTF-8.</string>
+
+    <!-- ui/FilesScreen.kt -->
+    <string name="see_the_text">See the text</string>
+    <string name="open_with_another_app">Open with another app</string>
+    <string name="search_in_this_folder">Search in this folder</string>
+    <string name="nothing_matches">Nothing matches.</string>
+
+    <!-- ui/EditorScreen.kt -->
+    <string name="it_could_not_be_saved">It could not be saved</string>
+    <string name="what_you_wrote_is_still_here">What you wrote is still here: you can try again.</string>
+    <string name="the_file_has_changed">The file has changed</string>
+    <string name="another_changed_it_meanwhile">Something else changed it on the NAS since you opened it. If you save yours, that change is lost.</string>
+    <string name="save_mine">Save mine</string>
+    <string name="wrap_lines">Wrap lines</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="text_to_find">Text to find</string>
+    <string name="next_one">Next</string>
+    <string name="the_changes_will_be_lost">The changes you have not saved will be lost.</string>
+
+    <!-- widget/AppsWidget.kt -->
+    <string name="apps_widget">NAS apps</string>
+    <string name="widget_apps_description">Which apps are running and which can be updated</string>
+    <string name="the_apps_cannot_be_seen">The apps cannot be seen</string>
+    <string name="there_are_no_apps">There are no apps</string>
+    <string name="x_of_x_running">%1$s of %2$s running</string>
+    <string name="changing">Changing</string>
+    <string name="and_x_more">and %1$s more</string>
+
     <!-- Amounts -->
     <plurals name="servers_imported">
         <item quantity="one">%1$s NAS imported</item>
@@ -1128,5 +1161,9 @@
     <plurals name="chosen">
         <item quantity="one">%1$s selected</item>
         <item quantity="other">%1$s selected</item>
+    </plurals>
+    <plurals name="apps_failed">
+        <item quantity="one">%1$s app has failed</item>
+        <item quantity="other">%1$s apps have failed</item>
     </plurals>
 </resources>

@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.rpc.RpcClient
+import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.tr
@@ -18,6 +19,9 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class PoolSummary(val name: String, val healthy: Boolean, val used: Float?, val free: Long?)
+
+@Serializable
+data class AppSummary(val name: String, val state: String, val outdated: Boolean)
 
 /**
  * What a widget shows. Nothing here opens the NAS, so it is kept without encrypting.
@@ -33,6 +37,8 @@ data class WidgetData(
     val warnings: Map<String, String> = emptyMap(),
     val at: Long = 0,
     val failure: String? = null,
+    /** Or null if they have not been asked for, or may not be seen. */
+    val apps: List<AppSummary>? = null,
 )
 
 /** What each widget is of, and what is known of each NAS without opening the app. */
@@ -63,8 +69,8 @@ class WidgetStore(context: Context) {
     }
 }
 
-/** Asks the NAS. When it cannot be reached, what was known stays, with the reason. */
-suspend fun summary(server: Server, last: WidgetData): WidgetData {
+/** Asks the NAS, and for its [apps] only if they are to be shown. When it cannot be reached, what was known stays, with the reason. */
+suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): WidgetData {
     var rpc: RpcClient? = null
     return try {
         withTimeout(30_000) {
@@ -79,6 +85,12 @@ suspend fun summary(server: Server, last: WidgetData): WidgetData {
                 alerts = alerts.map { plainText(it.message) },
                 warnings = alerts.filter { it.severity >= 2 }.associate { it.uuid to plainText(it.message) },
                 at = System.currentTimeMillis(),
+                // Without permission for them, or with the apps not set up, the rest is still good.
+                apps = if (!apps) null else try {
+                    api.apps().map { AppSummary(it.title, it.state, it.upgradeAvailable) }
+                } catch (_: RpcException) {
+                    null
+                },
             )
         }
     } catch (_: TimeoutCancellationException) {

@@ -134,6 +134,9 @@ enum class Tab(@StringRes private val title: Int, @DrawableRes val icon: Int) {
     val label get() = tr(title)
 }
 
+/** Where to go from outside the app. */
+enum class Opening { Alerts, Apps, Files, Console }
+
 private const val NEW = "new"
 
 @Composable
@@ -147,8 +150,8 @@ fun Root(
     onCopy: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onNotify: (Server, Boolean) -> Unit,
-    openAlerts: Boolean,
-    onAlertsOpened: () -> Unit,
+    opening: Opening?,
+    onOpened: () -> Unit,
     incoming: List<Uri>,
     onPlaced: () -> Unit,
     onImport: () -> Unit,
@@ -208,12 +211,22 @@ fun Root(
     var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
 
-    if (openAlerts) {
-        LaunchedEffect(Unit) {
+    if (opening != null) {
+        LaunchedEffect(opening) {
+            model.openService(null)
             inSettings = false
-            tab = Tab.More
-            more = MoreItem.Alerts
-            onAlertsOpened()
+            when (opening) {
+                Opening.Console -> tab = Tab.Console
+                Opening.Apps -> {
+                    workloads = Workloads.Apps
+                    tab = Tab.Apps
+                }
+                Opening.Files, Opening.Alerts -> {
+                    more = if (opening == Opening.Files) MoreItem.Files else MoreItem.Alerts
+                    tab = Tab.More
+                }
+            }
+            onOpened()
         }
     }
 
@@ -314,6 +327,7 @@ fun Root(
                                         incoming, onPlaced, onPermissions,
                                     )
                                 },
+                                editor = { EditorTab(server, files) },
                             ) {
                                 if (it == MoreItem.Machines) {
                                     workloads = Workloads.Machines
@@ -424,6 +438,7 @@ private fun MoreTab(
     onNotify: (Boolean) -> Unit,
     documents: Documents,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
+    editor: @Composable () -> Unit,
     onItem: (MoreItem?) -> Unit,
 ) {
     val readOnly = server.readOnly
@@ -569,6 +584,7 @@ private fun MoreTab(
             }
         }
     }
+    if (item == MoreItem.Files) editor()
     permissionsOf?.let { path ->
         val permissions by remember(model, path) { model.permissions(path) }.collectAsStateWithLifecycle(Section())
         val users by model.users.collectAsStateWithLifecycle()

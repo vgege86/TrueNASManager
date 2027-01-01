@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -21,6 +22,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,10 +50,12 @@ import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.files.Carried
+import com.vgege.nasmanager.files.ChosenFolder
 import com.vgege.nasmanager.files.DatasetTie
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.FileTransfer
+import com.vgege.nasmanager.files.MOST_TEXT
 import com.vgege.nasmanager.files.ROOT
 import com.vgege.nasmanager.files.TransferKind
 import com.vgege.nasmanager.files.datasetTie
@@ -58,6 +63,7 @@ import com.vgege.nasmanager.files.fileProblem
 import com.vgege.nasmanager.files.fits
 import com.vgege.nasmanager.files.parent
 import com.vgege.nasmanager.files.sorted
+import com.vgege.nasmanager.files.textual
 import com.vgege.nasmanager.files.validName
 import com.vgege.nasmanager.files.writable
 import com.vgege.nasmanager.tr
@@ -79,6 +85,10 @@ interface FileActions {
     /** With an app of the phone, without keeping it. */
     fun preview(file: NasFile)
     fun download(file: NasFile)
+    /** To a folder of the phone. */
+    fun download(files: List<NasFile>)
+    /** Or only to see it, in read-only mode. */
+    fun edit(file: NasFile)
     fun upload()
     fun createFolder(name: String)
     fun permissions(folder: NasFile)
@@ -127,9 +137,11 @@ fun FilesTab(
     val carried by manager.carried.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val shown = transfer?.takeIf { it.serverId == server.id }
+    val edit by manager.edit.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     DisposableEffect(manager) { onDispose(manager::release) }
-    LaunchedEffect(server.ssh, server.host, folder, round, shown?.result) {
+    LaunchedEffect(server.ssh, server.host, folder, round, shown?.result, edit == null) {
         listing = try {
             Listing.Ready(manager.list(server, folder))
         } catch (e: CancellationException) {
@@ -151,11 +163,11 @@ fun FilesTab(
         folder = parent(folder) ?: ROOT
     }
 
-    fun change(block: (SshFiles) -> Unit) {
+    fun work(block: suspend () -> Unit) {
         changing = true
         scope.launch {
             try {
-                manager.change(server, block)
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -166,6 +178,8 @@ fun FilesTab(
             }
         }
     }
+
+    fun change(block: (SshFiles) -> Unit) = work { manager.change(server, block) }
 
     val actions = object : FileActions {
         override fun open(path: String) {
@@ -181,6 +195,9 @@ fun FilesTab(
         override fun trust(fingerprint: String) = onTrust(fingerprint)
         override fun preview(file: NasFile) = manager.preview(server, file)
         override fun download(file: NasFile) = documents.create(file.name) { manager.download(server, file, it) }
+
+        override fun download(files: List<NasFile>) = documents.folder { manager.download(server, files, ChosenFolder(context, it)) }
+        override fun edit(file: NasFile) = work { manager.edit(server, file) }
 
         override fun upload() {
             val target = folder
@@ -227,6 +244,8 @@ fun FilesScreen(
     carried: Carried? = null,
 ) {
     var hidden by rememberSaveable { mutableStateOf(false) }
+    // In this folder only.
+    var search by rememberSaveable(folder) { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<NasFile?>(null) }
     var deleting by remember { mutableStateOf(emptyList<NasFile>()) }
@@ -234,25 +253,42 @@ fun FilesScreen(
     var chosen by remember(folder) { mutableStateOf(emptySet<String>()) }
     val some = (listing as? Listing.Ready)?.files.orEmpty().filter { it.path in chosen }
     BackHandler(some.isNotEmpty()) { chosen = emptySet() }
+    BackHandler(some.isEmpty() && search != null) { search = null }
     val changeable = !readOnly && writable(folder)
     Column {
         Text(folder, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (some.isNotEmpty()) {
             Panel(Modifier.padding(16.dp), title = trn(R.plurals.chosen, some.size, some.size)) {
                 FlowRow {
-                    TextButton({ actions.carry(some, false); chosen = emptySet() }) { Text(tr(R.string.copy)) }
-                    TextButton({ actions.carry(some, true); chosen = emptySet() }) { Text(tr(R.string.move)) }
-                    TextButton({ deleting = some }, enabled = !changing) { Text(tr(R.string.delete), color = Status.bad) }
+                    TextButton(
+                        {
+                            val one = some.singleOrNull()?.takeIf { !it.folder }
+                            if (one != null) actions.download(one) else actions.download(some)
+                            chosen = emptySet()
+                        },
+                        enabled = !copying,
+                    ) { Text(tr(R.string.save_to_the_phone)) }
+                    if (changeable) {
+                        TextButton({ actions.carry(some, false); chosen = emptySet() }) { Text(tr(R.string.copy)) }
+                        TextButton({ actions.carry(some, true); chosen = emptySet() }) { Text(tr(R.string.move)) }
+                        TextButton({ deleting = some }, enabled = !changing) { Text(tr(R.string.delete), color = Status.bad) }
+                    }
                     TextButton({ chosen = emptySet() }) { Text(tr(R.string.cancel)) }
                 }
             }
-        } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        } else FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             FilterChip(hidden, { hidden = !hidden }, { Text(tr(R.string.hidden)) })
-            Box(Modifier.weight(1f))
+            FilterChip(search != null, { search = if (search == null) "" else null }, { Text(tr(R.string.search)) })
             if (changeable && listing is Listing.Ready) {
                 TextButton({ creating = true }, enabled = !changing) { Text(tr(R.string.new_folder)) }
                 TextButton(actions::upload, enabled = !copying) { Text(tr(R.string.upload)) }
             }
+        }
+        search?.let {
+            OutlinedTextField(
+                it, { text -> search = text }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                label = { Text(tr(R.string.search_in_this_folder)) }, singleLine = true,
+            )
         }
         if (incoming > 0) {
             Panel(Modifier.padding(16.dp), title = trn(R.plurals.files_to_upload, incoming, incoming)) {
@@ -293,7 +329,9 @@ fun FilesScreen(
             }
             is Listing.Unknown -> HostIdentity(listing.fingerprint, listing.algorithm, listing.changed, actions::trust)
             is Listing.Ready -> {
-                val files = remember(listing, hidden) { sorted(listing.files, hidden) }
+                val files = remember(listing, hidden, search) {
+                    sorted(listing.files, hidden).filter { it.name.contains(search.orEmpty().trim(), ignoreCase = true) }
+                }
                 LazyColumn {
                     parent(folder)?.let { up ->
                         item {
@@ -308,18 +346,29 @@ fun FilesScreen(
                         val tie = datasetTie(file, datasets)
                         // The same for all that can be done to it.
                         val own = changeable && tie == null
+                        // Downloading them does not need to change anything.
+                        val choosable = writable(folder) && tie == null
+                        val text = !file.folder && !file.link && textual(file.name)
                         val toggle = { chosen = if (file.path in chosen) chosen - file.path else chosen + file.path }
                         FileRow(
-                            file, tie, chosen = if (some.isEmpty() || !own) null else file.path in chosen,
-                            onLongClick = if (own) toggle else null,
-                            onClick = { if (some.isNotEmpty()) { if (own) toggle() } else if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.preview(file) },
+                            file, tie, chosen = if (some.isEmpty() || !choosable) null else file.path in chosen,
+                            onLongClick = if (choosable) toggle else null,
+                            onClick = {
+                                when {
+                                    some.isNotEmpty() -> if (choosable) toggle()
+                                    file.folder || file.link -> actions.open(file.path)
+                                    text && file.size <= MOST_TEXT -> if (!changing) actions.edit(file)
+                                    !copying -> actions.preview(file)
+                                }
+                            },
                             menu = buildList {
+                                if (text && !changing) add(MenuItem(tr(if (changeable) R.string.edit else R.string.see_the_text)) { actions.edit(file) })
                                 if (!file.folder && !copying) {
-                                    add(MenuItem(tr(R.string.open)) { actions.preview(file) })
+                                    add(MenuItem(tr(if (text) R.string.open_with_another_app else R.string.open)) { actions.preview(file) })
                                     add(MenuItem(tr(R.string.save_to_the_phone)) { actions.download(file) })
                                 }
+                                if (choosable) add(MenuItem(tr(R.string.choose_it)) { toggle() })
                                 if (own) {
-                                    add(MenuItem(tr(R.string.choose_it)) { toggle() })
                                     add(MenuItem(tr(R.string.copy)) { actions.carry(listOf(file), false) })
                                     add(MenuItem(tr(R.string.move)) { actions.carry(listOf(file), true) })
                                 }
@@ -333,7 +382,7 @@ fun FilesScreen(
                     }
                     if (files.isEmpty()) {
                         item {
-                            Text(if (listing.files.isNotEmpty()) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
+                            Text(if (!search.isNullOrBlank()) tr(R.string.nothing_matches) else if (listing.files.isNotEmpty()) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
                         }
                     }
                 }
@@ -416,7 +465,7 @@ private fun NameDialog(title: String, action: String, start: String, taken: Set<
 }
 
 @Composable
-private fun Notice(title: String, text: String, onDismiss: () -> Unit) {
+fun Notice(title: String, text: String, onDismiss: () -> Unit) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(text) },
         confirmButton = { TextButton(onDismiss) { Text(tr(R.string.close)) } },

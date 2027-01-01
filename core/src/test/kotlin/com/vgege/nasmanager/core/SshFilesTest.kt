@@ -2,7 +2,9 @@ package com.vgege.nasmanager.core
 
 import com.vgege.nasmanager.core.rpc.isMac
 import com.vgege.nasmanager.core.rpc.magicPacket
+import com.vgege.nasmanager.core.ssh.FileChangedException
 import com.vgege.nasmanager.core.ssh.FileException
+import com.vgege.nasmanager.core.ssh.FileTooBigException
 import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.NoCommandsException
@@ -14,6 +16,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 import org.junit.After
@@ -54,6 +57,42 @@ class SshFilesTest {
         assertEquals("$photos/notas.txt", file.path)
         assertTrue(file.modified > 1_700_000_000)
         assertEquals(FileException.Reason.Missing, assertThrows(FileException::class.java) { files.list("/mnt/nada") }.reason)
+    }
+
+    @Test
+    fun `a file is changed without becoming another`() {
+        val path = "$photos/notas.txt"
+        Files.setPosixFilePermissions(real(path), PosixFilePermissions.fromString("rw-rw-r--"))
+        val id = Files.getAttribute(real(path), "unix:ino")
+        var now = files.read(path, 100)
+        assertEquals("Hola\n", now.decodeToString())
+        // Longer, shorter and empty.
+        for (size in listOf(300_000, 256 * 1024, 40_000, 3, 0)) {
+            val data = Random(size).nextBytes(size)
+            files.write(path, data, now)
+            assertArrayEquals(data, Files.readAllBytes(real(path)))
+            now = files.read(path, size)
+            assertArrayEquals(data, now)
+        }
+        assertEquals(id, Files.getAttribute(real(path), "unix:ino"))
+        assertEquals("rw-rw-r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(real(path))))
+        assertEquals(listOf(".oculto", "2024", "notas.txt"), names())
+    }
+
+    @Test
+    fun `what another changed meanwhile is not lost`() {
+        val path = "$photos/notas.txt"
+        val before = files.read(path, 100)
+        for (other in listOf("Adiós\n", "Hola", "Hola\nAdiós\n")) {
+            Files.writeString(real(path), other)
+            assertThrows(FileChangedException::class.java) { files.write(path, "Yo".encodeToByteArray(), before) }
+            assertEquals(other, Files.readString(real(path)))
+        }
+        files.write(path, "Yo".encodeToByteArray(), null)
+        assertEquals("Yo", Files.readString(real(path)))
+        assertThrows(FileTooBigException::class.java) { files.read(path, 1) }
+        assertEquals(FileException.Reason.Missing, assertThrows(FileException::class.java) { files.write("$photos/nada", ByteArray(1), ByteArray(0)) }.reason)
+        assertEquals(listOf(".oculto", "2024", "notas.txt"), names())
     }
 
     @Test

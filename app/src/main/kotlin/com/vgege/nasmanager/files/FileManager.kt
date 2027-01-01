@@ -2,10 +2,14 @@ package com.vgege.nasmanager.files
 
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.core.content.FileProvider
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ReadOnlyException
+import com.vgege.nasmanager.core.ssh.FileChangedException
 import com.vgege.nasmanager.core.ssh.FileException
+import com.vgege.nasmanager.core.ssh.FileTooBigException
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.NoCommandsException
 import com.vgege.nasmanager.core.ssh.OriginalLeftException
@@ -17,6 +21,7 @@ import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
+import com.vgege.nasmanager.ui.bytes
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -24,6 +29,7 @@ import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +81,30 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         _carried.value = files
     }
 
+    private val _edit = MutableStateFlow<TextEdit?>(null)
+
+    /** Here, so that what is half written outlives the screen. */
+    val edit: StateFlow<TextEdit?> = _edit.asStateFlow()
+
+    suspend fun edit(server: Server, file: NasFile) {
+        if (file.size > MOST_TEXT) throw FileTooBigException()
+        _edit.value = TextEdit(server.id, file.path, looking(server) { it.read(file.path, MOST_TEXT) })
+    }
+
+    /** @param anyway even if the file has changed in the NAS meanwhile. */
+    suspend fun save(server: Server, edit: TextEdit, anyway: Boolean = false) {
+        val (text, bytes) = edit.content()
+        // Once begun, it is known how it ends.
+        withContext(NonCancellable) {
+            change(server) { it.write(edit.path, bytes, edit.original.takeIf { !anyway }) }
+            edit.saved(text, bytes)
+        }
+    }
+
+    fun closeEdit() {
+        _edit.value = null
+    }
+
     /** The connection to look around with, kept since each one takes a while. */
     private var looking: Pair<Server, SshFiles>? = null
     private val turn = Mutex()
@@ -90,7 +120,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
                 val files = kept ?: connect(server).also { looking = server to it }
                 block(files)
             } catch (e: Exception) {
-                if (e !is FileException) forget()
+                if (e !is FileException && e !is FileTooBigException && e !is FileChangedException) forget()
                 throw e
             }
         }
@@ -107,15 +137,17 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     }
 
     /** Looking changes nothing, so that if the connection was lost meanwhile it can be done again. */
-    suspend fun list(server: Server, folder: String): List<NasFile> {
+    private suspend fun <T> looking(server: Server, block: (SshFiles) -> T): T {
         val kept = looking != null
         return try {
-            use(server) { it.list(folder) }
+            use(server, block)
         } catch (e: IOException) {
-            if (!kept || e is FileException) throw e
-            use(server) { it.list(folder) }
+            if (!kept || e is FileException || e is FileTooBigException) throw e
+            use(server, block)
         }
     }
+
+    suspend fun list(server: Server, folder: String): List<NasFile> = looking(server) { it.list(folder) }
 
     suspend fun change(server: Server, block: (SshFiles) -> Unit) {
         if (server.readOnly) throw ReadOnlyException()
@@ -133,6 +165,29 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         _transfer.update { it?.copy(saved = target) }
         tr(R.string.downloaded)
     }
+
+    /** Several, with all that the folders have inside, to a folder of the phone. */
+    fun download(server: Server, chosen: List<NasFile>, target: PhoneFolder) =
+        transfer(server, FileTransfer(server.id, trn(R.plurals.items, chosen.size, chosen.size), TransferKind.Download)) { files, progress ->
+            val found = everything(chosen) {
+                progress(0)
+                files.list(it)
+            }
+            val amount = found.files.count { !it.folder }
+            _transfer.update { it?.copy(total = found.size) }
+            var done = 0L
+            val unread = save(
+                found.files, target,
+                each = { index, file -> _transfer.update { it?.copy(name = tr(R.string.x_x_of_x, file.name, index, amount)) } },
+            ) { file, output ->
+                files.download(file.path, output) { progress(done + it) }
+                done += file.size
+            }
+            _transfer.update { it?.copy(name = trn(R.plurals.files, amount - unread.size, amount - unread.size)) }
+            val left = (found.left + unread).map { it.name }
+            val names = left.take(5).joinToString() + if (left.size > 5) "…" else ""
+            if (left.isEmpty()) tr(R.string.downloaded) else tr(R.string.downloaded_but_x, left.size, names)
+        }
 
     /** Downloads it to where Android may delete it, to open it with another app. */
     fun preview(server: Server, file: NasFile) = transfer(server, FileTransfer(server.id, file.name, TransferKind.Download, total = file.size, preview = true)) { files, progress ->
@@ -246,7 +301,9 @@ class PhoneFullException : IOException("No space left")
 class UnreadableException : IOException("Not readable")
 
 fun fileProblem(server: Server, e: Exception): String = when {
-    e is PhoneFullException -> tr(R.string.it_doesnt_fit_on_the_phone)
+    e is FileTooBigException -> tr(R.string.too_big_to_edit, bytes(MOST_TEXT.toLong()))
+    e is NotTextException -> tr(R.string.it_is_not_text)
+    e is PhoneFullException || (e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC -> tr(R.string.it_doesnt_fit_on_the_phone)
     e is UnreadableException -> tr(R.string.the_phone_wont_let_this_file)
     e is NoCommandsException -> tr(R.string.the_ssh_shell_runs_no_commands, server.ssh.username)
     e is OriginalLeftException -> tr(R.string.copied_but_not_deleted, e.message)

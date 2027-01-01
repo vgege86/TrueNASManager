@@ -4,6 +4,7 @@ import com.trilead.ssh2.ChannelCondition
 import com.trilead.ssh2.Connection
 import com.trilead.ssh2.SFTPException
 import com.trilead.ssh2.SFTPv3Client
+import com.trilead.ssh2.SFTPv3FileAttributes
 import com.trilead.ssh2.SFTPv3FileHandle
 import com.trilead.ssh2.Session
 import java.io.ByteArrayOutputStream
@@ -28,6 +29,12 @@ data class NasFile(val path: String, val folder: Boolean, val link: Boolean, val
 class FileException(val reason: Reason, message: String) : IOException(message) {
     enum class Reason { Denied, Missing, Other }
 }
+
+/** It is no longer as it was when it was read. */
+class FileChangedException : IOException("The file has changed")
+
+/** There is more of it than what was asked for. */
+class FileTooBigException : IOException("The file is too big")
 
 /** The shell of the SSH user does not run what it is asked to. */
 class NoCommandsException : IOException("The shell runs no commands")
@@ -205,6 +212,72 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
         } catch (e: Throwable) {
             runCatching { sftp.rm(partial) }
             throw e
+        }
+    }
+
+    /** All of it, for files of up to [limit] bytes. */
+    fun read(path: String, limit: Int): ByteArray = answered {
+        val handle = sftp.openFileRO(path)
+        try {
+            val read = ByteArrayOutputStream()
+            do {
+                val block = sftp.readFully(handle, read.size().toLong())
+                read.write(block)
+                if (read.size() > limit) throw FileTooBigException()
+            } while (block.size == BLOCK)
+            read.toByteArray()
+        } finally {
+            runCatching { sftp.closeFile(handle) }
+        }
+    }
+
+    /**
+     * Changes what a file has. It is the same file, so that it keeps its owner and its permissions.
+     *
+     * @param expected what it had, so as not to lose what another changed meanwhile, or null to write it anyway.
+     */
+    fun write(path: String, content: ByteArray, expected: ByteArray?) {
+        if (expected != null) {
+            val now = try {
+                read(path, expected.size)
+            } catch (_: FileTooBigException) {
+                throw FileChangedException()
+            }
+            if (!now.contentEquals(expected)) throw FileChangedException()
+        }
+        // The new content goes first to another file: if there is no room for it, the good one is not touched, and if the
+        // connection is lost halfway, it is there whole.
+        val spare = "${path.substringBeforeLast('/')}/.${path.substringAfterLast('/')}.new"
+        val kept = try {
+            answered {
+                sftp.closeFile(sftp.createFileTruncate(spare, SFTPv3FileAttributes().apply { permissions = 0b110_000_000 }))
+                sftp.fill(spare, content)
+            }
+            true
+        } catch (e: FileException) {
+            runCatching { sftp.rm(spare) }
+            // The file may be theirs, and the folder not.
+            if (e.reason != FileException.Reason.Denied) throw e
+            false
+        }
+        answered {
+            try {
+                sftp.fill(path, content)
+            } catch (e: SFTPException) {
+                if (kept) runCatching { sftp.rm(spare) }
+                throw e
+            }
+            if (kept) sftp.rm(spare)
+        }
+    }
+
+    private fun SFTPv3Client.fill(path: String, content: ByteArray) {
+        val handle = openFileRW(path)
+        try {
+            writeFully(handle, 0, content)
+            fsetstat(handle, SFTPv3FileAttributes().apply { size = content.size.toLong() })
+        } finally {
+            runCatching { closeFile(handle) }
         }
     }
 

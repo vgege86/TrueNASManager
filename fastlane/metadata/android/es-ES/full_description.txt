@@ -7,7 +7,7 @@ Disponible en español y en inglés.
 <b>Ver cómo está</b>
 * CPU, memoria, red, discos y temperaturas en directo, y gráficas de hasta un mes
 * Pools, discos y alertas, con avisos en el móvil
-* Widget para la pantalla de inicio
+* Widgets del NAS y de sus apps, y accesos directos en el icono
 
 <b>Gestionar</b>
 * Apps, actualizando varias a la vez
@@ -21,7 +21,8 @@ Disponible en español y en inglés.
 
 <b>Consola y archivos</b>
 * Consola SSH con varias sesiones, y consola de cada app o máquina
-* Abrir, subir, descargar, copiar, mover, renombrar y borrar archivos por SSH
+* Abrir, subir, descargar, copiar, mover, renombrar y borrar archivos por SSH, uno o varios
+* Editar ficheros de texto: YAML, configuración, XML…
 * Subir al NAS desde el menú Compartir de otras apps
 
 <b>Seguridad</b>

@@ -17,12 +17,13 @@ import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
+import com.vgege.nasmanager.ui.Opening
 import com.vgege.nasmanager.ui.bytes
 import com.vgege.nasmanager.ui.shortDate
 import com.vgege.nasmanager.watch.Watch
 
 /** The state of a NAS on the home screen, brought up to date every quarter of an hour, the least Android allows. */
-class NasWidget : AppWidgetProvider() {
+open class NasWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == REFRESH) refresh(context, asked = true) else super.onReceive(context, intent)
     }
@@ -44,7 +45,9 @@ class NasWidget : AppWidgetProvider() {
     companion object {
         private const val REFRESH = "com.vgege.nasmanager.widget.REFRESH"
 
-        fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NasWidget::class.java))
+        /** Of both kinds. */
+        fun ids(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NasWidget::class.java)) + AppsWidget.ids(context)
 
         /** @param asked by the user, who has to see that something is happening. */
         fun refresh(context: Context, asked: Boolean = false) {
@@ -60,7 +63,10 @@ class NasWidget : AppWidgetProvider() {
         fun draw(context: Context, manager: AppWidgetManager, id: Int, note: String? = null) {
             val store = WidgetStore(context)
             val server = (context.applicationContext as App).store.state.value.servers.find { it.id == store.server(id) }
-            manager.updateAppWidget(id, views(context, id, server, server?.let { store.data(it.id) }, height(context, manager.getAppWidgetOptions(id)), note))
+            val data = server?.let { store.data(it.id) }
+            val height = height(context, manager.getAppWidgetOptions(id))
+            val ofApps = manager.getAppWidgetInfo(id)?.provider?.className == AppsWidget::class.java.name
+            manager.updateAppWidget(id, if (ofApps) AppsWidget.views(context, id, server, data, height, note) else views(context, id, server, data, height, note))
         }
 
         /** The room there is, in dp. */
@@ -102,23 +108,28 @@ class NasWidget : AppWidgetProvider() {
                     setProgressBar(bar, 100, percent ?: 0, false)
                 }
 
-                val known = data?.at?.takeIf { it > 0 }?.let { at ->
-                    // An old datum must not pass for one of today.
-                    val time = shortDate(context, at, day = !DateUtils.isToday(at), time = true)
-                    if (data.failure != null) tr(R.string.offline_data_from_x, time) else tr(R.string.updated_x, time)
-                }
-                setContentDescription(R.id.refresh, tr(R.string.widget_refresh))
-                setTextViewText(R.id.time, note ?: known.orEmpty())
-
-                val open = if (server == null) {
-                    Intent(context, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                } else {
-                    Intent(context, MainActivity::class.java).putExtra(MainActivity.SERVER, server.id)
-                }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, id, open, flags))
-                val refresh = Intent(context, NasWidget::class.java).setAction(REFRESH)
-                setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 0, refresh, flags))
+                frame(context, id, server, data, note, null)
             }
+
+        /** What both kinds have around. */
+        fun RemoteViews.frame(context: Context, id: Int, server: Server?, data: WidgetData?, note: String?, place: Opening?) {
+            val known = data?.at?.takeIf { it > 0 }?.let { at ->
+                // An old datum must not pass for one of today.
+                val time = shortDate(context, at, day = !DateUtils.isToday(at), time = true)
+                if (data.failure != null) tr(R.string.offline_data_from_x, time) else tr(R.string.updated_x, time)
+            }
+            setContentDescription(R.id.refresh, tr(R.string.widget_refresh))
+            setTextViewText(R.id.time, note ?: known.orEmpty())
+
+            val open = if (server == null) {
+                Intent(context, WidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            } else {
+                Intent(context, MainActivity::class.java).putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.OPEN, place?.name)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(context, id, open, flags))
+            val refresh = Intent(context, NasWidget::class.java).setAction(REFRESH)
+            setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 0, refresh, flags))
+        }
     }
 }

@@ -17,6 +17,10 @@ import com.vgege.nasmanager.tr
 /** Asks for places of the phone. Belongs to the activity, and not to a screen, since the app may be locked meanwhile. */
 class Documents(private val activity: ComponentActivity) {
     private var onCreated: ((Uri) -> Unit)? = null
+    private var onFolder: ((Uri) -> Unit)? = null
+
+    /** The last one that was chosen, to begin there. */
+    private var folder: Uri? = null
     private var onChosen: ((List<Uri>) -> Unit)? = null
 
     private val create = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -30,6 +34,20 @@ class Documents(private val activity: ComponentActivity) {
         val action = onChosen
         onChosen = null
         if (uris.isNotEmpty()) action?.invoke(uris)
+    }
+
+    private val tree = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val action = onFolder
+        onFolder = null
+        if (uri != null) {
+            folder = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+            action?.invoke(uri)
+        }
+    }
+
+    fun folder(action: (Uri) -> Unit) {
+        onFolder = action
+        tree.launch(folder)
     }
 
     fun create(name: String, action: (Uri) -> Unit) {

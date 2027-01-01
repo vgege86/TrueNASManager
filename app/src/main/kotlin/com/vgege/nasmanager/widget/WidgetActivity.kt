@@ -63,7 +63,7 @@ class WidgetActivity : ComponentActivity() {
         WidgetStore(this).setServer(id, server)
         NasWidget.draw(this, AppWidgetManager.getInstance(this), id)
         Watch.schedule(this)
-        NasWidget.refresh(this)
+        NasWidget.refresh(this, asked = true)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         finish()
     }

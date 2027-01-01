@@ -69,6 +69,8 @@ import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.Tab
 import com.vgege.nasmanager.ui.UsersScreen
 import com.vgege.nasmanager.ui.appKey
+import com.vgege.nasmanager.widget.AppSummary
+import com.vgege.nasmanager.widget.AppsWidget
 import com.vgege.nasmanager.widget.NasWidget
 import com.vgege.nasmanager.widget.PoolSummary
 import com.vgege.nasmanager.widget.WidgetData
@@ -216,6 +218,38 @@ class ScreenshotTest {
         assertEquals(180, NasWidget.height(context, options))
         val old = draw(data.copy(failure = "x", at = 1_000), 180).second.findViewById<android.widget.TextView>(R.id.time).text
         assertEquals(true, old.startsWith("Sin conexión · datos de"))
+    }
+
+    @Test
+    fun appsWidget() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.setTheme(R.style.Theme_NasManager)
+        val some = listOf(
+            AppSummary("Nextcloud", "STOPPED", false), AppSummary("Immich", "RUNNING", true), AppSummary("Jellyfin", "RUNNING", false),
+            AppSummary("Pi-hole", "RUNNING", false), AppSummary("Syncthing", "RUNNING", false), AppSummary("Vaultwarden", "RUNNING", false),
+        )
+        fun draw(apps: List<AppSummary>?, height: Int): Pair<Bitmap, android.view.View> {
+            val data = WidgetData(at = System.currentTimeMillis(), apps = apps)
+            val view = AppsWidget.views(context, 1, server, data, height).apply(context, android.widget.FrameLayout(context))
+            val density = context.resources.displayMetrics.density
+            val exactly = { dp: Int -> android.view.View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), android.view.View.MeasureSpec.EXACTLY) }
+            view.measure(exactly(260), exactly(height))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) } to view
+        }
+        fun text(view: android.view.View, id: Int) = view.findViewById<android.widget.TextView>(id).text.toString()
+        val (picture, view) = draw(some, 180)
+        File("build/screenshots/widget-apps.png").apply { parentFile!!.mkdirs() }.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals("1 app por actualizar", text(view, R.id.status))
+        assertEquals(listOf("● Immich · En marcha · ↑", "● Jellyfin · En marcha", "y 4 más"), text(view, R.id.apps).lines())
+        listOf(110, 140, 180, 250, 400).forEach { height ->
+            val time = draw(some, height).second.findViewById<android.view.View>(R.id.time)
+            assertEquals("$height", true, time.bottom <= (time.parent as android.view.View).height && time.height > 0)
+        }
+        assertEquals("1 app ha fallado", text(draw(some + AppSummary("Plex", "CRASHED", false), 180).second, R.id.status))
+        assertEquals("1 de 2 en marcha", text(draw(listOf(some[0], some[2]), 180).second, R.id.status))
+        assertEquals("No hay apps", text(draw(emptyList(), 180).second, R.id.status))
+        assertEquals("No se pueden ver las apps", text(draw(null, 180).second, R.id.status))
     }
 
     private val done = mutableListOf<String>()

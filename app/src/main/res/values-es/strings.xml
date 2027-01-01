@@ -1034,6 +1034,39 @@
     <string name="custom_access">Personalizado</string>
     <string name="who_has_access">Quién puede entrar</string>
 
+    <!-- files/FileManager.kt -->
+    <string name="downloaded_but_x">Descargado, salvo %1$s que no se pueden leer o son enlaces: %2$s</string>
+    <string name="too_big_to_edit">Es demasiado grande para editarlo aquí. Como mucho, %1$s.</string>
+    <string name="it_is_not_text">No es texto, o está en una codificación que no es UTF-8.</string>
+
+    <!-- ui/FilesScreen.kt -->
+    <string name="see_the_text">Ver el texto</string>
+    <string name="open_with_another_app">Abrir con otra app</string>
+    <string name="search_in_this_folder">Buscar en esta carpeta</string>
+    <string name="nothing_matches">No hay nada que coincida.</string>
+
+    <!-- ui/EditorScreen.kt -->
+    <string name="it_could_not_be_saved">No se ha podido guardar</string>
+    <string name="what_you_wrote_is_still_here">Lo que has escrito sigue aquí: puedes volver a intentarlo.</string>
+    <string name="the_file_has_changed">El fichero ha cambiado</string>
+    <string name="another_changed_it_meanwhile">Otro programa lo ha cambiado en el NAS desde que lo abriste. Si guardas lo tuyo, se pierde ese cambio.</string>
+    <string name="save_mine">Guardar lo mío</string>
+    <string name="wrap_lines">Ajustar líneas</string>
+    <string name="undo">Deshacer</string>
+    <string name="redo">Rehacer</string>
+    <string name="text_to_find">Texto que buscar</string>
+    <string name="next_one">Siguiente</string>
+    <string name="the_changes_will_be_lost">Se perderán los cambios que no has guardado.</string>
+
+    <!-- widget/AppsWidget.kt -->
+    <string name="apps_widget">Apps del NAS</string>
+    <string name="widget_apps_description">Qué apps están en marcha y cuáles se pueden actualizar</string>
+    <string name="the_apps_cannot_be_seen">No se pueden ver las apps</string>
+    <string name="there_are_no_apps">No hay apps</string>
+    <string name="x_of_x_running">%1$s de %2$s en marcha</string>
+    <string name="changing">Cambiando</string>
+    <string name="and_x_more">y %1$s más</string>
+
     <!-- Amounts -->
     <plurals name="servers_imported">
         <item quantity="one">%1$s NAS importado</item>
@@ -1149,5 +1182,10 @@
         <item quantity="one">%1$s seleccionado</item>
         <item quantity="many">%1$s seleccionados</item>
         <item quantity="other">%1$s seleccionados</item>
+    </plurals>
+    <plurals name="apps_failed">
+        <item quantity="one">%1$s app ha fallado</item>
+        <item quantity="many">%1$s apps han fallado</item>
+        <item quantity="other">%1$s apps han fallado</item>
     </plurals>
 </resources>

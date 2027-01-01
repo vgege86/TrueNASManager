@@ -20,8 +20,9 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
-- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar y borrar, uno o varios, por SSH. También
-  se pueden subir desde otra app del móvil con *Compartir*.
+- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar, buscar y borrar, uno o varios, por SSH.
+  También se pueden subir desde otra app del móvil con *Compartir*.
+- Editor de ficheros de texto (YAML, configuración, XML, JSON…), que avisa si algo los ha cambiado mientras tanto.
 - Encender el NAS por la red (Wake-on-LAN).
 - Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
@@ -44,7 +45,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Exportar los NAS guardados a un fichero cifrado con contraseña, e importarlo en otro móvil.
 - Ajustes: idioma, tema, grados Celsius o Fahrenheit, tamaño del texto de la consola, bloqueo con huella y ocultar el
   contenido en las apps recientes.
-- Widget para la pantalla de inicio: estado, espacio y alertas, cada 15 minutos.
+- Widgets para la pantalla de inicio, al día cada 15 minutos: uno con el estado, el espacio y las alertas, y otro con las
+  apps en marcha y por actualizar. Al mantener pulsado el icono, accesos a la consola, los archivos y las apps.
 
 ## Instalar
 
@@ -89,7 +91,10 @@ un lugar seguro y no lo subas al repositorio.
   conexión. Mover dentro de un dataset es inmediato; a otro, se copia y luego se borra el original. La shell del usuario
   SSH tiene que permitir comandos (bash, por ejemplo). Lo copiado toma los permisos de la carpeta de destino.
 - **Archivos:** usan el mismo acceso SSH que la consola, con los permisos de ese usuario. Lo que se copia sigue aunque
-  salgas de la app. Los datasets no se pueden borrar ni renombrar desde ahí, tampoco las carpetas que los contienen.
+  salgas de la app. Al descargar varios, o una carpeta, se elige una carpeta del móvil; Android no deja elegir la propia
+  *Descargas*, pero sí una dentro de ella. Los enlaces no se descargan. Los datasets no se pueden borrar ni renombrar desde ahí, tampoco las carpetas que los contienen.
+- **Editor de texto:** hasta 256 KB y solo UTF-8, para no estropear otros. Al guardar conserva el propietario, los
+  permisos y los finales de línea.
 - **Cambiar un disco:** en Discos, el menú ⋮ de cada disco del pool. Comprueba el número de serie antes de sacar nada.
   La app no amplía pools, ni los crea o destruye.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
@@ -138,7 +143,7 @@ prueba comprueba que no falte ningún texto.
 
 ### Publicar una versión
 
-1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.10.0 es 1000).
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (1.0.0 es 10000).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
 3. En GitHub, *Actions → Release → Run workflow*, con la rama `main`. Crea la etiqueta y publica el APK firmado; hace falta haber
    configurado la firma.

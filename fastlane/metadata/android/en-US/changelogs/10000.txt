@@ -1,0 +1,5 @@
+* Download several files and whole folders at once
+* Text file editor: YAML, settings, XML, JSON…
+* Search by name in a folder
+* Apps widget: which ones are running and which can be updated
+* Hold the icon to go to the console, the files or the apps
