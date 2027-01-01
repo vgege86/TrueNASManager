@@ -14,9 +14,9 @@ import kotlinx.serialization.json.jsonPrimitive
 /** Apps, machines, services, snapshots and jobs. Changes last until the program ends. */
 internal class MockWorkloads(private val release: Release) {
     private class Entry(val name: String, var state: String, var flag: Boolean = false)
-    private class MockJob(val id: Long, val method: String, var polls: Int, val error: String?)
+    private class MockJob(val id: Long, val method: String, var polls: Int, val error: String?, var result: String = "\"hecho\"")
 
-    private val apps = mutableListOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"))
+    private val apps = mutableListOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"), Entry("paperless", "RUNNING", true))
     private val customApps = mutableSetOf("mi-web")
     private val vms = listOf(Entry("debian", "RUNNING"), Entry("windows", "STOPPED"))
     private val guests = listOf(Entry("alpine", "RUNNING"))
@@ -45,6 +45,14 @@ internal class MockWorkloads(private val release: Release) {
             "app.stop" -> job(method) { app().state = "STOPPED" }
             "app.redeploy" -> job(method) { app().state = "RUNNING" }
             "app.upgrade" -> if (app().flag) job(method) { app().flag = false } else job(method, "[EFAULT] No upgrade available for '${text(0)}'") {}
+            "core.bulk" -> {
+                val wanted = (params[1] as JsonArray).map { one -> apps.first { it.name == (one as JsonArray)[0].jsonPrimitive.content } }
+                val results = wanted.joinToString(",", "[", "]") {
+                    val error = if (it.flag) "null" else "\"[EFAULT] No upgrade available for '${it.name}'\""
+                    """{"job_id": 1, "result": null, "error": $error}"""
+                }
+                job(method) { wanted.forEach { it.flag = false } }.also { jobs.last().result = results }
+            }
             "app.upgrade_summary" -> json(
                 """{"latest_version": "1.3.0", "latest_human_version": "10.9.12_1.3.0", "upgrade_version": "1.3.0",
                     "upgrade_human_version": "10.9.12_1.3.0", "available_versions_for_upgrade": [],
@@ -177,7 +185,7 @@ internal class MockWorkloads(private val release: Release) {
             val state = if (active) "RUNNING" else if (it.error != null) "FAILED" else "SUCCESS"
             val error = it.error?.takeIf { !active }?.let(::JsonPrimitive) ?: JsonNull
             """{"id": ${it.id}, "method": "${it.method}", "description": null, "state": "$state", "abortable": $active,
-                "transient": false, "error": $error, "result": ${if (active) "null" else "\"hecho\""}, "progress": {"percent": ${if (active) 42 else 100}, "description": "", "extra": null},
+                "transient": false, "error": $error, "result": ${if (active) "null" else it.result}, "progress": {"percent": ${if (active) 42 else 100}, "description": "", "extra": null},
                 "time_started": {"${'$'}date": 1767200000000}, "time_finished": ${if (active) "null" else "{\"${'$'}date\": 1767200060000}"}}"""
         })
     }

@@ -3,6 +3,7 @@ package com.vgege.nasmanager.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.api.Job
@@ -17,6 +18,7 @@ import com.vgege.nasmanager.core.form.initial
 import com.vgege.nasmanager.core.form.load
 import com.vgege.nasmanager.core.form.problems
 import com.vgege.nasmanager.core.form.start
+import com.vgege.nasmanager.tr
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -75,93 +77,92 @@ fun progressText(job: Job): String = listOfNotNull(
     job.progress.percent?.let { "${it.toInt()} %" }, job.progress.description?.trim()?.takeIf { it.isNotEmpty() },
 ).joinToString(" · ")
 
-private val NAME = Field(
-    "app_name", "Nombre",
-    FieldType.Text(length = 1..40, pattern = Regex("^[a-z]([-a-z0-9]*[a-z0-9])?$"), patternHelp = "minúsculas, números y guiones, empezando por una letra"),
-    help = "Con el que aparecerá en tu NAS. No se puede cambiar después.", required = true,
+private const val NAME = "app_name"
+
+private fun nameField(suggested: String?) = Field(
+    NAME, tr(R.string.name),
+    FieldType.Text(length = 1..40, pattern = Regex("^[a-z]([-a-z0-9]*[a-z0-9])?$"), patternHelp = tr(R.string.lowercase_letters_numbers_and_hyphens)),
+    help = tr(R.string.what_it_will_be_called_on), required = true, default = suggested?.let(::JsonPrimitive),
 )
 
-private fun nameField(suggested: String) = Field(NAME.name, NAME.label, NAME.type, NAME.help, required = true, default = JsonPrimitive(suggested))
-
-private fun JsonObject.appName() = (getValue(NAME.name) as JsonPrimitive).content
+private fun JsonObject.appName() = (getValue(NAME) as JsonPrimitive).content
 
 suspend fun TrueNasApi.installDraft(app: CatalogApp): FormDraft {
     val form = appForm(app)
     return FormDraft(
-        title = "Instalar ${app.title}",
+        title = tr(R.string.install_x, app.title),
         sections = listOf("" to listOf(nameField(app.name))) + form.groups,
-        action = "Instalar",
-        help = "Versión ${form.shownVersion}. Las preguntas las escribe cada app, casi siempre en inglés. " +
-            "Lo que ya viene relleno suele servir tal cual.",
+        action = tr(R.string.install),
+        help = tr(R.string.version_x_each_app_writes_its, form.shownVersion),
     ) { draft, progress ->
         installApp(app, draft.values.appName(), form.version, draft.cleaned(form.fields), progress)
-        Outcome("${app.title} se ha instalado")
+        Outcome(tr(R.string.x_has_been_installed, app.title))
     }
 }
 
 fun composeDraft() = FormDraft(
-    title = "Instalar desde Docker Compose",
+    title = tr(R.string.install_from_docker_compose),
     sections = listOf(
         "" to listOf(
-            NAME,
-            Field("compose", "Fichero Compose", FieldType.Text(multiline = true), help = "En YAML, como el docker-compose.yml de la app.", required = true),
+            nameField(null),
+            Field("compose", tr(R.string.compose_file), FieldType.Text(multiline = true), help = tr(R.string.in_yaml_like_the_apps_docker), required = true),
         ),
     ),
-    action = "Instalar",
+    action = tr(R.string.install),
 ) { draft, progress ->
     val name = draft.values.appName()
     installCompose(name, (draft.values.getValue("compose") as JsonPrimitive).content, progress)
-    Outcome("$name se ha instalado")
+    Outcome(tr(R.string.x_has_been_installed, name))
 }
 
 suspend fun TrueNasApi.configureDraft(name: String, title: String, custom: Boolean): FormDraft {
-    val warning = "$title se volverá a crear con la nueva configuración y no estará disponible durante unos segundos."
+    val warning = tr(R.string.x_will_be_created_again_with, title)
     if (custom) {
-        val field = Field("compose", "Fichero Compose", FieldType.Json(FieldType.Json.Shape.Object), required = true)
+        val field = Field("compose", tr(R.string.compose_file), FieldType.Json(FieldType.Json.Shape.Object), required = true)
         val current = compose(name)
         return FormDraft(
-            title = "Configurar $title", sections = listOf("" to listOf(field)), action = "Guardar", warning = warning, editing = true,
-            help = "TrueNAS lo guarda así, en JSON, que también es YAML válido.",
+            title = tr(R.string.configure_x, title), sections = listOf("" to listOf(field)), action = tr(R.string.save), warning = warning, editing = true,
+            help = tr(R.string.this_is_how_truenas_keeps_it),
             start = { it.load(JsonObject(mapOf("compose" to current))) as JsonObject },
         ) { draft, progress ->
             setCompose(name, draft.cleaned(listOf(field)).getValue("compose"), progress)
-            Outcome("$title se ha configurado")
+            Outcome(tr(R.string.x_has_been_configured, title))
         }
     }
     val (form, current) = installedForm(name)
     return FormDraft(
-        title = "Configurar $title", sections = form.groups, action = "Guardar", warning = warning, editing = true,
+        title = tr(R.string.configure_x, title), sections = form.groups, action = tr(R.string.save), warning = warning, editing = true,
         start = { it.load(current) as JsonObject },
     ) { draft, progress ->
         configureApp(name, draft.cleaned(form.fields), progress)
-        Outcome("$title se ha configurado")
+        Outcome(tr(R.string.x_has_been_configured, title))
     }
 }
 
-private const val UNKNOWN = "La app no sabe qué hace cada operación de TrueNAS: esta puede cambiar o borrar datos. Lee antes su descripción."
+private fun unknown() = tr(R.string.the_app_does_not_know_what)
 
 /** A method with everything it takes to be filled in. */
 fun methodDraft(method: ApiMethod, known: Map<String, JsonElement> = emptyMap()): FormDraft {
     val data = method.parameters.singleOrNull()?.takeIf { method.action == "create" && it.type is FieldType.Group }
     if (data != null) {
-        return FormDraft(method.name, listOf("" to (data.type as FieldType.Group).fields), "Crear", method.description) { draft, progress ->
+        return FormDraft(method.name, listOf("" to (data.type as FieldType.Group).fields), tr(R.string.create), method.description) { draft, progress ->
             callMethod(method, listOf(data.clean(draft.values) ?: JsonNull), progress)
-            Outcome("Creado")
+            Outcome(tr(R.string.created))
         }
     }
     return FormDraft(
         title = method.name,
         sections = listOf("" to method.parameters),
-        action = "Ejecutar",
+        action = tr(R.string.run),
         help = method.description,
-        warning = UNKNOWN.takeIf { !method.reads },
+        warning = unknown().takeIf { !method.reads },
         start = { root ->
             val fields = (root.type as FieldType.Group).fields
             JsonObject(fields.zip(fields.start()).mapNotNull { (field, value) -> (known[field.name] ?: value)?.let { field.name to it } }.toMap())
         },
     ) { draft, progress ->
         val answer = callMethod(method, method.parameters.arguments(method.parameters.map { draft.values[it.name] }), progress)
-        Outcome("Hecho", answer.takeIf { it != JsonNull })
+        Outcome(tr(R.string.done), answer.takeIf { it != JsonNull })
     }
 }
 
@@ -176,13 +177,13 @@ fun updateDraft(method: ApiMethod, id: JsonElement?, title: String, current: Jso
     return FormDraft(
         title = title,
         sections = listOf("" to (data.type as FieldType.Group).fields),
-        action = "Guardar",
+        action = tr(R.string.save),
         help = method.description,
         editing = true,
         onlyChanges = true,
         start = { it.load(current) as JsonObject },
     ) { draft, progress ->
         callMethod(method, listOfNotNull(id, draft.changes), progress)
-        Outcome("Cambios guardados")
+        Outcome(tr(R.string.changes_saved))
     }
 }

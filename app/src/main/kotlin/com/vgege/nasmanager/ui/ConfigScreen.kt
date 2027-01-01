@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
+import com.vgege.nasmanager.tr
 import java.time.LocalDate
 
 const val CONFIG_KEY = "config"
@@ -23,25 +25,23 @@ const val CONFIG_KEY = "config"
 fun ConfigScreen(busy: Boolean, onSave: (Boolean) -> Unit) {
     var secrets by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Panel(title = "Guardar la configuración de TrueNAS") {
+        Panel(title = tr(R.string.save_the_truenas_configuration)) {
             Text(
-                "Usuarios, carpetas compartidas, copias programadas, red y demás ajustes, por si hay que reinstalar o cambiar el disco " +
-                    "del sistema. No incluye tus datos ni las apps.",
+                tr(R.string.users_shared_folders_scheduled_backups),
             )
-            Check("Incluir la clave que abre las contraseñas guardadas", secrets) { secrets = it }
+            Check(tr(R.string.include_the_key_that_opens_the), secrets) { secrets = it }
             Text(
                 if (secrets) {
-                    "Con ella se recupera todo. Guarda el fichero en un sitio seguro: no va cifrado, y quien lo tenga puede leer las " +
-                        "contraseñas que guarda TrueNAS."
+                    tr(R.string.with_it_everything_can_be_recovered)
                 } else {
-                    "Sin ella, al restaurar en otro disco habrá que volver a poner las contraseñas de copias en la nube, correo y demás."
+                    tr(R.string.without_it_restoring_onto_another_disk)
                 },
                 color = if (secrets) Status.warning else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Button({ onSave(secrets) }, enabled = !busy) { Text(if (busy) "Guardando…" else "Guardar en el móvil") }
+            Button({ onSave(secrets) }, enabled = !busy) { Text(if (busy) tr(R.string.saving) else tr(R.string.save_to_the_phone)) }
             Text(
-                "Para recuperarla, en la web de TrueNAS: System → General Settings → Manage Configuration → Upload File.",
+                tr(R.string.to_restore_it_in_the_truenas),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

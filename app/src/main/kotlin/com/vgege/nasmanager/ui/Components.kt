@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -181,7 +182,7 @@ fun Confirm(
                 Text(action, color = if (dangerous) Status.bad else Color.Unspecified)
             }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 
@@ -200,7 +201,7 @@ fun FormDialog(
         title = { Text(title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), content = content) },
         confirmButton = { TextButton({ onDismiss(); onConfirm() }, enabled = valid) { Text(action) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 
@@ -271,7 +272,7 @@ class MenuItem(val label: String, val dangerous: Boolean = false, val onClick: (
 
 /** A list of things of the NAS, or why there is none. */
 @Composable
-fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any, item: @Composable (T) -> Unit) {
+fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any, header: (@Composable () -> Unit)? = null, item: @Composable (T) -> Unit) {
     val list = section.value
     if (list.isNullOrEmpty()) {
         Centered { SectionContent(section) { Text(empty, textAlign = TextAlign.Center) } }
@@ -281,7 +282,10 @@ fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) { items(list, key = { key(it) }) { item(it) } }
+    ) {
+        if (header != null) item("header") { header() }
+        items(list, key = { key(it) }) { item(it) }
+    }
 }
 
 @Composable
@@ -323,7 +327,7 @@ fun ItemCard(
             }
             Text(state, color = color, style = MaterialTheme.typography.labelLarge)
             if (menu.isNotEmpty()) {
-                OptionsMenu("Opciones de $title", menu)
+                OptionsMenu(tr(R.string.options_for_x, title), menu)
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -335,7 +339,7 @@ fun ItemCard(
 @Composable
 fun Header(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconAction(R.drawable.ic_back, "Volver", onBack)
+        IconAction(R.drawable.ic_back, tr(R.string.back), onBack)
         Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }

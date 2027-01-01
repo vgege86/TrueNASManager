@@ -11,6 +11,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
+import com.vgege.nasmanager.R
+import com.vgege.nasmanager.tr
 
 /** Asks for places of the phone. Belongs to the activity, and not to a screen, since the app may be locked meanwhile. */
 class Documents(private val activity: ComponentActivity) {
@@ -54,7 +56,7 @@ fun Context.describe(uri: Uri): Pair<String, Long?> {
             if (it.moveToFirst()) it.getString(0) to (if (it.isNull(1)) null else it.getLong(1)) else null
         }
     }.getOrNull()
-    return (found?.first ?: uri.lastPathSegment ?: "fichero") to found?.second
+    return (found?.first ?: uri.lastPathSegment ?: tr(R.string.file)) to found?.second
 }
 
 /** Opens it with whatever app the phone has for it. */
@@ -64,7 +66,7 @@ fun Context.view(uri: Uri, name: String) {
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "No hay ninguna app para abrirlo", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, tr(R.string.there_is_no_app_to_open_it), Toast.LENGTH_LONG).show()
     }
 }
 

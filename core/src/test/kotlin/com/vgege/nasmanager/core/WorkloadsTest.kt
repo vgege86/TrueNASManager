@@ -4,6 +4,7 @@ import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.ServiceAction
+import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.ShellDeniedException
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.TrueNasApi
@@ -78,6 +79,16 @@ class WorkloadsTest(private val release: Release) {
         api.upgradeApp("jellyfin")
         assertFalse(api.apps().first { it.name == "jellyfin" }.upgradeAvailable)
         assertTrue(failure<JobException> { api.upgradeApp("nextcloud") }.message!!.contains("No upgrade available"))
+    }
+
+    @Test
+    fun `several apps are updated at once, and those that fail are told`() = runBlocking {
+        val api = api()
+        api.upgradeApps(listOf("jellyfin"))
+        val failure = failure<SomeFailedException> { api.upgradeApps(listOf("paperless", "nextcloud")) }
+        assertEquals(1, failure.done)
+        assertEquals(setOf("nextcloud"), failure.failures.keys)
+        assertEquals(emptyList<String>(), api.apps().filter { it.upgradeAvailable }.map { it.name })
     }
 
     @Test
@@ -173,7 +184,7 @@ class WorkloadsTest(private val release: Release) {
         val service = api.services().first()
         val before = nas.calls.size
         val changes = listOf<suspend () -> Unit>(
-            { api.startApp("a") }, { api.stopApp("a") }, { api.restartApp("a") }, { api.redeployApp("a") }, { api.upgradeApp("a") },
+            { api.startApp("a") }, { api.stopApp("a") }, { api.restartApp("a") }, { api.redeployApp("a") }, { api.upgradeApp("a") }, { api.upgradeApps(listOf("a")) },
             { api.startMachine(vm) }, { api.stopMachine(vm) }, { api.stopMachine(vm, true) }, { api.restartMachine(vm) },
             { api.suspendMachine(vm) }, { api.resumeMachine(vm) },
             { api.startMachine(guest) }, { api.stopMachine(guest) }, { api.restartMachine(guest) },

@@ -2,6 +2,7 @@ package com.vgege.nasmanager.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
@@ -14,6 +15,8 @@ import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.JobDetachedException
 import com.vgege.nasmanager.core.api.JobException
+import com.vgege.nasmanager.core.api.NotInstallableException
+import com.vgege.nasmanager.core.api.NotInstalledException
 import com.vgege.nasmanager.core.api.LoginException
 import com.vgege.nasmanager.core.api.Period
 import com.vgege.nasmanager.core.api.PoolStatus
@@ -21,6 +24,7 @@ import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellDeniedException
+import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TrueNasApi
@@ -31,6 +35,8 @@ import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.core.rpc.wakeOnLan
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -265,7 +271,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
 
     /** The connection, giving it time to come back when the app has just been returned to. */
     private suspend fun connected(): TrueNasApi =
-        withTimeoutOrNull(15_000) { api.filterNotNull().first() } ?: throw JobException("Sin conexión con el NAS")
+        withTimeoutOrNull(15_000) { api.filterNotNull().first() } ?: throw JobException(tr(R.string.no_connection_to_the_nas))
 
     private val _busy = MutableStateFlow<Set<String>>(emptySet())
 
@@ -282,29 +288,30 @@ class NasViewModel(private val store: Store) : ViewModel() {
         watch(period, ask).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Section())
 
     /** @param key what the action is on, so that its card shows it as busy and it is not started twice. */
-    fun act(done: String, key: String? = null, action: suspend TrueNasApi.() -> Unit) = act(done, key, null, action)
+    fun act(done: String, key: String? = null, action: suspend TrueNasApi.() -> Unit) = act(done, setOfNotNull(key), null, action)
+
+    /** On several things at once. */
+    fun act(done: String, keys: Set<String>, action: suspend TrueNasApi.() -> Unit) = act(done, keys, null, action)
 
     /**
      * For what follows choosing a file: the app was not on screen, so that the connection may have been closed.
      *
      * @param onFailure cleans up, whatever went wrong.
      */
-    fun actOnReturn(done: String, key: String, onFailure: () -> Unit, action: suspend TrueNasApi.() -> Unit) = act(done, key, onFailure, action)
+    fun actOnReturn(done: String, key: String, onFailure: () -> Unit, action: suspend TrueNasApi.() -> Unit) = act(done, setOf(key), onFailure, action)
 
-    private fun act(done: String, key: String?, onFailure: (() -> Unit)?, action: suspend TrueNasApi.() -> Unit) {
-        if (key != null) {
-            if (key in _busy.value) {
-                onFailure?.invoke()
-                return
-            }
-            _busy.update { it + key }
+    private fun act(done: String, keys: Set<String>, onFailure: (() -> Unit)?, action: suspend TrueNasApi.() -> Unit) {
+        if (keys.any { it in _busy.value }) {
+            onFailure?.invoke()
+            return
         }
+        _busy.update { it + keys }
         viewModelScope.launch(Dispatchers.IO) {
             val notice = try {
                 val current = if (onFailure == null) api.value else withTimeoutOrNull(30_000) { api.filterNotNull().first() }
                 if (current == null) {
                     onFailure?.invoke()
-                    Notice("Sin conexión con el NAS", failed = true)
+                    Notice(tr(R.string.no_connection_to_the_nas), failed = true)
                 } else {
                     current.action()
                     Notice(done, failed = false)
@@ -316,7 +323,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 onFailure?.invoke()
                 Notice(describe(e), failed = true)
             } finally {
-                if (key != null) _busy.update { it - key }
+                _busy.update { it - keys }
             }
             refresh.update { it + 1 }
             _messages.send(notice)
@@ -376,9 +383,9 @@ class NasViewModel(private val store: Store) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val notice = try {
                 wakeOnLan(server.macs)
-                Notice("Orden de encendido enviada. Puede tardar unos minutos", failed = false)
+                Notice(tr(R.string.wake_up_order_sent_it_may), failed = false)
             } catch (_: java.io.IOException) {
-                Notice("No se ha podido enviar. ¿Estás en la misma red que el NAS?", failed = true)
+                Notice(tr(R.string.it_could_not_be_sent_are), failed = true)
             }
             _messages.send(notice)
         }
@@ -455,7 +462,7 @@ class Notice(val text: String, val failed: Boolean)
 private val ERRNO = Regex("^\\[E[A-Z]+] (?:([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+): )?", RegexOption.MULTILINE)
 
 private fun clean(message: String?, label: (List<String>) -> String?) = message.orEmpty().replace(ERRNO) { match ->
-    match.groupValues[1].takeIf { it.isNotEmpty() }?.let { label(it.split('.').drop(1)) }?.let { "«$it»: " }.orEmpty()
+    match.groupValues[1].takeIf { it.isNotEmpty() }?.let { label(it.split('.').drop(1)) }?.let { tr(R.string.problem_with, it, "") }.orEmpty()
 }.trim()
 
 /** The settings could not be saved, so that TrueNAS was left as it was. */
@@ -472,26 +479,34 @@ suspend fun beforeUpdating(work: suspend () -> Unit) = try {
 
 /** @param label the name on screen of the field at a path, if it is there. */
 fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String = when (e) {
-    is NotUpdatedException -> "No se ha actualizado, porque no se ha podido guardar la configuración. " + describe(e.cause!!)
+    is NotUpdatedException -> tr(R.string.it_was_not_updated_because_the, describe(e.cause!!))
     is JobException -> clean(e.message, label)
-    is JobDetachedException -> "Se ha perdido la conexión, pero la tarea sigue en el NAS"
-    is ShellDeniedException -> "Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado"
-    is UntrustedCertificateException -> "El certificado del NAS no está aceptado. Abre el panel para revisarlo"
-    is ReadOnlyException -> "El modo de solo lectura está activado para este servidor"
+    is NotInstallableException -> e.version?.let { tr(R.string.not_supported_here, e.title, it) } ?: tr(R.string.not_in_the_catalog, e.title)
+    is SomeFailedException -> listOfNotNull(
+        trn(R.plurals.apps_updated, e.done, e.done).takeIf { e.done > 0 },
+        // All of them would not fit.
+        tr(R.string.not_updated) + "\n" + e.failures.entries.take(3).joinToString("\n") { (name, why) -> "$name: ${clean(why, label).take(150)}" },
+        trn(R.plurals.and_more, e.failures.size - 3, e.failures.size - 3).takeIf { e.failures.size > 3 },
+    ).joinToString("\n")
+    is NotInstalledException -> tr(R.string.no_longer_installed, e.name)
+    is JobDetachedException -> tr(R.string.the_connection_was_lost_but_the)
+    is ShellDeniedException -> tr(R.string.your_user_cant_use_this_console)
+    is UntrustedCertificateException -> tr(R.string.the_certificate_of_the_nas_has)
+    is ReadOnlyException -> tr(R.string.read_only_mode_is_on_for)
     is LoginException -> when (e.reason) {
-        LoginException.Reason.BAD_CREDENTIALS -> "Usuario o clave API incorrectos"
-        LoginException.Reason.EXPIRED -> "La clave API ha caducado o está revocada"
-        LoginException.Reason.UNSUPPORTED -> "El servidor no admite este tipo de acceso"
+        LoginException.Reason.BAD_CREDENTIALS -> tr(R.string.wrong_user_or_api_key)
+        LoginException.Reason.EXPIRED -> tr(R.string.the_api_key_has_expired_or)
+        LoginException.Reason.UNSUPPORTED -> tr(R.string.the_server_does_not_support_this)
     }
     is RpcException -> when {
-        e.notAuthorized -> "Tu usuario no tiene permiso para esto"
-        e.methodMissing -> "Tu versión de TrueNAS no ofrece esta función"
+        e.notAuthorized -> tr(R.string.your_user_is_not_allowed_to)
+        e.methodMissing -> tr(R.string.your_version_of_truenas_does_not)
         else -> clean(e.message, label)
     }
-    is java.net.UnknownHostException -> "No se encuentra el servidor. Revisa la dirección y que estés en la misma red o VPN"
+    is java.net.UnknownHostException -> tr(R.string.the_server_cant_be_found_check)
     is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->
-        "El servidor no responde. ¿Estás en la misma red o con la VPN activada?"
-    is java.net.ProtocolException -> "El servidor no ofrece la API necesaria. Hace falta TrueNAS 25.04 o posterior"
-    is SerializationException -> "La app no ha entendido la respuesta de TrueNAS (${e.message.orEmpty().lineSequence().first().take(200)})"
-    else -> "Conexión perdida (${e.message ?: e.javaClass.simpleName})"
+        tr(R.string.the_server_is_not_responding_are)
+    is java.net.ProtocolException -> tr(R.string.the_server_does_not_offer_the)
+    is SerializationException -> tr(R.string.the_app_did_not_understand_the, e.message.orEmpty().lineSequence().first().take(200))
+    else -> tr(R.string.connection_lost_x, e.message ?: e.javaClass.simpleName)
 }

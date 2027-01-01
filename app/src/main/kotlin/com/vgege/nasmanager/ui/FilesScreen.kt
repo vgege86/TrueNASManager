@@ -43,17 +43,19 @@ import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.files.DatasetTie
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.FileTransfer
 import com.vgege.nasmanager.files.ROOT
-import com.vgege.nasmanager.files.fileProblem
-import com.vgege.nasmanager.files.DatasetTie
 import com.vgege.nasmanager.files.datasetTie
+import com.vgege.nasmanager.files.fileProblem
 import com.vgege.nasmanager.files.parent
 import com.vgege.nasmanager.files.sorted
 import com.vgege.nasmanager.files.validName
 import com.vgege.nasmanager.files.writable
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -98,8 +100,8 @@ fun FilesTab(
 ) {
     if (!server.ssh.ready) {
         Centered {
-            Text("Para ver los ficheros hace falta el acceso SSH, el mismo de la consola.", textAlign = TextAlign.Center)
-            Button(onConfigure) { Text("Configurar SSH") }
+            Text(tr(R.string.viewing_files_needs_ssh_access_the), textAlign = TextAlign.Center)
+            Button(onConfigure) { Text(tr(R.string.set_up_ssh)) }
         }
         return
     }
@@ -189,7 +191,7 @@ fun FilesTab(
         override fun view(transfer: FileTransfer) = onView(transfer)
     }
     FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size)
-    problem?.let { Notice("No se ha podido", it) { problem = null } }
+    problem?.let { Notice(tr(R.string.it_could_not_be_done), it) { problem = null } }
 }
 
 /** @param copying something, maybe of another NAS, so that nothing else can be copied. */
@@ -213,25 +215,25 @@ fun FilesScreen(
     Column {
         Text(folder, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(hidden, { hidden = !hidden }, { Text("Ocultos") })
+            FilterChip(hidden, { hidden = !hidden }, { Text(tr(R.string.hidden)) })
             Box(Modifier.weight(1f))
             if (changeable && listing is Listing.Ready) {
-                TextButton({ creating = true }, enabled = !changing) { Text("Nueva carpeta") }
-                TextButton(actions::upload, enabled = !copying) { Text("Subir") }
+                TextButton({ creating = true }, enabled = !changing) { Text(tr(R.string.new_folder)) }
+                TextButton(actions::upload, enabled = !copying) { Text(tr(R.string.upload)) }
             }
         }
         if (incoming > 0) {
-            Panel(Modifier.padding(16.dp), title = if (incoming == 1) "1 fichero para subir" else "$incoming ficheros para subir") {
+            Panel(Modifier.padding(16.dp), title = trn(R.plurals.files_to_upload, incoming, incoming)) {
                 Text(
                     when {
-                        readOnly -> "Este NAS está en solo lectura. Elige otro arriba, o quítaselo al editarlo."
-                        writable(folder) -> (if (incoming == 1) "Se subirá" else "Se subirán") + " a $folder"
-                        else -> "Entra en la carpeta donde quieres " + if (incoming == 1) "dejarlo" else "dejarlos"
+                        readOnly -> tr(R.string.this_nas_is_read_only_choose)
+                        writable(folder) -> trn(R.plurals.will_be_uploaded, incoming, folder)
+                        else -> trn(R.plurals.choose_where_to_leave, incoming)
                     },
                 )
                 Row {
-                    TextButton(actions::place, enabled = changeable && !copying && listing is Listing.Ready) { Text("Subir aquí") }
-                    TextButton(actions::forget) { Text("Cancelar") }
+                    TextButton(actions::place, enabled = changeable && !copying && listing is Listing.Ready) { Text(tr(R.string.upload_here)) }
+                    TextButton(actions::forget) { Text(tr(R.string.cancel)) }
                 }
             }
         }
@@ -241,8 +243,8 @@ fun FilesScreen(
             Listing.Loading -> Centered { CircularProgressIndicator() }
             is Listing.Failed -> Centered {
                 Text(listing.message, textAlign = TextAlign.Center)
-                Button(actions::retry) { Text("Reintentar") }
-                parent(folder)?.let { OutlinedButton({ actions.open(it) }) { Text("Subir un nivel") } }
+                Button(actions::retry) { Text(tr(R.string.try_again)) }
+                parent(folder)?.let { OutlinedButton({ actions.open(it) }) { Text(tr(R.string.up_one_level)) } }
             }
             is Listing.Unknown -> HostIdentity(listing.fingerprint, listing.algorithm, listing.changed, actions::trust)
             is Listing.Ready -> {
@@ -252,7 +254,7 @@ fun FilesScreen(
                         item {
                             ListItem(
                                 headlineContent = { Text("..") },
-                                leadingContent = { Icon(painterResource(R.drawable.ic_back), "Subir un nivel") },
+                                leadingContent = { Icon(painterResource(R.drawable.ic_back), tr(R.string.up_one_level)) },
                                 modifier = Modifier.clickable { actions.open(up) },
                             )
                         }
@@ -264,12 +266,12 @@ fun FilesScreen(
                             onClick = { if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.preview(file) },
                             menu = buildList {
                                 if (!file.folder && !copying) {
-                                    add(MenuItem("Abrir") { actions.preview(file) })
-                                    add(MenuItem("Guardar en el móvil") { actions.download(file) })
+                                    add(MenuItem(tr(R.string.open)) { actions.preview(file) })
+                                    add(MenuItem(tr(R.string.save_to_the_phone)) { actions.download(file) })
                                 }
                                 if (changeable && tie == null && !changing) {
-                                    add(MenuItem("Cambiar el nombre") { renaming = file })
-                                    add(MenuItem("Borrar", dangerous = true) { deleting = file })
+                                    add(MenuItem(tr(R.string.rename)) { renaming = file })
+                                    add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = file })
                                 }
                             },
                         )
@@ -277,7 +279,7 @@ fun FilesScreen(
                     if (files.isEmpty()) {
                         item {
                             val some = listing.files.isNotEmpty()
-                            Text(if (some) "Solo hay ficheros ocultos" else "Está vacía", Modifier.padding(16.dp))
+                            Text(if (some) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
                         }
                     }
                 }
@@ -285,13 +287,13 @@ fun FilesScreen(
         }
     }
     val taken = (listing as? Listing.Ready)?.files.orEmpty().map { it.name }.toSet()
-    if (creating) NameDialog("Nueva carpeta", "Crear", "", taken, { creating = false }, actions::createFolder)
-    renaming?.let { file -> NameDialog("Cambiar el nombre", "Cambiar", file.name, taken, { renaming = null }) { actions.rename(file, it) } }
+    if (creating) NameDialog(tr(R.string.new_folder), tr(R.string.create), "", taken, { creating = false }, actions::createFolder)
+    renaming?.let { file -> NameDialog(tr(R.string.rename), tr(R.string.rename_cambiar), file.name, taken, { renaming = null }) { actions.rename(file, it) } }
     deleting?.let { file ->
-        val content = if (file.folder && !file.link) "Se borrará la carpeta con todo lo que tiene dentro." else "Se borrará del NAS."
+        val content = if (file.folder && !file.link) tr(R.string.the_folder_will_be_deleted_with) else tr(R.string.it_will_be_deleted_from_the)
         Confirm(
-            "Borrar ${file.name}", "$content No pasa por ninguna papelera: solo se podría recuperar de un snapshot.",
-            "Borrar", dangerous = true, onDismiss = { deleting = null }, onConfirm = { actions.delete(file) },
+            tr(R.string.delete_x_borrar_x, file.name), tr(R.string.x_it_does_not_go_to, content),
+            tr(R.string.delete), dangerous = true, onDismiss = { deleting = null }, onConfirm = { actions.delete(file) },
         )
     }
 }
@@ -300,7 +302,7 @@ fun FilesScreen(
 private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: List<MenuItem>) {
     val details = listOfNotNull(
         when {
-            file.link -> "Enlace"
+            file.link -> tr(R.string.link)
             file.folder -> tie?.label?.ifEmpty { null }
             else -> bytes(file.size)
         },
@@ -311,11 +313,11 @@ private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: 
         supportingContent = { Text(details.joinToString(" · ")) },
         leadingContent = {
             val icon = if (file.folder) R.drawable.ic_folder else R.drawable.ic_file
-            Icon(painterResource(icon), if (file.folder) "Carpeta" else "Fichero", tint = if (file.folder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(icon), if (file.folder) tr(R.string.folder) else tr(R.string.file_fichero), tint = if (file.folder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         },
         trailingContent = {
             if (menu.isNotEmpty()) {
-                OptionsMenu("Opciones de ${file.name}", menu)
+                OptionsMenu(tr(R.string.options_for_x, file.name), menu)
             }
         },
         modifier = Modifier.clickable(onClick = onClick),
@@ -329,15 +331,15 @@ private fun TransferCard(transfer: FileTransfer, actions: FileActions) {
         if (result != null) {
             Text(result, color = if (transfer.failed) Status.bad else Color.Unspecified)
             Row {
-                if (transfer.saved != null) TextButton({ actions.view(transfer) }) { Text("Abrir") }
-                TextButton(actions::dismiss) { Text("Cerrar") }
+                if (transfer.saved != null) TextButton({ actions.view(transfer) }) { Text(tr(R.string.open)) }
+                TextButton(actions::dismiss) { Text(tr(R.string.close)) }
             }
         } else {
             val total = transfer.total
             if (total != null && total > 0) Progress((transfer.done.toFloat() / total).coerceIn(0f, 1f)) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            val verb = if (transfer.upload) "Subiendo" else "Descargando"
-            Text("$verb · ${bytes(transfer.done)}${if (total != null) " de ${bytes(total)}" else ""}")
-            TextButton(actions::cancel) { Text("Cancelar") }
+            val verb = if (transfer.upload) tr(R.string.uploading) else tr(R.string.downloading)
+            Text("$verb · " + if (total == null) bytes(transfer.done) else tr(R.string.x_of_x, bytes(transfer.done), bytes(total)))
+            TextButton(actions::cancel) { Text(tr(R.string.cancel)) }
         }
     }
 }
@@ -347,7 +349,7 @@ private fun NameDialog(title: String, action: String, start: String, taken: Set<
     var name by remember { mutableStateOf(start) }
     val used = name in taken && name != start
     FormDialog(title, action, validName(name) && name != start && !used, onDismiss, { onConfirm(name) }) {
-        Field("Nombre", name, validName(name) && !used, if (used) "Ya hay algo con ese nombre" else null) { name = it }
+        Field(tr(R.string.name), name, validName(name) && !used, if (used) tr(R.string.there_is_already_something_with_that) else null) { name = it }
     }
 }
 
@@ -355,6 +357,6 @@ private fun NameDialog(title: String, action: String, start: String, taken: Set<
 private fun Notice(title: String, text: String, onDismiss: () -> Unit) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(text) },
-        confirmButton = { TextButton(onDismiss) { Text("Cerrar") } },
+        confirmButton = { TextButton(onDismiss) { Text(tr(R.string.close)) } },
     )
 }

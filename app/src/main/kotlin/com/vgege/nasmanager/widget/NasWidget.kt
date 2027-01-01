@@ -15,6 +15,8 @@ import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import com.vgege.nasmanager.ui.bytes
 import com.vgege.nasmanager.watch.Watch
 
@@ -45,7 +47,7 @@ class NasWidget : AppWidgetProvider() {
 
         /** @param asked by the user, who has to see that something is happening. */
         fun refresh(context: Context, asked: Boolean = false) {
-            if (asked) drawAll(context, "Actualizando…")
+            if (asked) drawAll(context, tr(R.string.updating_actualizando))
             Watch.now(context)
         }
 
@@ -77,12 +79,12 @@ class NasWidget : AppWidgetProvider() {
             RemoteViews(context.packageName, R.layout.widget).apply {
                 setTextViewText(R.id.name, server?.name ?: context.getString(R.string.app_name))
                 val (text, color) = when {
-                    server == null -> "Toca para elegir un NAS" to R.color.widget_dim
-                    data == null || data.at == 0L -> (data?.failure ?: "Esperando datos…") to R.color.widget_dim
-                    data.pools.any { !it.healthy } -> "Un pool necesita atención" to R.color.widget_bad
+                    server == null -> tr(R.string.tap_to_choose_a_nas) to R.color.widget_dim
+                    data == null || data.at == 0L -> (data?.failure ?: tr(R.string.waiting_for_data)) to R.color.widget_dim
+                    data.pools.any { !it.healthy } -> tr(R.string.a_pool_needs_attention) to R.color.widget_bad
                     data.alerts.size == 1 -> data.alerts.single() to R.color.widget_warning
-                    data.alerts.isNotEmpty() -> "${data.alerts.size} alertas" to R.color.widget_warning
-                    else -> "Todo bien" to R.color.widget_good
+                    data.alerts.isNotEmpty() -> trn(R.plurals.alerts, data.alerts.size, data.alerts.size) to R.color.widget_warning
+                    else -> tr(R.string.all_good) to R.color.widget_good
                 }
                 setTextViewText(R.id.status, text)
                 setTextColor(R.id.status, context.getColor(color))
@@ -95,7 +97,7 @@ class NasWidget : AppWidgetProvider() {
                     setViewVisibility(row, if (pool == null) View.GONE else View.VISIBLE)
                     if (pool == null) return@forEachIndexed
                     val percent = pool.used?.let { (it * 100).toInt() }
-                    setTextViewText(label, listOfNotNull(pool.name, percent?.let { "$it %" }, pool.free?.let { "${bytes(it)} libres" }).joinToString(" · "))
+                    setTextViewText(label, listOfNotNull(pool.name, percent?.let { "$it %" }, pool.free?.let { tr(R.string.x_free, bytes(it)) }).joinToString(" · "))
                     setProgressBar(bar, 100, percent ?: 0, false)
                 }
 
@@ -103,8 +105,9 @@ class NasWidget : AppWidgetProvider() {
                     // An old datum must not pass for one of today.
                     val flags = if (DateUtils.isToday(at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
                     val time = DateUtils.formatDateTime(context, at, flags)
-                    if (data.failure != null) "Sin conexión · datos de $time" else "Actualizado: $time"
+                    if (data.failure != null) tr(R.string.offline_data_from_x, time) else tr(R.string.updated_x, time)
                 }
+                setContentDescription(R.id.refresh, tr(R.string.widget_refresh))
                 setTextViewText(R.id.time, note ?: known.orEmpty())
 
                 val open = if (server == null) {

@@ -5,13 +5,17 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,21 +28,28 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasViewModel
+import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.Centered
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.Root
+import com.vgege.nasmanager.ui.SettingsActions
+import com.vgege.nasmanager.ui.SettingsScreen
+import com.vgege.nasmanager.ui.dark
+import com.vgege.nasmanager.ui.fahrenheit
 import com.vgege.nasmanager.watch.Notices
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.widget.WidgetStore
@@ -51,7 +62,7 @@ class MainActivity : FragmentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val action = onAllowed
         onAllowed = null
-        if (allowed) action?.invoke() else if (action != null) toast("Sin permiso para mostrar notificaciones no puedo avisarte")
+        if (allowed) action?.invoke() else if (action != null) toast(tr(R.string.without_permission_to_show_notifications_i))
     }
 
     private val documents = Documents(this)
@@ -66,21 +77,39 @@ class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var prompting = false
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Texts.apply(this, base)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (app.store.lostData && savedInstanceState == null) {
-            toast("No se han podido leer los datos guardados. Tendrás que añadir tu NAS otra vez.")
+            toast(tr(R.string.the_saved_data_could_not_be))
         }
         if (savedInstanceState == null) show(intent)
         Watch.schedule(this)
         setContent {
-            NasTheme {
+            val state by app.store.state.collectAsStateWithLifecycle()
+            val dark = state.theme.dark()
+            LaunchedEffect(dark) {
+                // The icons of the bars go by the theme of the app, which may not be that of the phone.
+                enableEdgeToEdge(
+                    SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    SystemBarStyle.auto(Color.argb(0xe6, 0xFF, 0xFF, 0xFF), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { dark },
+                )
+            }
+            LaunchedEffect(state.hidden) {
+                window.setFlags(if (state.hidden) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            fahrenheit = state.fahrenheit
+            NasTheme(dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     if (locked) {
                         Centered {
-                            Text("NAS Manager está bloqueado")
-                            Button({ unlock() }) { Text("Desbloquear") }
+                            Text(tr(R.string.nas_manager_is_locked))
+                            Button({ unlock() }) { Text(tr(R.string.unlock)) }
                         }
                     } else {
                         Root(
@@ -89,7 +118,6 @@ class MainActivity : FragmentActivity() {
                             files = app.files,
                             documents = documents,
                             model = model,
-                            onToggleLock = ::toggleLock,
                             onConsoleOpened = ::askForNotifications,
                             onCopy = ::copy,
                             onOpenUrl = ::openUrl,
@@ -98,14 +126,26 @@ class MainActivity : FragmentActivity() {
                             onAlertsOpened = { openAlerts = false },
                             incoming = incoming,
                             onPlaced = { incoming = emptyList() },
-                            onExport = ::export,
                             onImport = transfer::import,
+                            settings = { SettingsScreen(state, Texts.chosen(this), version, settings, it) },
                         )
                         transfer.Dialogs()
                     }
                 }
             }
         }
+    }
+
+    private val version get() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+    private val settings = object : SettingsActions {
+        override fun language(language: String?) = Texts.choose(this@MainActivity, language)
+        override fun change(change: (AppState) -> AppState) = app.store.update(change)
+        override fun toggleLock() = this@MainActivity.toggleLock()
+        override fun notify(server: Server, enable: Boolean) = setNotify(server, enable)
+        override fun export() = this@MainActivity.export()
+        override fun import() = transfer.import()
+        override fun open(url: String) = openUrl(url)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -119,7 +159,7 @@ class MainActivity : FragmentActivity() {
             // Opened again from the recent apps, which repeats what was shared back then.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
             incoming = sharedFiles(intent, packageName)
-            if (incoming.isEmpty()) toast("No hay ningún fichero que subir") else if (app.store.state.value.selected == null) toast("Añade antes tu NAS")
+            if (incoming.isEmpty()) toast(tr(R.string.there_is_no_file_to_upload)) else if (app.store.state.value.selected == null) toast(tr(R.string.add_your_nas_first))
             return
         }
         val id = intent.getStringExtra(SERVER) ?: return
@@ -146,18 +186,18 @@ class MainActivity : FragmentActivity() {
 
     /** With the lock on, being let in a while ago is not enough to take every key away. */
     private fun export() {
-        if (app.store.state.value.lock) authenticate("Exportar los NAS") { transfer.export() } else transfer.export()
+        if (app.store.state.value.lock) authenticate(tr(R.string.export_the_nas)) { transfer.export() } else transfer.export()
     }
 
-    private fun unlock() = authenticate("Desbloquear NAS Manager") { locked = false }
+    private fun unlock() = authenticate(tr(R.string.unlock_nas_manager)) { locked = false }
 
     private fun toggleLock() {
         val enable = !app.store.state.value.lock
         if (enable && BiometricManager.from(this).canAuthenticate(AUTHENTICATORS) != BiometricManager.BIOMETRIC_SUCCESS) {
-            toast("Configura antes una huella o un PIN en los ajustes del móvil")
+            toast(tr(R.string.first_set_up_a_fingerprint_or))
             return
         }
-        authenticate(if (enable) "Activar el bloqueo" else "Quitar el bloqueo") {
+        authenticate(if (enable) tr(R.string.turn_on_the_lock) else tr(R.string.turn_off_the_lock)) {
             app.store.update { it.copy(lock = enable) }
         }
     }
@@ -190,7 +230,7 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (enable && !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-            toast("Las notificaciones de NAS Manager están desactivadas en los ajustes del móvil")
+            toast(tr(R.string.notifications_from_nas_manager_are_turned))
             return
         }
         WidgetStore(this).setWatched(server.id, null)
@@ -207,15 +247,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NAS Manager", text))
-        toast("Copiado")
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(tr(R.string.app_name), text))
+        toast(tr(R.string.copied))
     }
 
     private fun openUrl(url: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
-            toast("No hay ninguna app para abrir $url")
+            toast(tr(R.string.there_is_no_app_to_open, url))
         }
     }
 

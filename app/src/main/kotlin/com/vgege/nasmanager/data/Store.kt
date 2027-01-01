@@ -54,13 +54,28 @@ data class SshConfig(
 }
 
 @Serializable
+enum class Theme { SYSTEM, LIGHT, DARK }
+
+@Serializable
 data class AppState(
     val servers: List<Server> = emptyList(),
     val selectedId: String? = null,
     val lock: Boolean = false,
     val snippets: List<String> = listOf("zpool status", "zfs list", "htop", "df -h", "docker ps"),
+    val theme: Theme = Theme.SYSTEM,
+    val fahrenheit: Boolean = false,
+    /** Of the text of the consoles, in sp. */
+    val consoleSize: Int = CONSOLE_SIZE,
+    /** Whether the phone stays on while a console is on screen. */
+    val keepAwake: Boolean = false,
+    /** Whether others, such as the list of recent apps, cannot see what is on screen. */
+    val hidden: Boolean = false,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
+
+    companion object {
+        const val CONSOLE_SIZE = 11
+    }
 }
 
 /** Everything the app remembers, in one file encrypted with a key held by the Android Keystore. */

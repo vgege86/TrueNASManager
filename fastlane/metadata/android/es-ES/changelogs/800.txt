@@ -1,0 +1,3 @@
+* En español y en inglés, según el idioma del móvil o el que elijas
+* Pantalla de ajustes: idioma, tema, unidad de temperatura, tamaño del texto de la consola y más
+* Actualizar todas las apps a la vez, o solo las que elijas

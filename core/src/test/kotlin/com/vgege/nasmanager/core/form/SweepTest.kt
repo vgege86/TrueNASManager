@@ -52,7 +52,7 @@ class SweepTest {
 
     private fun finish(field: Field, value: JsonElement?): JsonElement? {
         val filled = fill(field, value)
-        assertEquals(emptyList<String>(), field.problems(filled).map { "${it.path}: ${it.message}" })
+        assertEquals(emptyList<String>(), field.problems(filled).map { "${it.path}: ${it.reason}" })
         return field.clean(filled)
     }
 
@@ -62,7 +62,7 @@ class SweepTest {
             try {
                 val fields = parameters.jsonArray.map { schemaField(it.jsonObject) }
                 val values = fields.zip(fields.start()) { field, value -> fill(field, value) }
-                assertEquals(emptyList<String>(), fields.zip(values) { field, value -> field.problems(value).map { it.path + ": " + it.message } }.flatten())
+                assertEquals(emptyList<String>(), fields.zip(values) { field, value -> field.problems(value).map { it.path + ": " + it.reason } }.flatten())
                 JsonArray(fields.arguments(values))
             } catch (e: Throwable) {
                 throw AssertionError("${file.name}: $name", e)

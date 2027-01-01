@@ -3,6 +3,7 @@ package com.vgege.nasmanager.files
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.ssh.FileException
 import com.vgege.nasmanager.core.ssh.NasFile
@@ -11,6 +12,8 @@ import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ssh.SshService
 import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -113,7 +116,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
             throw e
         }
         _transfer.update { it?.copy(saved = target) }
-        "Descargado"
+        tr(R.string.downloaded)
     }
 
     /** Downloads it to where Android may delete it, to open it with another app. */
@@ -130,7 +133,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
             throw e
         }
         _transfer.update { it?.copy(saved = FileProvider.getUriForFile(context, context.packageName + PROVIDER, target)) }
-        "Abierto"
+        tr(R.string.opened)
     }
 
     fun upload(server: Server, folder: String, sources: List<Uri>) {
@@ -138,7 +141,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         transfer(server, FileTransfer(server.id, context.describe(sources.first()).first, true)) { files, progress ->
             sources.forEachIndexed { index, source ->
                 val (name, size) = context.describe(source)
-                val label = if (sources.size > 1) "$name (${index + 1} de ${sources.size})" else name
+                val label = if (sources.size > 1) tr(R.string.x_x_of_x, name, index + 1, sources.size) else name
                 _transfer.update { it?.copy(name = label, done = 0, total = size) }
                 val taken = files.list(folder).map { it.name }.toSet()
                 val free = freeName(name.replace('/', '_'), taken)
@@ -151,8 +154,8 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
                 } ?: throw UnreadableException()
                 input.use { files.upload(it, "$folder/$free", progress) }
             }
-            if (sources.size > 1) _transfer.update { it?.copy(name = "${sources.size} ficheros") }
-            "Subido a $folder"
+            if (sources.size > 1) _transfer.update { it?.copy(name = trn(R.plurals.files, sources.size, sources.size)) }
+            tr(R.string.uploaded_to_x, folder)
         }
     }
 
@@ -207,10 +210,10 @@ class PhoneFullException : IOException("No space left")
 class UnreadableException : IOException("Not readable")
 
 fun fileProblem(server: Server, e: Exception): String = when {
-    e is PhoneFullException -> "No cabe en el móvil"
-    e is UnreadableException -> "El móvil no deja leer este fichero. Prueba a compartirlo otra vez"
-    e is FileException && e.reason == FileException.Reason.Denied -> "Tu usuario SSH (${server.ssh.username}) no tiene permiso para esto"
-    e is FileException && e.reason == FileException.Reason.Missing -> "Ya no existe"
-    e is FileException -> "El NAS no lo ha permitido. Puede que ya haya algo con ese nombre o que no quede espacio (${e.message})"
+    e is PhoneFullException -> tr(R.string.it_doesnt_fit_on_the_phone)
+    e is UnreadableException -> tr(R.string.the_phone_wont_let_this_file)
+    e is FileException && e.reason == FileException.Reason.Denied -> tr(R.string.your_ssh_user_x_is_not, server.ssh.username)
+    e is FileException && e.reason == FileException.Reason.Missing -> tr(R.string.it_no_longer_exists)
+    e is FileException -> tr(R.string.the_nas_did_not_allow_it, e.message)
     else -> sshProblem(server, e)
 }

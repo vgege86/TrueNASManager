@@ -15,9 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Network
 import com.vgege.nasmanager.core.api.NetworkSettings
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 
 const val NETWORK_KEY = "network"
 
@@ -32,24 +34,24 @@ fun NetworkScreen(network: Section<Network>, busy: Set<String>, readOnly: Boolea
     var editing by remember { mutableStateOf<NetworkSettings?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Panel(title = "General") {
+            Panel(title = tr(R.string.general)) {
                 val settings = current.settings
-                Labelled("Nombre", listOf(settings.hostname, settings.domain).filter { it.isNotEmpty() }.joinToString("."))
-                Labelled("Puerta de enlace", current.gateways.joinToString().ifEmpty { "ninguna" })
-                Labelled("DNS", current.nameservers.joinToString().ifEmpty { "ninguno" })
-                if (!readOnly) OutlinedButton({ editing = settings }, enabled = NETWORK_KEY !in busy) { Text("Cambiar") }
+                Labelled(tr(R.string.name), listOf(settings.hostname, settings.domain).filter { it.isNotEmpty() }.joinToString("."))
+                Labelled(tr(R.string.gateway), current.gateways.joinToString().ifEmpty { tr(R.string.none_ninguna) })
+                Labelled("DNS", current.nameservers.joinToString().ifEmpty { tr(R.string.none_ninguno) })
+                if (!readOnly) OutlinedButton({ editing = settings }, enabled = NETWORK_KEY !in busy) { Text(tr(R.string.rename_cambiar)) }
             }
         }
         items(current.interfaces, { it.name }) {
             ItemCard(
                 title = it.name,
-                state = if (it.up) "Conectada" else "Sin conexión",
+                state = if (it.up) tr(R.string.connected) else tr(R.string.not_connected),
                 color = if (it.up) Status.good else MaterialTheme.colorScheme.outline,
                 detail = it.description,
             ) {
-                Labelled("Direcciones", it.addresses.joinToString("\n").ifEmpty { "ninguna" })
-                Labelled("Asignación", if (it.dhcp) "automática (DHCP)" else "manual")
-                if (it.up && it.speed.isNotEmpty()) Labelled("Velocidad", it.speed)
+                Labelled(tr(R.string.addresses), it.addresses.joinToString("\n").ifEmpty { tr(R.string.none_ninguna) })
+                Labelled(tr(R.string.assignment), if (it.dhcp) tr(R.string.automatic_dhcp) else tr(R.string.manual))
+                if (it.up && it.speed.isNotEmpty()) Labelled(tr(R.string.speed), it.speed)
                 Labelled("MAC", it.mac)
             }
         }
@@ -70,16 +72,16 @@ private fun NetworkDialog(old: NetworkSettings, onDismiss: () -> Unit, onChange:
     val validDomain = DOMAIN.matches(new.domain)
     val validGateway = new.gateway.isEmpty() || IPV4.matches(new.gateway)
     FormDialog(
-        "Red del NAS", "Guardar", new != old && validName && validDomain && validGateway && new.nameservers.all(::address),
+        tr(R.string.nas_network), tr(R.string.save), new != old && validName && validDomain && validGateway && new.nameservers.all(::address),
         onDismiss, { onChange(new) },
     ) {
-        Text("Deja vacías las direcciones que asigna tu router.", style = MaterialTheme.typography.bodySmall)
-        Field("Nombre", new.hostname, validName) { new = new.copy(hostname = it.trim()) }
-        Field("Dominio", new.domain, validDomain) { new = new.copy(domain = it.trim()) }
-        Field("Puerta de enlace", new.gateway, validGateway) { new = new.copy(gateway = it.trim()) }
+        Text(tr(R.string.leave_empty_the_addresses_that_your), style = MaterialTheme.typography.bodySmall)
+        Field(tr(R.string.name), new.hostname, validName) { new = new.copy(hostname = it.trim()) }
+        Field(tr(R.string.domain), new.domain, validDomain) { new = new.copy(domain = it.trim()) }
+        Field(tr(R.string.gateway), new.gateway, validGateway) { new = new.copy(gateway = it.trim()) }
         if (new.gateway != old.gateway) {
             Text(
-                "Si te equivocas, el NAS puede quedarse sin Internet y dejar de responder fuera de tu red local.",
+                tr(R.string.if_you_get_it_wrong_the),
                 color = Status.warning, style = MaterialTheme.typography.bodySmall,
             )
         }

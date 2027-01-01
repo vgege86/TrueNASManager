@@ -12,6 +12,7 @@ import android.os.Build
 import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.tr
 
 /** Keeps the process alive while there are open consoles, which belong to [SshManager], or files being copied. */
 class SshService : Service() {
@@ -37,7 +38,7 @@ class SshService : Service() {
     private fun notification(): Notification {
         val consoles = (application as App).ssh.sessions.value.isNotEmpty()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Consolas abiertas", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, tr(R.string.open_consoles), NotificationManager.IMPORTANCE_LOW),
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -47,10 +48,10 @@ class SshService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_terminal)
-            .setContentTitle(if (consoles) "Consola abierta" else "Copiando ficheros")
-            .setContentText(if (consoles) "La sesión sigue activa en segundo plano" else "Sigue aunque salgas de la app")
+            .setContentTitle(if (consoles) tr(R.string.console_open) else tr(R.string.copying_files))
+            .setContentText(if (consoles) tr(R.string.the_session_is_still_active_in) else tr(R.string.it_goes_on_even_if_you))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, if (consoles) "Cerrar todas" else "Cancelar", close).build())
+            .addAction(Notification.Action.Builder(null, if (consoles) tr(R.string.close_all) else tr(R.string.cancel), close).build())
             .setOngoing(true)
             .build()
     }

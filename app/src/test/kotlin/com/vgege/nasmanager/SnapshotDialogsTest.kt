@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Apart from [ScreenshotTest] because, at its screen size, Robolectric never settles with a text field in a dialog. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class SnapshotDialogsTest {
     @get:Rule
     val compose = createComposeRule()

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.TrueNasApi
@@ -34,6 +35,7 @@ import com.vgege.nasmanager.core.form.hideSecrets
 import com.vgege.nasmanager.core.form.prettyJson
 import com.vgege.nasmanager.core.form.readable
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -55,7 +57,7 @@ fun ServiceListScreen(services: Section<List<ApiService>>, onOpen: (ApiService) 
         item {
             Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Todo lo que ofrece la API de tu TrueNAS, tal como lo describe: en inglés y sin la ayuda de las demás pantallas.",
+                    tr(R.string.everything_the_api_of_your_truenas),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 SearchField(search) { search = it }
@@ -68,9 +70,9 @@ fun ServiceListScreen(services: Section<List<ApiService>>, onOpen: (ApiService) 
                     Text(
                         service.description.ifBlank {
                             when (service.kind) {
-                                ApiService.Kind.LIST -> "Lista"
-                                ApiService.Kind.SETTINGS -> "Ajustes"
-                                ApiService.Kind.OTHER -> "Operaciones"
+                                ApiService.Kind.LIST -> tr(R.string.list)
+                                ApiService.Kind.SETTINGS -> tr(R.string.settings)
+                                ApiService.Kind.OTHER -> tr(R.string.operations)
                             }
                         },
                     )
@@ -94,7 +96,7 @@ private val TITLES = listOf("name", "username", "title", "description", "comment
 
 /** The best there is to tell something apart in a list. */
 fun entryTitle(entry: JsonObject): String =
-    TITLES.firstNotNullOfOrNull { key -> (entry[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } } ?: "Sin nombre"
+    TITLES.firstNotNullOfOrNull { key -> (entry[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } } ?: tr(R.string.unnamed)
 
 @Composable
 fun ServiceScreen(
@@ -119,37 +121,37 @@ fun ServiceScreen(
         val readable = settings || list.any { it.lists }
         if (settings) {
             item {
-                Panel(title = "Ajustes") {
+                Panel(title = tr(R.string.settings)) {
                     SectionContent(contents) { values ->
                         val current = values.firstOrNull()
                         if (current == null) {
-                            Text("Tu usuario no puede ver estos ajustes")
+                            Text(tr(R.string.your_user_cant_see_these_settings))
                             return@SectionContent
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Values(current)
-                            method("update")?.let { Button({ actions.update(it, null, current) }) { Text("Editar") } }
+                            method("update")?.let { Button({ actions.update(it, null, current) }) { Text(tr(R.string.edit)) } }
                         }
                     }
                 }
             }
         } else if (readable) {
-            method("create")?.let { item { Button({ actions.open(it) }) { Text("Crear") } } }
+            method("create")?.let { item { Button({ actions.open(it) }) { Text(tr(R.string.create)) } } }
             val entries = contents.value
             when {
                 entries == null -> item { SectionContent(contents) {} }
-                entries.isEmpty() -> item { Text("No hay nada todavía") }
+                entries.isEmpty() -> item { Text(tr(R.string.there_is_nothing_yet)) }
                 else -> {
                     items(entries) { entry ->
                         Panel(Modifier.clickable(enabled = entry["id"] != null) { openId = entry["id"] }) {
                             Text(entryTitle(entry), style = MaterialTheme.typography.titleMedium)
                             entry["id"]?.let {
                                 val id = (it as? JsonPrimitive)?.contentOrNull.orEmpty()
-                                if (id != entryTitle(entry)) Text("id $id", style = MaterialTheme.typography.bodySmall)
+                                if (id != entryTitle(entry)) Text(tr(R.string.id_x, id), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    if (entries.size >= TrueNasApi.CONTENTS_LIMIT) item { Text("Hay más: solo se muestran ${TrueNasApi.CONTENTS_LIMIT}") }
+                    if (entries.size >= TrueNasApi.CONTENTS_LIMIT) item { Text(tr(R.string.there_are_more_only_x_are, TrueNasApi.CONTENTS_LIMIT)) }
                 }
             }
         }
@@ -159,12 +161,12 @@ fun ServiceScreen(
 
 private fun LazyListScope.operations(methods: List<ApiMethod>, onOpen: (ApiMethod) -> Unit) {
     if (methods.isEmpty()) return
-    item { Text("Operaciones", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium) }
+    item { Text(tr(R.string.operations), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium) }
     items(methods, key = { it.name }) { method ->
         ListItem(
             headlineContent = { Text(method.name) },
             supportingContent = {
-                val text = if (method.withFile) "Necesita enviar o recibir un fichero, y eso no se puede desde aquí" else plainText(method.description)
+                val text = if (method.withFile) tr(R.string.it_needs_to_send_or_receive) else plainText(method.description)
                 if (text.isNotEmpty()) Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis)
             },
             modifier = Modifier.clickable(enabled = !method.withFile) { onOpen(method) },
@@ -185,20 +187,20 @@ private fun EntryScreen(
             (!readOnly || it.reads)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(onBack) { Text("‹ Volver a la lista") } }
+        item { TextButton(onBack) { Text(tr(R.string.back_to_the_list)) } }
         item {
             Panel(title = title) {
                 Values(entry)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    method("update")?.let { Button({ actions.update(it, id, entry) }) { Text("Editar") } }
-                    method("delete")?.let { OutlinedButton({ deleting = true }) { Text("Borrar", color = Status.bad) } }
+                    method("update")?.let { Button({ actions.update(it, id, entry) }) { Text(tr(R.string.edit)) } }
+                    method("delete")?.let { OutlinedButton({ deleting = true }) { Text(tr(R.string.delete), color = Status.bad) } }
                 }
             }
         }
         operations(own) { actions.open(it, mapOf(it.parameters.first().name to id)) }
     }
     if (deleting) {
-        Confirm("Borrar «$title»", "No se puede deshacer.", "Borrar", dangerous = true, { deleting = false }) {
+        Confirm(tr(R.string.delete_x, title), tr(R.string.this_cant_be_undone), tr(R.string.delete), dangerous = true, { deleting = false }) {
             method("delete")?.let { actions.delete(it, id, title) }
         }
     }
@@ -224,14 +226,14 @@ private fun Values(values: JsonObject) {
             }
         }
     }
-    if (hidden != values) TextButton({ secrets = !secrets }) { Text(if (secrets) "Ocultar secretos" else "Ver secretos") }
+    if (hidden != values) TextButton({ secrets = !secrets }) { Text(if (secrets) tr(R.string.hide_secrets) else tr(R.string.show_secrets)) }
 }
 
 private const val LONGEST = 10_000
 
 private fun plain(value: JsonPrimitive) = when {
     value == JsonNull || value.content.isEmpty() -> "—"
-    !value.isString && value.content == "true" -> "Sí"
-    !value.isString && value.content == "false" -> "No"
+    !value.isString && value.content == "true" -> tr(R.string.yes)
+    !value.isString && value.content == "false" -> tr(R.string.no)
     else -> value.content.take(300)
 }

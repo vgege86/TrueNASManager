@@ -56,7 +56,7 @@ import org.robolectric.annotation.Config
 
 /** The forms made from what the NAS describes, filled in on the screen and sent to the simulated one. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class FormScreensTest {
     @get:Rule
     val compose = createComposeRule()

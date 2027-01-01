@@ -1,7 +1,13 @@
 package com.vgege.nasmanager.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Retention
 import com.vgege.nasmanager.core.api.Schedule
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,6 +36,13 @@ fun duration(seconds: Long): String {
     }
 }
 
+/** Whether the user prefers them that way. */
+var fahrenheit by mutableStateOf(false)
+
+/** Every temperature arrives in degrees Celsius. */
+fun temperature(celsius: Double): String =
+    if (fahrenheit) "%.0f °F".format(Locale.getDefault(), celsius * 9 / 5 + 32) else "%.0f °C".format(Locale.getDefault(), celsius)
+
 fun date(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
@@ -41,10 +54,16 @@ fun plainText(html: String): String =
         html
     }
 
-private val DAYS = mapOf(
-    "mon" to "lunes", "tue" to "martes", "wed" to "miércoles", "thu" to "jueves", "fri" to "viernes", "sat" to "sábados", "sun" to "domingos",
-    "1" to "lunes", "2" to "martes", "3" to "miércoles", "4" to "jueves", "5" to "viernes", "6" to "sábados", "0" to "domingos", "7" to "domingos",
-)
+private fun day(name: String) = when (name) {
+    "mon", "1" -> tr(R.string.mondays)
+    "tue", "2" -> tr(R.string.tuesdays)
+    "wed", "3" -> tr(R.string.wednesdays)
+    "thu", "4" -> tr(R.string.thursdays)
+    "fri", "5" -> tr(R.string.fridays)
+    "sat", "6" -> tr(R.string.saturdays)
+    "sun", "0", "7" -> tr(R.string.sundays)
+    else -> null
+}
 
 /** The usual schedules in words, and the rest as cron writes them. */
 fun schedule(it: Schedule): String {
@@ -55,35 +74,35 @@ fun schedule(it: Schedule): String {
     val everyDay = it.dom == "*" && it.dow == "*"
     if (minute == null) {
         val step = it.minute.removePrefix("*/").toIntOrNull()
-        return if (step != null && it.hour == "*" && everyDay) "cada $step minutos" else raw
+        return if (step != null && it.hour == "*" && everyDay) trn(R.plurals.every_minutes, step, step) else raw
     }
     if (hour == null) {
         val step = it.hour.removePrefix("*/").toIntOrNull()
         return when {
             !everyDay -> raw
-            it.hour == "*" -> "cada hora"
-            step != null -> "cada $step horas"
+            it.hour == "*" -> tr(R.string.every_hour_cada_hora)
+            step != null -> trn(R.plurals.every_hours, step, step)
             else -> raw
         }
     }
-    val time = "a las %d:%02d".format(hour, minute)
-    val days = it.dow.lowercase().split(',').map(DAYS::get)
+    val time = tr(R.string.at_time, "%d:%02d".format(hour, minute))
+    val days = it.dow.lowercase().split(',').map(::day)
     return when {
-        everyDay -> "cada día $time"
-        it.dow == "*" && it.dom.toIntOrNull() != null -> "el día ${it.dom} de cada mes $time"
-        it.dom == "*" && null !in days -> "los ${days.joinToString()} $time"
+        everyDay -> tr(R.string.every_day_x, time)
+        it.dow == "*" && it.dom.toIntOrNull() != null -> tr(R.string.on_day_x_of_every_month, it.dom, time)
+        it.dom == "*" && null !in days -> tr(R.string.x_x, days.joinToString(), time)
         else -> raw
     }
 }
 
 fun retention(it: Retention): String {
-    val (one, many) = when (it.unit) {
-        "HOUR" -> "hora" to "horas"
-        "DAY" -> "día" to "días"
-        "WEEK" -> "semana" to "semanas"
-        "MONTH" -> "mes" to "meses"
-        "YEAR" -> "año" to "años"
-        else -> it.unit to it.unit
+    val unit = when (it.unit) {
+        "HOUR" -> R.plurals.hours
+        "DAY" -> R.plurals.days
+        "WEEK" -> R.plurals.weeks
+        "MONTH" -> R.plurals.months
+        "YEAR" -> R.plurals.years
+        else -> return "${it.value} ${it.unit}"
     }
-    return "${it.value} ${if (it.value == 1) one else many}"
+    return trn(unit, it.value, it.value)
 }

@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class BackupTest {
     @get:Rule
     val compose = createComposeRule()

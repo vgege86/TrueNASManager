@@ -1,6 +1,7 @@
 package com.vgege.nasmanager.ui
 
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,11 +37,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.Period
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -48,39 +51,42 @@ import kotlin.math.log
 import kotlin.math.pow
 import kotlinx.coroutines.flow.Flow
 
-private enum class Subject(val label: String, val kinds: List<GraphKind>) {
-    Processor("CPU", listOf(GraphKind.CPU, GraphKind.CPU_TEMPERATURE)),
-    Memory("Memoria", listOf(GraphKind.MEMORY, GraphKind.ARC)),
-    Network("Red", listOf(GraphKind.NETWORK)),
-    Disks("Discos", listOf(GraphKind.DISK, GraphKind.DISK_TEMPERATURE)),
+private enum class Subject(@StringRes private val title: Int, val kinds: List<GraphKind>) {
+    Processor(R.string.cpu, listOf(GraphKind.CPU, GraphKind.CPU_TEMPERATURE)),
+    Memory(R.string.memory, listOf(GraphKind.MEMORY, GraphKind.ARC)),
+    Network(R.string.network, listOf(GraphKind.NETWORK)),
+    Disks(R.string.disks, listOf(GraphKind.DISK, GraphKind.DISK_TEMPERATURE)),
+    ;
+
+    val label get() = tr(title)
 }
 
 private fun Period.label() = when (this) {
-    Period.HOUR -> "Hora"
-    Period.DAY -> "Día"
-    Period.WEEK -> "Semana"
-    Period.MONTH -> "Mes"
+    Period.HOUR -> tr(R.string.hour)
+    Period.DAY -> tr(R.string.day)
+    Period.WEEK -> tr(R.string.week)
+    Period.MONTH -> tr(R.string.month)
 }
 
 private fun GraphKind.title() = when (this) {
-    GraphKind.CPU -> "Uso del procesador"
-    GraphKind.CPU_TEMPERATURE -> "Temperatura del procesador"
-    GraphKind.MEMORY -> "Memoria disponible"
-    GraphKind.ARC -> "Caché de ZFS"
-    GraphKind.NETWORK -> "Tráfico de red"
-    GraphKind.DISK -> "Lectura y escritura"
-    GraphKind.DISK_TEMPERATURE -> "Temperatura"
+    GraphKind.CPU -> tr(R.string.processor_usage)
+    GraphKind.CPU_TEMPERATURE -> tr(R.string.processor_temperature)
+    GraphKind.MEMORY -> tr(R.string.available_memory)
+    GraphKind.ARC -> tr(R.string.zfs_cache)
+    GraphKind.NETWORK -> tr(R.string.network_traffic)
+    GraphKind.DISK -> tr(R.string.reads_and_writes)
+    GraphKind.DISK_TEMPERATURE -> tr(R.string.temperature)
 }
 
 private fun GraphKind.series() = when (this) {
-    GraphKind.NETWORK -> listOf("Recibido", "Enviado")
-    GraphKind.DISK -> listOf("Leído", "Escrito")
+    GraphKind.NETWORK -> listOf(tr(R.string.received), tr(R.string.sent))
+    GraphKind.DISK -> listOf(tr(R.string.read), tr(R.string.written))
     else -> listOf("")
 }
 
 private fun GraphKind.text(value: Double) = when (this) {
     GraphKind.CPU -> "%.0f %%".format(Locale.getDefault(), value)
-    GraphKind.CPU_TEMPERATURE, GraphKind.DISK_TEMPERATURE -> "%.0f °C".format(Locale.getDefault(), value)
+    GraphKind.CPU_TEMPERATURE, GraphKind.DISK_TEMPERATURE -> temperature(value)
     GraphKind.MEMORY, GraphKind.ARC -> bytes(value)
     GraphKind.NETWORK, GraphKind.DISK -> bytes(value) + "/s"
 }
@@ -123,7 +129,7 @@ fun HistoryScreen(disks: List<Disk>, history: (GraphKind, Period) -> Flow<Sectio
                 if (graphs.isNullOrEmpty()) {
                     Panel(title = kind.title()) {
                         SectionContent(section) {
-                            Text("TrueNAS no guarda este dato en tu equipo.", style = MaterialTheme.typography.bodyMedium)
+                            Text(tr(R.string.truenas_does_not_keep_this_data), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 } else {
@@ -159,7 +165,7 @@ private fun Graph(kind: GraphKind, period: Period, name: String?, history: Histo
     Panel(title = kind.title()) {
         if (name != null) Text(name, style = small, color = dim)
         // Which line is which, with what it was at the moment touched, or in all.
-        Text(chosen?.let { time(history.time(it), long = true) } ?: "En conjunto", style = small, color = dim)
+        Text(chosen?.let { time(history.time(it), long = true) } ?: tr(R.string.overall), style = small, color = dim)
         history.series.forEachIndexed { index, series ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (history.series.size > 1) {
@@ -169,8 +175,8 @@ private fun Graph(kind: GraphKind, period: Period, name: String?, history: Histo
                 val at = chosen
                 Text(
                     when {
-                        at == null -> "media ${kind.text(series.average)} · máximo ${kind.text(series.highest)}"
-                        else -> series.points[at]?.let { kind.text(it.toDouble()) } ?: "sin datos"
+                        at == null -> tr(R.string.average_x_maximum_x, kind.text(series.average), kind.text(series.highest))
+                        else -> series.points[at]?.let { kind.text(it.toDouble()) } ?: tr(R.string.no_data)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -181,7 +187,7 @@ private fun Graph(kind: GraphKind, period: Period, name: String?, history: Histo
         val ink = MaterialTheme.colorScheme.onSurface
         val surface = MaterialTheme.colorScheme.surfaceContainerLow
         val described = history.series.withIndex().joinToString { (index, series) ->
-            "${names[index]} media ${kind.text(series.average)}, máximo ${kind.text(series.highest)}".trim()
+            tr(R.string.x_average_x_maximum_x, names[index], kind.text(series.average), kind.text(series.highest)).trim()
         }
         Canvas(
             Modifier.fillMaxWidth().height(120.dp).testTag("graph")
@@ -224,7 +230,7 @@ private fun Graph(kind: GraphKind, period: Period, name: String?, history: Histo
         }
         Box(Modifier.fillMaxWidth()) {
             Text("${kind.text(from)} · ${time(history.start * 1000, long = false)}", Modifier.align(Alignment.CenterStart), style = small, color = dim)
-            Text(if (period == Period.HOUR || period == Period.DAY) time(history.end * 1000, long = false) else "hoy", Modifier.align(Alignment.CenterEnd), style = small, color = dim)
+            Text(if (period == Period.HOUR || period == Period.DAY) time(history.end * 1000, long = false) else tr(R.string.today), Modifier.align(Alignment.CenterEnd), style = small, color = dim)
         }
     }
 }

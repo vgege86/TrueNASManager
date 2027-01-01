@@ -19,6 +19,7 @@ import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.widget.NasWidget
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
@@ -96,7 +97,7 @@ object Watch {
         verdict.gone.forEach(notices::cancel)
         verdict.fresh.forEach { notices.show(it, data.warnings.getValue(it)) }
         if (verdict.back) notices.cancel(Notices.SILENT)
-        if (verdict.silent) notices.show(Notices.SILENT, "No se puede consultar desde hace un rato. ${data.failure}")
+        if (verdict.silent) notices.show(Notices.SILENT, tr(R.string.it_has_not_been_reachable_for, data.failure))
     }
 }
 
@@ -111,7 +112,7 @@ class Notices(private val context: Context, private val server: Server) {
     fun cancelAll() = manager.activeNotifications.filter { it.tag?.startsWith("${server.id} ") == true }.forEach { manager.cancel(it.tag, it.id) }
 
     fun show(id: String, text: String) {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Alertas del NAS", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.nas_alerts), NotificationManager.IMPORTANCE_DEFAULT))
         // The address only makes each one different for Android.
         val open = Intent(context, MainActivity::class.java).setData("nas:${tag(id)}".toUri())
             .putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.ALERTS, id != SILENT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -47,6 +47,15 @@ class ReadOnlyException : Exception("Read-only mode is on")
 /** A job that ended badly. */
 class JobException(message: String) : Exception(message)
 
+/** @param version that the catalog has, which needs another TrueNAS, or null if it has none. */
+class NotInstallableException(val title: String, val version: String?) : Exception("$title ${version ?: "has no version"}")
+
+/** @param failures why, by what it was for. */
+class SomeFailedException(val done: Int, val failures: Map<String, String>) : Exception(failures.toString())
+
+/** It was there a moment ago. */
+class NotInstalledException(val name: String) : Exception(name)
+
 /** The connection dropped while waiting for a job, which goes on in the server. */
 class JobDetachedException(cause: Throwable) : IOException(cause)
 
@@ -189,9 +198,9 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         val versions = details.child("versions").orEmpty().mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
         // The latest one may need a newer TrueNAS than this.
         val (version, chosen) = versions.firstOrNull { (key, _) -> key == details.text("latest_version") } ?: versions.firstOrNull()
-            ?: throw JobException("El catálogo no tiene ninguna versión de ${app.title}")
+            ?: throw NotInstallableException(app.title, null)
         if ((chosen["supported"] as? JsonPrimitive)?.booleanOrNull == false) {
-            throw JobException("Esta versión de TrueNAS no admite ${app.title} $version")
+            throw NotInstallableException(app.title, version)
         }
         return AppForm(version, chosen.text("human_version") ?: version, appQuestions(chosen.child("schema") ?: JsonObject(emptyMap())))
     }
@@ -234,7 +243,7 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         }
         val options = buildJsonObject { putJsonObject("extra") { put("include_app_schema", true) } }
         val app = (rpc.call("app.query", filters, options, timeoutMillis = SLOW) as JsonArray).firstOrNull() as? JsonObject
-            ?: throw JobException("$name ya no está instalada")
+            ?: throw NotInstalledException(name)
         val version = app.text("version").orEmpty()
         val schema = app.child("version_details")?.child("schema") ?: JsonObject(emptyMap())
         val values = rpc.call("app.config", JsonPrimitive(name)) as? JsonObject ?: JsonObject(emptyMap())
@@ -331,6 +340,17 @@ class TrueNasApi(private val rpc: RpcClient, private val readOnly: Boolean) {
         NasJson.decodeFromJsonElement(rpc.call("app.upgrade_summary", JsonPrimitive(name)))
 
     suspend fun upgradeApp(name: String) = job("app.upgrade", JsonPrimitive(name))
+
+    /** One after another, by the NAS itself, so that it goes on without the phone. One that fails does not stop the rest. */
+    suspend fun upgradeApps(names: List<String>) {
+        val id = job("core.bulk", JsonPrimitive("app.upgrade"), JsonArray(names.map { JsonArray(listOf(JsonPrimitive(it))) }))
+        // The job itself always ends well.
+        val results = jobResult(id) as? JsonArray ?: return
+        val failures = names.zip(results).mapNotNull { (name, result) ->
+            ((result as? JsonObject)?.get("error") as? JsonPrimitive)?.contentOrNull?.let { name to it }
+        }
+        if (failures.isNotEmpty()) throw SomeFailedException(names.size - failures.size, failures.toMap())
+    }
 
     /** The last lines of a container and then the new ones, until it stops. */
     fun appLogs(app: String, containerId: String): Flow<String> {

@@ -22,9 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.form.readable
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 
 fun catalogKey(app: CatalogApp) = "catalog:${app.train}/${app.name}"
 
@@ -56,29 +58,29 @@ fun CatalogScreen(
                 val categories = listOf<String?>(null) + apps.flatMap { it.categories }.distinct().sorted()
                 var picking by rememberSaveable { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    TextButton({ picking = true }) { Text((category?.let(::readable) ?: "Todas las categorías") + " ▾") }
+                    TextButton({ picking = true }) { Text((category?.let(::readable) ?: tr(R.string.all_categories)) + " ▾") }
                     if (!readOnly) TextButton(onCompose) { Text("Docker Compose") }
                 }
-                if (picking) PickDialog("Categoría", categories, { it?.let(::readable) ?: "Todas las categorías" }, { picking = false }) { category = it }
+                if (picking) PickDialog(tr(R.string.category), categories, { it?.let(::readable) ?: tr(R.string.all_categories) }, { picking = false }) { category = it }
             }
         }
-        if (found.isEmpty()) item { Text("Ninguna app coincide") }
+        if (found.isEmpty()) item { Text(tr(R.string.no_app_matches)) }
         items(found, key = ::catalogKey) { app ->
             Panel(title = app.title) {
                 Text(app.description, style = MaterialTheme.typography.bodyMedium)
                 val origin = when (app.train) {
-                    "stable" -> "oficial"
-                    "community" -> "de la comunidad"
+                    "stable" -> tr(R.string.official)
+                    "community" -> tr(R.string.community)
                     else -> app.train
                 }
                 Text(
-                    listOfNotNull(app.version, origin, "ya instalada".takeIf { app.installed }).joinToString(" · "),
+                    listOfNotNull(app.version, origin, tr(R.string.already_installed).takeIf { app.installed }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 when {
                     catalogKey(app) in busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    !app.healthy -> Text("Su ficha en el catálogo tiene un error y no se puede instalar", color = Status.warning)
-                    !readOnly -> OutlinedButton({ onInstall(app) }) { Text("Instalar") }
+                    !app.healthy -> Text(tr(R.string.its_entry_in_the_catalog_has), color = Status.warning)
+                    !readOnly -> OutlinedButton({ onInstall(app) }) { Text(tr(R.string.install)) }
                 }
             }
         }

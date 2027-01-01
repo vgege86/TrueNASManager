@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.WebShell
@@ -16,6 +17,7 @@ import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SshConfig
 import com.vgege.nasmanager.data.Store
 import com.vgege.nasmanager.data.describe
+import com.vgege.nasmanager.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -178,7 +180,7 @@ fun SshConfig.auth(): SshAuth = if (useKey) SshAuth.PrivateKey(privateKey) else 
 /** Why SSH does not work, and what may be done. */
 fun sshProblem(server: Server, e: Exception): String = when {
     e is ReadOnlyException -> describe(e)
-    e is SshAuthException && server.ssh.useKey -> "El servidor no acepta la clave. ¿Has pegado la clave pública en tu usuario de TrueNAS?"
-    e is SshAuthException -> "Usuario o contraseña incorrectos, o el usuario no puede entrar por SSH con contraseña."
-    else -> "No se puede conectar a ${server.host}:${server.ssh.port}. ¿Está activado el servicio SSH?\n(${e.message ?: e.javaClass.simpleName})"
+    e is SshAuthException && server.ssh.useKey -> tr(R.string.the_server_does_not_accept_the)
+    e is SshAuthException -> tr(R.string.wrong_user_or_password_or_the)
+    else -> tr(R.string.cant_connect_to_x_x_is, server.host, server.ssh.port, e.message ?: e.javaClass.simpleName)
 }

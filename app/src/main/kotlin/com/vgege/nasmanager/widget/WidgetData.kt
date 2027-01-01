@@ -2,17 +2,19 @@ package com.vgege.nasmanager.widget
 
 import android.content.Context
 import androidx.core.content.edit
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.describe
+import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.ui.plainText
+import com.vgege.nasmanager.watch.Watched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import com.vgege.nasmanager.watch.Watched
 
 @Serializable
 data class PoolSummary(val name: String, val healthy: Boolean, val used: Float?, val free: Long?)
@@ -80,7 +82,7 @@ suspend fun summary(server: Server, last: WidgetData): WidgetData {
             )
         }
     } catch (_: TimeoutCancellationException) {
-        last.copy(failure = "El NAS no responde")
+        last.copy(failure = tr(R.string.the_nas_is_not_responding))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

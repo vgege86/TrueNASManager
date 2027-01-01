@@ -1,5 +1,7 @@
 package com.vgege.nasmanager.data
 
+import com.vgege.nasmanager.R
+import com.vgege.nasmanager.tr
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.Base64
@@ -57,8 +59,8 @@ private fun envelope(text: String): Envelope {
         null
     }
     // An absurd number of rounds would hang the phone.
-    if (envelope?.format != FORMAT || envelope.iterations !in 1..10_000_000) throw BackupException("Este fichero no es una copia de NAS Manager")
-    if (envelope.version > VERSION) throw BackupException("Esta copia es de una versión más nueva de NAS Manager. Actualiza la app")
+    if (envelope?.format != FORMAT || envelope.iterations !in 1..10_000_000) throw BackupException(tr(R.string.this_file_is_not_a_backup))
+    if (envelope.version > VERSION) throw BackupException(tr(R.string.this_backup_is_from_a_newer))
     return envelope
 }
 
@@ -77,9 +79,9 @@ fun openBackup(text: String, password: String): Backup {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, base64.decode(envelope.iv)))
         json.decodeFromString<Backup>(cipher.doFinal(base64.decode(envelope.data)).decodeToString())
     } catch (_: GeneralSecurityException) {
-        throw BackupException("La contraseña no es correcta o el fichero está dañado")
+        throw BackupException(tr(R.string.the_password_is_wrong_or_the))
     } catch (_: IllegalArgumentException) {
-        throw BackupException("El fichero está dañado")
+        throw BackupException(tr(R.string.the_file_is_damaged))
     }
 }
 

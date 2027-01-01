@@ -18,11 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Job
 import com.vgege.nasmanager.core.api.UpdateStatus
 import com.vgege.nasmanager.core.api.awaitsConsent
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.progressText
+import com.vgege.nasmanager.tr
 
 const val UPDATE_KEY = "update"
 
@@ -48,45 +50,45 @@ fun UpdateScreen(
     val idle = !running && !busy && !readOnly
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Panel(title = "TrueNAS") {
-            Labelled("Versión instalada", installed ?: "—")
+            Labelled(tr(R.string.installed_version), installed ?: "—")
             SectionContent(status) { now ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (now) {
-                        UpdateStatus.UpToDate -> Text("Está al día.", color = Status.good)
+                        UpdateStatus.UpToDate -> Text(tr(R.string.it_is_up_to_date), color = Status.good)
                         UpdateStatus.RebootNeeded -> {
-                            Text("La actualización está instalada. Falta reiniciar el NAS para usarla.", color = Status.warning)
-                            if (idle) Button({ rebooting = true }) { Text("Reiniciar el NAS") }
+                            Text(tr(R.string.the_update_is_installed_the_nas), color = Status.warning)
+                            if (idle) Button({ rebooting = true }) { Text(tr(R.string.restart_the_nas)) }
                         }
-                        is UpdateStatus.Unknown -> Text("TrueNAS no ofrece ninguna actualización. Dice: «${now.reason}»")
+                        is UpdateStatus.Unknown -> Text(tr(R.string.truenas_offers_no_update_it_says, now.reason))
                         is UpdateStatus.Available -> {
-                            Labelled("Disponible", now.version, Status.warning)
-                            now.notesUrl?.takeIf { it.startsWith("https://") }?.let { url -> TextButton({ onOpenUrl(url) }) { Text("Ver los cambios") } }
-                            if (idle) Button({ installing = false }) { Text("Actualizar") }
+                            Labelled(tr(R.string.available), now.version, Status.warning)
+                            now.notesUrl?.takeIf { it.startsWith("https://") }?.let { url -> TextButton({ onOpenUrl(url) }) { Text(tr(R.string.see_whats_new)) } }
+                            if (idle) Button({ installing = false }) { Text(tr(R.string.update)) }
                         }
                     }
                 }
             }
-            if (!running) OutlinedButton(onCheck) { Text("Buscar de nuevo") }
+            if (!running) OutlinedButton(onCheck) { Text(tr(R.string.check_again)) }
         }
         if (busy && !running) {
-            Panel(title = "Preparando la actualización") { LinearProgressIndicator() }
+            Panel(title = tr(R.string.preparing_the_update)) { LinearProgressIndicator() }
         }
         if (running) {
-            Panel(title = "Actualizando") {
+            Panel(title = tr(R.string.updating)) {
                 val percent = last.progress.percent
                 if (percent == null) LinearProgressIndicator() else Progress((percent / 100).toFloat())
-                Text(progressText(last).ifEmpty { "Empezando…" })
-                Text("Puedes salir de la app: el NAS sigue solo. No lo apagues.", style = MaterialTheme.typography.bodySmall)
+                Text(progressText(last).ifEmpty { tr(R.string.starting_empezando) })
+                Text(tr(R.string.you_can_leave_the_app_the), style = MaterialTheme.typography.bodySmall)
             }
         } else if (last?.state == "FAILED" && status.value is UpdateStatus.Available) {
             val text = last.error.orEmpty().replace(Regex("^\\[E[A-Z]+] "), "").trim()
             if (last.awaitsConsent) {
-                Panel(title = "TrueNAS avisa antes de seguir") {
+                Panel(title = tr(R.string.truenas_has_a_warning_before_going)) {
                     Text(text, color = Status.warning)
-                    if (idle) OutlinedButton({ installing = true }) { Text("Actualizar de todos modos") }
+                    if (idle) OutlinedButton({ installing = true }) { Text(tr(R.string.update_anyway)) }
                 }
             } else {
-                Panel(title = "El último intento falló") { Text(text, color = Status.bad) }
+                Panel(title = tr(R.string.the_last_attempt_failed)) { Text(text, color = Status.bad) }
             }
         }
     }
@@ -94,34 +96,32 @@ fun UpdateScreen(
         var reboot by remember { mutableStateOf(false) }
         // At the second try, the first one has saved it already.
         var config by remember { mutableStateOf(!accepted) }
-        FormDialog("Actualizar TrueNAS", "Actualizar", true, { installing = null }, { onInstall(reboot, accepted, config) }) {
+        FormDialog(tr(R.string.update_truenas), tr(R.string.update), true, { installing = null }, { onInstall(reboot, accepted, config) }) {
             Text(
-                "Se descargará e instalará. La versión de ahora se conserva como entorno de arranque, así que se puede volver a ella " +
-                    "desde TrueNAS.",
+                tr(R.string.it_will_be_downloaded_and_installed),
             )
-            Check("Guardar antes la configuración en el móvil", config) { config = it }
+            Check(tr(R.string.first_save_the_configuration_to_the), config) { config = it }
             Text(
                 if (config) {
-                    "Elegirás dónde guardarla. Si no se puede guardar, no se actualizará. El fichero no va cifrado e incluye la clave de " +
-                        "las contraseñas de TrueNAS: guárdalo en un sitio seguro."
+                    tr(R.string.you_will_choose_where_to_save)
                 } else {
-                    "Sin esa copia, si algo sale mal y hay que reinstalar, tendrás que volver a configurar TrueNAS a mano."
+                    tr(R.string.without_that_copy_if_something_goes)
                 },
                 color = if (config) MaterialTheme.colorScheme.onSurfaceVariant else Status.warning,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Check("Reiniciar el NAS al terminar", reboot) { reboot = it }
+            Check(tr(R.string.restart_the_nas_when_done), reboot) { reboot = it }
             Text(
-                if (reboot) "Al reiniciar se cortarán las copias, las apps y las conexiones en curso." else "No se usará hasta que lo reinicies tú.",
+                if (reboot) tr(R.string.restarting_will_cut_off_the_backups) else tr(R.string.it_wont_be_used_until_you),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
     if (rebooting) {
         Confirm(
-            "Reiniciar el NAS",
-            "Se cortarán las copias, las apps y las conexiones en curso. Tras una actualización puede tardar bastante en volver.",
-            "Reiniciar", dangerous = true, onDismiss = { rebooting = false }, onConfirm = onReboot,
+            tr(R.string.restart_the_nas),
+            tr(R.string.backups_apps_and_connections_in_progress_se_cortaran),
+            tr(R.string.restart), dangerous = true, onDismiss = { rebooting = false }, onConfirm = onReboot,
         )
     }
 }

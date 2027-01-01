@@ -1,5 +1,7 @@
 package com.vgege.nasmanager.core
 
+import com.vgege.nasmanager.core.api.NotInstallableException
+import com.vgege.nasmanager.core.form.Reason
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.Job
 import com.vgege.nasmanager.core.api.JobException
@@ -26,6 +28,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -79,7 +82,7 @@ class AdvancedTest(release: Release) {
 
         val root = root(form.fields)
         val empty = root.initial() as JsonObject
-        assertEquals(listOf("Falta «Contraseña»"), root.problems(empty).map { it.message })
+        assertEquals(listOf("Contraseña" to Reason.Missing), root.problems(empty).map { it.field.label to it.reason })
         val filled = JsonObject(empty + ("web" to json("""{"port": "8080", "password": "12345678", "hosts": ["nas.local"]}""")))
         val seen = mutableListOf<Job>()
         api.installApp(app, "fotos", form.version, root.clean(filled) as JsonObject) { seen += it }
@@ -99,7 +102,7 @@ class AdvancedTest(release: Release) {
         assertTrue(again.message!!.contains("already exists"))
         val taken = failure<JobException> { api.installApp(app, "otra", form.version, json("""{"web": {"port": 80}}""")) {} }
         assertTrue(taken.message!!.contains("The port is being used"))
-        assertTrue(failure<JobException> { api.appForm(api.catalog().first { it.name == "futuro" }) }.message!!.contains("no admite"))
+        assertNotNull(failure<NotInstallableException> { api.appForm(api.catalog().first { it.name == "futuro" }) }.version)
     }
 
     @Test

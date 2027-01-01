@@ -8,8 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 
 enum class MachineAction { Start, Stop, ForceStop, Restart, Suspend, Resume }
 
@@ -32,7 +34,7 @@ fun MachinesScreen(
         error = virtualMachines.error,
     )
 
-    ItemList(section, "No hay máquinas virtuales ni contenedores.", key = { machineKey(it) }) { machine ->
+    ItemList(section, tr(R.string.there_are_no_virtual_machines_or), key = { machineKey(it) }) { machine ->
         val working = machineKey(machine) in busy
         ItemCard(
             title = machine.name,
@@ -44,30 +46,30 @@ fun MachinesScreen(
                 else -> MaterialTheme.colorScheme.outline
             },
             detail = listOfNotNull(
-                if (machine.isVm) "Máquina virtual" else "Contenedor",
+                if (machine.isVm) tr(R.string.virtual_machine) else tr(R.string.container),
                 machine.cpus?.let { "$it CPU" },
                 machine.memory?.let(::bytes),
-                "arranca con el NAS".takeIf { machine.autostart },
+                tr(R.string.starts_with_the_nas).takeIf { machine.autostart },
                 machine.description.takeIf { it.isNotBlank() },
             ).joinToString(" · "),
             busy = working,
             buttons = {
                 if (!readOnly && !working) {
                     when {
-                        machine.stopped -> OutlinedButton({ onAction(machine, MachineAction.Start) }) { Text("Iniciar") }
-                        machine.suspended -> OutlinedButton({ onAction(machine, MachineAction.Resume) }) { Text("Reanudar") }
-                        machine.running -> OutlinedButton({ onShell(machine) }) { Text("Consola") }
+                        machine.stopped -> OutlinedButton({ onAction(machine, MachineAction.Start) }) { Text(tr(R.string.start)) }
+                        machine.suspended -> OutlinedButton({ onAction(machine, MachineAction.Resume) }) { Text(tr(R.string.resume)) }
+                        machine.running -> OutlinedButton({ onShell(machine) }) { Text(tr(R.string.console)) }
                     }
                 }
             },
             menu = buildList {
                 if (readOnly || working || machine.stopped) return@buildList
                 if (machine.running) {
-                    if (machine.kind == Machine.Kind.VM) add(MenuItem("Pausar") { onAction(machine, MachineAction.Suspend) })
-                    add(MenuItem("Reiniciar") { confirm = machine to MachineAction.Restart })
-                    add(MenuItem("Apagar") { confirm = machine to MachineAction.Stop })
+                    if (machine.kind == Machine.Kind.VM) add(MenuItem(tr(R.string.pause)) { onAction(machine, MachineAction.Suspend) })
+                    add(MenuItem(tr(R.string.restart)) { confirm = machine to MachineAction.Restart })
+                    add(MenuItem(tr(R.string.shut_down)) { confirm = machine to MachineAction.Stop })
                 }
-                add(MenuItem("Forzar apagado", dangerous = true) { confirm = machine to MachineAction.ForceStop })
+                add(MenuItem(tr(R.string.force_shutdown), dangerous = true) { confirm = machine to MachineAction.ForceStop })
             },
         )
     }
@@ -75,11 +77,11 @@ fun MachinesScreen(
     confirm?.let { (machine, action) ->
         val done = { onAction(machine, action) }
         when (action) {
-            MachineAction.Restart -> Confirm("Reiniciar ${machine.name}", "Se cerrará lo que esté haciendo.", "Reiniciar", onDismiss = { confirm = null }, onConfirm = done)
-            MachineAction.Stop -> Confirm("Apagar ${machine.name}", "Se le pedirá que se apague de forma ordenada. Puede tardar un par de minutos.", "Apagar", onDismiss = { confirm = null }, onConfirm = done)
+            MachineAction.Restart -> Confirm(tr(R.string.restart_x, machine.name), tr(R.string.whatever_it_is_doing_will_be), tr(R.string.restart), onDismiss = { confirm = null }, onConfirm = done)
+            MachineAction.Stop -> Confirm(tr(R.string.shut_down_x, machine.name), tr(R.string.it_will_be_asked_to_shut), tr(R.string.shut_down), onDismiss = { confirm = null }, onConfirm = done)
             else -> Confirm(
-                "Forzar el apagado de ${machine.name}", "Es como quitarle la corriente: puede perder datos. Úsalo solo si no responde.",
-                "Forzar", dangerous = true, onDismiss = { confirm = null }, onConfirm = done,
+                tr(R.string.force_x_to_shut_down, machine.name), tr(R.string.it_is_like_pulling_the_plug),
+                tr(R.string.force), dangerous = true, onDismiss = { confirm = null }, onConfirm = done,
             )
         }
     }
@@ -88,11 +90,11 @@ fun MachinesScreen(
 fun machineKey(machine: Machine) = "${machine.kind}:${machine.id}"
 
 private fun machineState(state: String) = when (state) {
-    "RUNNING" -> "En marcha"
-    "STOPPED" -> "Apagada"
-    "SUSPENDED", "FROZEN" -> "En pausa"
-    "STARTING" -> "Arrancando"
-    "STOPPING" -> "Apagándose"
-    "ERROR" -> "Error"
+    "RUNNING" -> tr(R.string.running)
+    "STOPPED" -> tr(R.string.off)
+    "SUSPENDED", "FROZEN" -> tr(R.string.paused_en_pausa)
+    "STARTING" -> tr(R.string.starting)
+    "STOPPING" -> tr(R.string.shutting_down)
+    "ERROR" -> tr(R.string.error)
     else -> state
 }

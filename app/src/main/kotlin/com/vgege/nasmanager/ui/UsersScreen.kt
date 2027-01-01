@@ -11,9 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasUser
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 
 interface UserActions {
     fun create(username: String, fullName: String, password: String, smb: Boolean)
@@ -57,52 +59,52 @@ fun UsersScreen(
         ListBar(
             when {
                 readOnly || (if (showGroups) groups.value else users.value) == null -> null
-                showGroups -> "Crear grupo"
-                else -> "Crear usuario"
+                showGroups -> tr(R.string.create_group)
+                else -> tr(R.string.create_user)
             },
             { request = if (showGroups) UserRequest.CreateGroup else UserRequest.Create },
-        ) { Chips(listOf(false, true), showGroups, { if (it) "Grupos" else "Usuarios" }) { showGroups = it } }
+        ) { Chips(listOf(false, true), showGroups, { if (it) tr(R.string.groups) else tr(R.string.users) }) { showGroups = it } }
 
         if (showGroups) {
-            ItemList(Section(ownGroups, groups.error), "No has creado ningún grupo.", key = { it.id }) { group ->
+            ItemList(Section(ownGroups, groups.error), tr(R.string.you_have_not_created_any_groups), key = { it.id }) { group ->
                 val members = users.value.orEmpty().filter { group.id in it.groups }.map { it.username }
                 val working = groupKey(group) in busy
                 ItemCard(
                     title = group.name,
                     state = "",
                     color = MaterialTheme.colorScheme.primary,
-                    detail = if (members.isEmpty()) "Sin miembros" else members.joinToString(),
+                    detail = if (members.isEmpty()) tr(R.string.no_members) else members.joinToString(),
                     busy = working,
                     menu = if (readOnly || working) emptyList() else listOf(
-                        MenuItem("Eliminar", dangerous = true) { request = UserRequest.DeleteGroup(group) },
+                        MenuItem(tr(R.string.delete_eliminar), dangerous = true) { request = UserRequest.DeleteGroup(group) },
                     ),
                 )
             }
         } else {
-            ItemList(users, "No hay usuarios.", key = { it.id }) { user ->
+            ItemList(users, tr(R.string.there_are_no_users), key = { it.id }) { user ->
                 val working = userKey(user) in busy
                 val isSelf = user.username == self
                 ItemCard(
                     title = user.username,
-                    state = if (user.locked) "Bloqueado" else "Activo",
+                    state = if (user.locked) tr(R.string.locked_bloqueado) else tr(R.string.active),
                     color = if (user.locked) Status.warning else Status.good,
                     detail = listOfNotNull(
                         user.fullName.takeIf { it.isNotBlank() && !it.equals(user.username, ignoreCase = true) },
-                        "la cuenta de esta app".takeIf { isSelf },
-                        "administrador".takeIf { user.admin },
-                        "carpetas SMB".takeIf { user.smb },
+                        tr(R.string.this_apps_account).takeIf { isSelf },
+                        tr(R.string.administrator).takeIf { user.admin },
+                        tr(R.string.smb_folders).takeIf { user.smb },
                     ).plus(allGroups.filter { !it.builtin && it.id in user.groups }.map { it.name }).joinToString(" · "),
                     busy = working,
                     menu = if (readOnly || working) emptyList() else buildList {
-                        add(MenuItem("Cambiar contraseña") { request = UserRequest.Password(user) })
-                        if (!user.builtin && !ownGroups.isNullOrEmpty()) add(MenuItem("Cambiar grupos") { request = UserRequest.Groups(user) })
+                        add(MenuItem(tr(R.string.change_password)) { request = UserRequest.Password(user) })
+                        if (!user.builtin && !ownGroups.isNullOrEmpty()) add(MenuItem(tr(R.string.change_groups)) { request = UserRequest.Groups(user) })
                         if (user.locked) {
-                            add(MenuItem("Desbloquear") { actions.setLocked(user, false) })
+                            add(MenuItem(tr(R.string.unlock)) { actions.setLocked(user, false) })
                         } else if (!isSelf) {
-                            add(MenuItem("Bloquear", dangerous = true) { request = UserRequest.Lock(user) })
+                            add(MenuItem(tr(R.string.lock), dangerous = true) { request = UserRequest.Lock(user) })
                         }
                         if (!isSelf && !user.builtin && !user.immutable) {
-                            add(MenuItem("Eliminar", dangerous = true) { request = UserRequest.Delete(user) })
+                            add(MenuItem(tr(R.string.delete_eliminar), dangerous = true) { request = UserRequest.Delete(user) })
                         }
                     },
                 )
@@ -117,25 +119,25 @@ fun UsersScreen(
         is UserRequest.Password -> PasswordDialog(current.user, dismiss) { actions.setPassword(current.user, it) }
         is UserRequest.Groups -> GroupsDialog(current.user, ownGroups.orEmpty(), dismiss) { actions.setGroups(current.user, it) }
         is UserRequest.Lock -> Confirm(
-            "Bloquear a ${current.user.username}",
-            "No podrá entrar en el NAS ni en las carpetas compartidas hasta que lo desbloquees." + adminWarning(current.user),
-            "Bloquear", dangerous = true, onDismiss = dismiss, onConfirm = { actions.setLocked(current.user, true) },
+            tr(R.string.lock_x, current.user.username),
+            tr(R.string.they_wont_be_able_to_get) + adminWarning(current.user),
+            tr(R.string.lock), dangerous = true, onDismiss = dismiss, onConfirm = { actions.setLocked(current.user, true) },
         )
         is UserRequest.Delete -> Confirm(
-            "Eliminar a ${current.user.username}",
-            "La cuenta desaparecerá para siempre. Sus archivos se quedan en el NAS, sin dueño." + adminWarning(current.user),
-            "Eliminar", dangerous = true, onDismiss = dismiss, onConfirm = { actions.delete(current.user) },
+            tr(R.string.delete_x_eliminar_a, current.user.username),
+            tr(R.string.the_account_will_be_gone_forever) + adminWarning(current.user),
+            tr(R.string.delete_eliminar), dangerous = true, onDismiss = dismiss, onConfirm = { actions.delete(current.user) },
         )
         is UserRequest.DeleteGroup -> Confirm(
-            "Eliminar el grupo ${current.group.name}",
-            "Sus miembros perderán el acceso que tenían por estar en él. Las cuentas no se eliminan.",
-            "Eliminar", dangerous = true, onDismiss = dismiss, onConfirm = { actions.deleteGroup(current.group) },
+            tr(R.string.delete_the_group_x, current.group.name),
+            tr(R.string.its_members_will_lose_the_access),
+            tr(R.string.delete_eliminar), dangerous = true, onDismiss = dismiss, onConfirm = { actions.deleteGroup(current.group) },
         )
         null -> Unit
     }
 }
 
-private fun adminWarning(user: NasUser) = if (user.admin) "\n\nEs un administrador: asegúrate de que queda otro." else ""
+private fun adminWarning(user: NasUser) = if (user.admin) tr(R.string.this_is_an_administrator_make_sure) else ""
 
 private val ACCOUNT = Regex("[A-Za-z_][A-Za-z0-9_.-]{0,31}")
 
@@ -149,15 +151,15 @@ private fun CreateUserDialog(existing: List<NasUser>, onDismiss: () -> Unit, onC
     val taken = existing.any { it.username.equals(username, ignoreCase = true) }
     val valid = ACCOUNT.matches(username) && !taken
     FormDialog(
-        "Crear usuario", "Crear", valid && password.isNotEmpty(), onDismiss,
+        tr(R.string.create_user), tr(R.string.create), valid && password.isNotEmpty(), onDismiss,
         onConfirm = { onCreate(username, fullName.trim().ifEmpty { username }, password, smb) },
     ) {
-        Field("Usuario", username, valid, if (taken) "Ya existe" else "Letras sin acentos, números, punto y guiones") { username = it.trim() }
-        Field("Nombre completo", fullName) { fullName = it }
-        Field("Contraseña", password, secret = !show) { password = it }
-        Check("Mostrar la contraseña", show) { show = it }
-        Check("Puede entrar en las carpetas SMB", smb) { smb = it }
-        Text("No será administrador.", style = MaterialTheme.typography.bodySmall)
+        Field(tr(R.string.user), username, valid, if (taken) tr(R.string.it_already_exists) else tr(R.string.unaccented_letters_numbers_periods_and)) { username = it.trim() }
+        Field(tr(R.string.full_name), fullName) { fullName = it }
+        Field(tr(R.string.password), password, secret = !show) { password = it }
+        Check(tr(R.string.show_the_password), show) { show = it }
+        Check(tr(R.string.can_get_into_the_smb_folders), smb) { smb = it }
+        Text(tr(R.string.they_wont_be_an_administrator), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -166,8 +168,8 @@ private fun CreateGroupDialog(existing: List<NasGroup>, onDismiss: () -> Unit, o
     var name by remember { mutableStateOf("") }
     val taken = existing.any { it.name.equals(name, ignoreCase = true) }
     val valid = ACCOUNT.matches(name) && !taken
-    FormDialog("Crear grupo", "Crear", valid, onDismiss, { onCreate(name) }) {
-        Field("Nombre", name, valid, if (taken) "Ya existe" else null) { name = it.trim() }
+    FormDialog(tr(R.string.create_group), tr(R.string.create), valid, onDismiss, { onCreate(name) }) {
+        Field(tr(R.string.name), name, valid, if (taken) tr(R.string.it_already_exists) else null) { name = it.trim() }
     }
 }
 
@@ -175,10 +177,10 @@ private fun CreateGroupDialog(existing: List<NasGroup>, onDismiss: () -> Unit, o
 private fun PasswordDialog(user: NasUser, onDismiss: () -> Unit, onChange: (String) -> Unit) {
     var password by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
-    FormDialog("Contraseña de ${user.username}", "Cambiar", password.isNotEmpty(), onDismiss, { onChange(password) }) {
-        Field("Contraseña nueva", password, secret = !show) { password = it }
-        Check("Mostrar la contraseña", show) { show = it }
-        Text("Tendrá que usarla en todos los equipos desde los que entra.", style = MaterialTheme.typography.bodySmall)
+    FormDialog(tr(R.string.password_of_x, user.username), tr(R.string.rename_cambiar), password.isNotEmpty(), onDismiss, { onChange(password) }) {
+        Field(tr(R.string.new_password), password, secret = !show) { password = it }
+        Check(tr(R.string.show_the_password), show) { show = it }
+        Text(tr(R.string.it_will_have_to_be_used), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -186,7 +188,7 @@ private fun PasswordDialog(user: NasUser, onDismiss: () -> Unit, onChange: (Stri
 @Composable
 private fun GroupsDialog(user: NasUser, groups: List<NasGroup>, onDismiss: () -> Unit, onChange: (Set<Long>) -> Unit) {
     var chosen by remember { mutableStateOf(user.groups.toSet()) }
-    FormDialog("Grupos de ${user.username}", "Guardar", chosen != user.groups.toSet(), onDismiss, { onChange(chosen) }) {
+    FormDialog(tr(R.string.groups_of_x, user.username), tr(R.string.save), chosen != user.groups.toSet(), onDismiss, { onChange(chosen) }) {
         groups.forEach { group ->
             Check(group.name, group.id in chosen) { chosen = if (it) chosen + group.id else chosen - group.id }
         }

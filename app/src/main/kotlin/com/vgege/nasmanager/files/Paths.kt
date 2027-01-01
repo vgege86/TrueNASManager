@@ -1,7 +1,9 @@
 package com.vgege.nasmanager.files
 
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.tr
 
 /** Where TrueNAS keeps the pools. Nothing is shown outside, where the system itself is. */
 const val ROOT = "/mnt"
@@ -21,7 +23,7 @@ fun freeName(name: String, taken: Set<String>): String {
 }
 
 /** What a folder has to do with the datasets, which look like folders too. */
-enum class DatasetTie(val label: String) { Same("Dataset"), Inside("Contiene datasets"), Unknown("") }
+enum class DatasetTie(val label: String) { Same(tr(R.string.dataset)), Inside(tr(R.string.contains_datasets)), Unknown("") }
 
 /**
  * Emptying a dataset from here would take what the user thinks of as something else, so that one with a tie is not

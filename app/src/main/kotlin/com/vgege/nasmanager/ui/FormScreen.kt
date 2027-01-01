@@ -28,12 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.form.hideSecrets
 import com.vgege.nasmanager.core.form.prettyJson
 import com.vgege.nasmanager.core.form.visible
 import com.vgege.nasmanager.data.Answer
 import com.vgege.nasmanager.data.FormDraft
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 
 /** A form that takes the whole screen. */
 @Composable
@@ -64,22 +67,22 @@ fun FormScreen(draft: FormDraft, folders: suspend (String) -> Section<List<Strin
                 items(shown, key = { "$index ${it.name}" }) { field -> FieldEditor(field, draft.values[field.name], context) { draft.set(field.name, it) } }
             }
             if (draft.sections.all { it.second.isEmpty() }) {
-                item { Text("No hay nada que rellenar.") }
+                item { Text(tr(R.string.there_is_nothing_to_fill_in)) }
             }
         }
         HorizontalDivider()
         Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
             draft.error?.let { SelectionContainer { Text(it, color = Status.bad, maxLines = 8) } }
             if (strict && problems.isNotEmpty()) {
-                val more = if (problems.size > 3) "\n… y ${problems.size - 3} más" else ""
+                val more = if (problems.size > 3) "\n" + trn(R.plurals.and_more, problems.size - 3, problems.size - 3) else ""
                 Text(problems.take(3).joinToString("\n") { it.message } + more, color = Status.bad, style = MaterialTheme.typography.bodyMedium)
             }
             if (sending != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(sending.ifEmpty { "Enviando…" }, style = MaterialTheme.typography.bodyMedium)
+                Text(sending.ifEmpty { tr(R.string.sending) }, style = MaterialTheme.typography.bodyMedium)
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton({ leave() }) { Text(if (sending == null) "Cancelar" else "Cerrar") }
+                TextButton({ leave() }) { Text(if (sending == null) tr(R.string.cancel) else tr(R.string.close)) }
                 Button(
                     {
                         strict = true
@@ -91,7 +94,7 @@ fun FormScreen(draft: FormDraft, folders: suspend (String) -> Section<List<Strin
         }
     }
 
-    if (leaving) Confirm("Descartar lo escrito", "Se perderá lo que has rellenado.", "Descartar", dangerous = true, { leaving = false }, onClose)
+    if (leaving) Confirm(tr(R.string.discard_what_you_have_typed), tr(R.string.what_you_have_filled_in_will), tr(R.string.discard), dangerous = true, { leaving = false }, onClose)
     if (confirming) Confirm(draft.title, draft.warning.orEmpty(), draft.action, onDismiss = { confirming = false }, onConfirm = onSubmit)
 }
 
@@ -105,8 +108,8 @@ fun AnswerScreen(answer: Answer, onCopy: (String) -> Unit, onClose: () -> Unit) 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Header(answer.title, onClose)
         Row(Modifier.padding(horizontal = 8.dp)) {
-            TextButton({ onCopy(text) }) { Text("Copiar") }
-            if (hidden != answer.value) TextButton({ secrets = !secrets }) { Text(if (secrets) "Ocultar secretos" else "Ver secretos") }
+            TextButton({ onCopy(text) }) { Text(tr(R.string.copy)) }
+            if (hidden != answer.value) TextButton({ secrets = !secrets }) { Text(if (secrets) tr(R.string.hide_secrets) else tr(R.string.show_secrets)) }
         }
         SelectionContainer {
             // By lines, since it can be huge.

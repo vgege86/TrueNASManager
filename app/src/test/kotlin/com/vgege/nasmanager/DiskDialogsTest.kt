@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "es", application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class DiskDialogsTest {
     @get:Rule
     val compose = createComposeRule()

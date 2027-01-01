@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.form.Field
 import com.vgege.nasmanager.core.form.FieldType
 import com.vgege.nasmanager.core.form.Option
@@ -49,6 +50,7 @@ import com.vgege.nasmanager.core.form.typed
 import com.vgege.nasmanager.core.form.variantOf
 import com.vgege.nasmanager.core.form.visible
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -98,7 +100,7 @@ private fun Frame(field: Field, value: JsonElement?, onChange: (JsonElement?) ->
     val optional = !field.required || field.nullable
     if (value == null && field.type !is FieldType.OneOf) {
         Column {
-            TextButton({ onChange(field.start()) }) { Text("Añadir «${field.label}»") }
+            TextButton({ onChange(field.start()) }) { Text(tr(R.string.add_x, field.label)) }
             Help(field.help)
         }
         return
@@ -107,7 +109,7 @@ private fun Frame(field: Field, value: JsonElement?, onChange: (JsonElement?) ->
         Column(Modifier.padding(12.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(field.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                if (optional && value != null) TextButton({ onChange(null) }) { Text("Quitar") }
+                if (optional && value != null) TextButton({ onChange(null) }) { Text(tr(R.string.remove)) }
             }
             Help(field.help)
             content()
@@ -167,12 +169,12 @@ private fun TextEditor(field: Field, value: JsonElement?, context: FormContext, 
             ),
             trailingIcon = when {
                 locked -> null
-                path -> ({ TextButton({ picking = true }) { Text("Elegir") } })
-                field.secret && !multiline && text.isNotEmpty() && text != REDACTED -> ({ TextButton({ shown = !shown }) { Text(if (shown) "Ocultar" else "Ver") } })
+                path -> ({ TextButton({ picking = true }) { Text(tr(R.string.choose)) } })
+                field.secret && !multiline && text.isNotEmpty() && text != REDACTED -> ({ TextButton({ shown = !shown }) { Text(if (shown) tr(R.string.hide) else tr(R.string.show)) } })
                 else -> null
             },
         )
-        if (locked) Help("No se puede cambiar una vez creado. ${field.help}") else Help(field.help)
+        if (locked) Help(tr(R.string.it_cant_be_changed_once_created, field.help)) else Help(field.help)
     }
     if (picking) FolderPicker(text, context.folders, { picking = false }) { onChange(JsonPrimitive(it)) }
 }
@@ -192,15 +194,15 @@ private fun OptionEditor(
                 chosen?.label ?: (value as? JsonPrimitive)?.content.orEmpty(), {}, Modifier.fillMaxWidth(),
                 readOnly = true, singleLine = true, enabled = !locked, label = { Text(label(field)) }, isError = problem != null,
                 supportingText = problem?.let { { Text(it) } },
-                placeholder = { Text("Sin elegir") },
+                placeholder = { Text(tr(R.string.not_chosen)) },
                 trailingIcon = { Text("▾") },
             )
-            if (!locked) Box(Modifier.matchParentSize().clickable(onClickLabel = "Elegir ${field.label}", role = Role.DropdownList) { open = true })
+            if (!locked) Box(Modifier.matchParentSize().clickable(onClickLabel = tr(R.string.choose_x, field.label), role = Role.DropdownList) { open = true })
         }
         Help(field.help)
     }
     if (open) {
-        PickDialog(field.label, listOf<Option?>(null).filter { nothing } + options, { it?.label ?: "Sin elegir" }, { open = false }) { onChange(it?.value) }
+        PickDialog(field.label, listOf<Option?>(null).filter { nothing } + options, { it?.label ?: tr(R.string.not_chosen) }, { open = false }) { onChange(it?.value) }
     }
 }
 
@@ -221,13 +223,13 @@ fun <T> PickDialog(title: String, options: List<T>, name: (T) -> String, onDismi
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 
 @Composable
 fun SearchField(text: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    text, onChange, modifier.fillMaxWidth(), label = { Text("Buscar") }, singleLine = true,
+    text, onChange, modifier.fillMaxWidth(), label = { Text(tr(R.string.search)) }, singleLine = true,
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
 )
 
@@ -252,7 +254,7 @@ private fun FlagEditor(field: Field, value: JsonElement?, locked: Boolean, onCha
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             TriStateCheckbox(state, null, enabled = !locked)
-            Text(field.label + if (on == null) " (sin indicar)" else "")
+            Text(field.label + if (on == null) " " + tr(R.string.not_set) else "")
         }
         Help(field.help)
     }
@@ -260,7 +262,7 @@ private fun FlagEditor(field: Field, value: JsonElement?, locked: Boolean, onCha
 
 @Composable
 private fun ItemsEditor(field: Field, type: FieldType.Items, list: JsonArray, context: FormContext, onChange: (JsonElement?) -> Unit) {
-    if (list.isEmpty()) Text("Ninguno", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (list.isEmpty()) Text(tr(R.string.none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     list.forEachIndexed { index, item ->
         Column {
             FieldEditor(type.item.takeIf { it.label != field.label } ?: type.item.named("${field.label} ${index + 1}"), item, context) { changed ->
@@ -268,13 +270,13 @@ private fun ItemsEditor(field: Field, type: FieldType.Items, list: JsonArray, co
                 onChange(JsonArray(list.toMutableList().also { it[index] = changed ?: JsonPrimitive("") }))
             }
             TextButton({ onChange(JsonArray(list.filterIndexed { other, _ -> other != index })) }, Modifier.align(Alignment.End)) {
-                Text("Quitar este", color = Status.bad)
+                Text(tr(R.string.remove_this_one), color = Status.bad)
             }
         }
     }
     val problem = if (list.size !in type.size && context.strict) field.problems(list).firstOrNull()?.message else null
     if (problem != null) Text(problem, color = Status.bad, style = MaterialTheme.typography.bodySmall)
-    if (list.size < type.size.last) TextButton({ onChange(JsonArray(list + type.newItem())) }) { Text("Añadir") }
+    if (list.size < type.size.last) TextButton({ onChange(JsonArray(list + type.newItem())) }) { Text(tr(R.string.add)) }
 }
 
 private fun Field.named(label: String) = Field(name, label, type, help, required, default, nullable, hidden, fixed, secret, showIf)
@@ -285,17 +287,17 @@ private fun VariantEditor(field: Field, type: FieldType.OneOf, value: JsonElemen
     // Remembered for when what is typed so far does not say which it is.
     var picked by remember { mutableIntStateOf(-1) }
     val index = current.takeIf { it >= 0 } ?: picked
-    Choice("Tipo", type.variants.getOrNull(index), type.variants, { it.label }) { variant ->
+    Choice(tr(R.string.type), type.variants.getOrNull(index), type.variants, { it.title }) { variant ->
         picked = type.variants.indexOf(variant)
         if (picked != current) onChange(variant.start())
     }
-    if (index < 0 && field.required && context.strict) Text("Elige una de las formas", color = Status.bad, style = MaterialTheme.typography.bodySmall)
+    if (index < 0 && field.required && context.strict) Text(tr(R.string.choose_one_of_the_forms), color = Status.bad, style = MaterialTheme.typography.bodySmall)
     val variant = type.variants.getOrNull(index) ?: return
     val shape = variant.type
     if (shape is FieldType.Group) {
         GroupEditor(shape.fields, value as? JsonObject ?: JsonObject(emptyMap()), context, onChange)
     } else {
-        FieldEditor(variant.named("Valor"), value, context, onChange)
+        FieldEditor(variant.named(tr(R.string.value)), value, context, onChange)
     }
 }
 
@@ -310,13 +312,13 @@ private fun FolderPicker(current: String, folders: suspend (String) -> Section<L
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Elige una carpeta") },
+        title = { Text(tr(R.string.choose_a_folder)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(path, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
-                if (path != ROOT) TextButton({ path = path.substringBeforeLast('/') }) { Text("Subir un nivel") }
+                if (path != ROOT) TextButton({ path = path.substringBeforeLast('/') }) { Text(tr(R.string.up_one_level)) }
                 SectionContent(section) { list ->
-                    if (list.isEmpty()) Text("No tiene carpetas dentro", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (list.isEmpty()) Text(tr(R.string.it_has_no_folders_inside), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(list) { Text(it, Modifier.fillMaxWidth().clickable { path = "$path/$it" }.padding(vertical = 12.dp)) }
                     }
@@ -324,8 +326,8 @@ private fun FolderPicker(current: String, folders: suspend (String) -> Section<L
             }
         },
         // The pools themselves are inside this one, which is part of TrueNAS and not of the user.
-        confirmButton = { TextButton({ onDismiss(); onPick(path) }, enabled = path != ROOT) { Text("Usar esta") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton({ onDismiss(); onPick(path) }, enabled = path != ROOT) { Text(tr(R.string.use_this_one)) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 

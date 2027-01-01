@@ -3,6 +3,7 @@ package com.vgege.nasmanager.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,12 +75,12 @@ import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
+import com.vgege.nasmanager.data.beforeUpdating
 import com.vgege.nasmanager.data.composeDraft
 import com.vgege.nasmanager.data.configureDraft
 import com.vgege.nasmanager.data.installDraft
 import com.vgege.nasmanager.data.methodDraft
 import com.vgege.nasmanager.data.updateDraft
-import com.vgege.nasmanager.data.beforeUpdating
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.discard
@@ -87,17 +88,22 @@ import com.vgege.nasmanager.files.view
 import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshManager
 import com.vgege.nasmanager.ssh.TerminalSession
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-enum class Tab(val label: String, @DrawableRes val icon: Int) {
-    Dashboard("Panel", R.drawable.ic_dashboard),
-    Apps("Apps", R.drawable.ic_apps),
-    Storage("Discos", R.drawable.ic_storage),
-    Console("Consola", R.drawable.ic_terminal),
-    More("Más", R.drawable.ic_more),
+enum class Tab(@StringRes private val title: Int, @DrawableRes val icon: Int) {
+    Dashboard(R.string.dashboard, R.drawable.ic_dashboard),
+    Apps(R.string.apps, R.drawable.ic_apps),
+    Storage(R.string.disks, R.drawable.ic_storage),
+    Console(R.string.console, R.drawable.ic_terminal),
+    More(R.string.more, R.drawable.ic_more),
+    ;
+
+    val label get() = tr(title)
 }
 
 private const val NEW = "new"
@@ -109,7 +115,6 @@ fun Root(
     files: FileManager,
     documents: Documents,
     model: NasViewModel,
-    onToggleLock: () -> Unit,
     onConsoleOpened: () -> Unit,
     onCopy: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -118,13 +123,18 @@ fun Root(
     onAlertsOpened: () -> Unit,
     incoming: List<Uri>,
     onPlaced: () -> Unit,
-    onExport: () -> Unit,
     onImport: () -> Unit,
+    settings: @Composable (onBack: () -> Unit) -> Unit,
 ) {
     val app by store.state.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var inSettings by rememberSaveable { mutableStateOf(false) }
     val server = app.selected
 
+    if (server == null && inSettings) {
+        settings { inSettings = false }
+        return
+    }
     if (server == null || editing != null) {
         val target = app.servers.find { it.id == editing }
         BackHandler(server != null) { editing = null }
@@ -151,6 +161,7 @@ fun Root(
                 editing = null
             },
             onImport = onImport,
+            onSettings = { inSettings = true },
         )
         return
     }
@@ -170,6 +181,7 @@ fun Root(
 
     if (openAlerts) {
         LaunchedEffect(Unit) {
+            inSettings = false
             tab = Tab.More
             more = MoreItem.Alerts
             onAlertsOpened()
@@ -179,6 +191,7 @@ fun Root(
     if (incoming.isNotEmpty()) {
         LaunchedEffect(incoming, server.id) {
             model.openService(null)
+            inSettings = false
             tab = Tab.More
             more = MoreItem.Files
         }
@@ -203,6 +216,11 @@ fun Root(
         return
     }
 
+    if (inSettings) {
+        settings { inSettings = false }
+        return
+    }
+
     saved.SaveableStateProvider("main") {
         MainScaffold(
             app = app,
@@ -223,11 +241,9 @@ fun Root(
             },
             onAdd = { editing = NEW },
             onEdit = { editing = server.id },
-            onToggleLock = onToggleLock,
-            onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio pedido desde NAS Manager") } },
-            onShutdown = { model.act("Apagando el NAS…") { shutdown("Apagado pedido desde NAS Manager") } },
-            onExport = onExport,
-            onImport = onImport,
+            onReboot = { model.act(tr(R.string.restarting_the_nas)) { reboot(tr(R.string.restart_requested_from_nas_manager)) } },
+            onShutdown = { model.act(tr(R.string.shutting_down_the_nas)) { shutdown(tr(R.string.shutdown_requested_from_nas_manager)) } },
+            onSettings = { inSettings = true },
         ) {
             if (tab == Tab.Console) {
                 ConsoleScreen(
@@ -237,6 +253,8 @@ fun Root(
                     snippets = app.snippets,
                     onSnippets = { list -> store.update { it.copy(snippets = list) } },
                     onSelect = { console = it },
+                    textSize = app.consoleSize,
+                    keepAwake = app.keepAwake,
                     onOpen = ::openConsole,
                     onClose = ssh::close,
                     onReconnect = ssh::connect,
@@ -251,9 +269,9 @@ fun Root(
                             Tab.Apps -> WorkloadsTab(model, server.readOnly, onOpenUrl, ::openConsole)
                             Tab.Storage -> StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
-                                    model.act("Verificación de $pool iniciada") { startScrub(pool) }
+                                    model.act(tr(R.string.check_of_x_started, pool)) { startScrub(pool) }
                                 } else {
-                                    model.act("Verificación de $pool detenida") { stopScrub(pool) }
+                                    model.act(tr(R.string.check_of_x_stopped, pool)) { stopScrub(pool) }
                                 }
                             }
                             Tab.More -> MoreTab(
@@ -277,7 +295,11 @@ fun Root(
     }
 }
 
-private enum class Workloads(val label: String) { Apps("Apps"), Catalog("Catálogo"), Machines("Máquinas") }
+private enum class Workloads(@StringRes private val title: Int) {
+    Apps(R.string.apps), Catalog(R.string.catalog), Machines(R.string.machines);
+
+    val label get() = tr(title)
+}
 
 /** Apps, those that could be installed, and the machines next to them. */
 @Composable
@@ -302,11 +324,11 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
                 virtualMachines, containers, busy, readOnly,
                 onAction = { machine, action ->
                     val done = when (action) {
-                        MachineAction.Start, MachineAction.Resume -> "${machine.name} está en marcha"
-                        MachineAction.Stop -> "${machine.name} ha recibido la orden de apagarse"
-                        MachineAction.ForceStop -> "${machine.name} se ha apagado"
-                        MachineAction.Restart -> "${machine.name} se ha reiniciado"
-                        MachineAction.Suspend -> "${machine.name} está en pausa"
+                        MachineAction.Start, MachineAction.Resume -> tr(R.string.x_is_running, machine.name)
+                        MachineAction.Stop -> tr(R.string.x_has_been_told_to_shut, machine.name)
+                        MachineAction.ForceStop -> tr(R.string.x_has_been_shut_down, machine.name)
+                        MachineAction.Restart -> tr(R.string.x_has_restarted, machine.name)
+                        MachineAction.Suspend -> tr(R.string.x_is_paused, machine.name)
                     }
                     model.act(done, machineKey(machine)) {
                         when (action) {
@@ -329,11 +351,11 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
                 upgradeSummary = { model.upgradeSummary(it.name) },
                 onAction = { app, action ->
                     val done = when (action) {
-                        AppAction.Start -> "${app.title} está en marcha"
-                        AppAction.Stop -> "${app.title} se ha detenido"
-                        AppAction.Restart -> "${app.title} se ha reiniciado"
-                        AppAction.Redeploy -> "${app.title} se ha desplegado de nuevo"
-                        AppAction.Upgrade -> "${app.title} se ha actualizado"
+                        AppAction.Start -> tr(R.string.x_is_running, app.title)
+                        AppAction.Stop -> tr(R.string.x_has_stopped, app.title)
+                        AppAction.Restart -> tr(R.string.x_has_restarted, app.title)
+                        AppAction.Redeploy -> tr(R.string.x_has_been_redeployed, app.title)
+                        AppAction.Upgrade -> tr(R.string.x_has_been_updated, app.title)
                     }
                     model.act(done, appKey(app.name)) {
                         when (action) {
@@ -348,7 +370,10 @@ private fun WorkloadsTab(model: NasViewModel, readOnly: Boolean, onOpenUrl: (Str
                 onOpenUrl = onOpenUrl,
                 onShell = { app, container -> onConsole(ConsoleTarget(app.title, ShellTarget.App(app.name, container.id))) },
                 onConfigure = { app -> model.prepare(appKey(app.name)) { configureDraft(app.name, app.title, app.custom) } },
-                onDelete = { app, withData -> model.act("${app.title} se ha borrado", appKey(app.name)) { deleteApp(app.name, withData) } },
+                onDelete = { app, withData -> model.act(tr(R.string.x_has_been_deleted, app.title), appKey(app.name)) { deleteApp(app.name, withData) } },
+                onUpgradeAll = { chosen ->
+                    model.act(trn(R.plurals.apps_updated, chosen.size, chosen.size), chosen.map { appKey(it.name) }.toSet()) { upgradeApps(chosen.map { it.name }) }
+                },
             )
         }
     }
@@ -380,8 +405,8 @@ private fun MoreTab(
         when (item) {
             MoreItem.Alerts -> AlertsScreen(
                 data, readOnly, server.notify, onNotify,
-                onDismissAlert = { alert -> model.act("Alerta descartada") { dismissAlert(alert.uuid) } },
-                onRestore = { alert -> model.act("Alerta recuperada") { restoreAlert(alert.uuid) } },
+                onDismissAlert = { alert -> model.act(tr(R.string.alert_dismissed)) { dismissAlert(alert.uuid) } },
+                onRestore = { alert -> model.act(tr(R.string.alert_restored)) { restoreAlert(alert.uuid) } },
             )
             MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
             MoreItem.Datasets -> {
@@ -396,7 +421,7 @@ private fun MoreTab(
                 val context = LocalContext.current.applicationContext
                 ConfigScreen(CONFIG_KEY in busy) { secrets ->
                     documents.create(configFileName(server.name, data.info.value?.version, secrets, LocalDate.now())) { uri ->
-                        model.actOnReturn("Configuración guardada", CONFIG_KEY, { context.discard(uri) }) {
+                        model.actOnReturn(tr(R.string.configuration_saved), CONFIG_KEY, { context.discard(uri) }) {
                             (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { saveConfig(secrets, it) }
                         }
                     }
@@ -416,7 +441,7 @@ private fun MoreTab(
                             documents.create(configFileName(server.name, data.info.value?.version, true, LocalDate.now())) { uri ->
                                 var saved = false
                                 // Once it is whole it stays, even if updating fails.
-                                model.actOnReturn("Configuración guardada y actualización en marcha", UPDATE_KEY, { if (!saved) context.discard(uri) }) {
+                                model.actOnReturn(tr(R.string.configuration_saved_and_update_under_way), UPDATE_KEY, { if (!saved) context.discard(uri) }) {
                                     beforeUpdating {
                                         (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { saveConfig(true, it) }
                                     }
@@ -425,10 +450,10 @@ private fun MoreTab(
                                 }
                             }
                         } else {
-                            model.act("Actualización en marcha", UPDATE_KEY) { installUpdate(reboot, accepted) }
+                            model.act(tr(R.string.update_under_way), UPDATE_KEY) { installUpdate(reboot, accepted) }
                         }
                     },
-                    onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio tras actualizar, pedido desde NAS Manager") } },
+                    onReboot = { model.act(tr(R.string.restarting_the_nas)) { reboot(tr(R.string.restart_after_updating_requested_from_nas)) } },
                     onCheck = model::refresh,
                     onOpenUrl = onOpenUrl,
                 )
@@ -455,23 +480,25 @@ private fun MoreTab(
             }
             MoreItem.Network -> {
                 val network by model.network.collectAsStateWithLifecycle()
-                NetworkScreen(network, busy, readOnly) { old, new -> model.act("Red actualizada", NETWORK_KEY) { updateNetwork(old, new) } }
+                NetworkScreen(network, busy, readOnly) { old, new -> model.act(tr(R.string.network_updated), NETWORK_KEY) { updateNetwork(old, new) } }
             }
             MoreItem.Services -> {
                 val services by model.services.collectAsStateWithLifecycle()
                 ServicesScreen(
                     services, busy, readOnly,
                     onControl = { service, action ->
+                        val name = serviceName(service.service)
                         val done = when (action) {
-                            ServiceAction.START -> "iniciado"
-                            ServiceAction.STOP -> "detenido"
-                            ServiceAction.RESTART -> "reiniciado"
+                            ServiceAction.START -> tr(R.string.x_started, name)
+                            ServiceAction.STOP -> tr(R.string.x_stopped_x_detenido, name)
+                            ServiceAction.RESTART -> tr(R.string.x_restarted, name)
                         }
-                        model.act("${serviceName(service.service)} $done", serviceKey(service)) { controlService(service.service, action) }
+                        model.act(done, serviceKey(service)) { controlService(service.service, action) }
                     },
                     onAutostart = { service, enable ->
-                        val done = if (enable) "arrancará con el NAS" else "ya no arrancará con el NAS"
-                        model.act("${serviceName(service.service)} $done", serviceKey(service)) { setServiceAutostart(service, enable) }
+                        val name = serviceName(service.service)
+                        val done = if (enable) tr(R.string.x_will_start_with_the_nas, name) else tr(R.string.x_will_no_longer_start_with, name)
+                        model.act(done, serviceKey(service)) { setServiceAutostart(service, enable) }
                     },
                 )
             }
@@ -494,7 +521,7 @@ private fun MoreTab(
             }
             MoreItem.Jobs -> {
                 val jobs by model.jobs.collectAsStateWithLifecycle()
-                JobsScreen(jobs, readOnly) { job -> model.act("Tarea cancelada") { abortJob(job.id) } }
+                JobsScreen(jobs, readOnly) { job -> model.act(tr(R.string.task_cancelled)) { abortJob(job.id) } }
             }
         }
     }
@@ -508,52 +535,52 @@ private class ModelServiceActions(private val model: NasViewModel, private val s
         model.openForm(updateDraft(method, id, if (id == null) service.name else entryTitle(current), current) ?: methodDraft(method))
 
     override fun delete(method: ApiMethod, id: JsonElement, title: String) =
-        model.act("«$title» borrado", "${service.name}:$title") { callMethod(method, listOf(id)) }
+        model.act(tr(R.string.x_deleted, title), "${service.name}:$title") { callMethod(method, listOf(id)) }
 }
 
 private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
     override fun free() = model.freeDisks()
 
     override fun replace(pool: Pool, old: Vdev, new: FreeDisk) =
-        model.act("${new.name} ya está en ${pool.name}. Ahora se copian los datos", poolKey(pool)) { replaceDisk(pool, old, new) }
+        model.act(tr(R.string.x_is_now_in_x_the, new.name, pool.name), poolKey(pool)) { replaceDisk(pool, old, new) }
 
-    override fun offline(pool: Pool, disk: Vdev) = model.act("${disk.disk ?: "El disco"} retirado de ${pool.name}", poolKey(pool)) { offlineDisk(pool, disk) }
-    override fun online(pool: Pool, disk: Vdev) = model.act("${disk.disk ?: "El disco"} activado", poolKey(pool)) { onlineDisk(pool, disk) }
+    override fun offline(pool: Pool, disk: Vdev) = model.act(tr(R.string.x_taken_out_of_x, disk.disk ?: tr(R.string.the_disk), pool.name), poolKey(pool)) { offlineDisk(pool, disk) }
+    override fun online(pool: Pool, disk: Vdev) = model.act(tr(R.string.x_is_back_online, disk.disk ?: tr(R.string.the_disk)), poolKey(pool)) { onlineDisk(pool, disk) }
 }
 
 private class ModelDatasetActions(private val model: NasViewModel) : DatasetActions {
     override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) =
-        model.act("$name creado", "dataset:new") { createDataset(name, purpose, quota, compression) }
+        model.act(tr(R.string.x_created, name), "dataset:new") { createDataset(name, purpose, quota, compression) }
 
     override fun update(dataset: Dataset, quota: Long?, compression: String?) =
-        model.act("${dataset.id} actualizado", datasetKey(dataset.id)) { updateDataset(dataset, quota, compression) }
+        model.act(tr(R.string.x_updated, dataset.id), datasetKey(dataset.id)) { updateDataset(dataset, quota, compression) }
 
-    override fun delete(dataset: Dataset) = model.act("${dataset.id} borrado", datasetKey(dataset.id)) { deleteDataset(dataset) }
+    override fun delete(dataset: Dataset) = model.act(tr(R.string.x_deleted_x_borrado, dataset.id), datasetKey(dataset.id)) { deleteDataset(dataset) }
 
     override fun dependents(dataset: Dataset) = model.dependents(dataset)
 }
 
 private class ModelSnapshotActions(private val model: NasViewModel) : SnapshotActions {
     override fun create(dataset: String, name: String, recursive: Boolean) =
-        model.act("Snapshot creado", snapshotKey(dataset)) { createSnapshot(dataset, name, recursive) }
+        model.act(tr(R.string.snapshot_created), snapshotKey(dataset)) { createSnapshot(dataset, name, recursive) }
 
     override fun rollback(snapshot: Snapshot, destroyNewer: Boolean) =
-        model.act("${snapshot.dataset} restaurado", snapshotKey(snapshot.dataset)) { rollbackSnapshot(snapshot.id, destroyNewer) }
+        model.act(tr(R.string.x_restored, snapshot.dataset), snapshotKey(snapshot.dataset)) { rollbackSnapshot(snapshot.id, destroyNewer) }
 
     override fun delete(snapshot: Snapshot) =
-        model.act("Snapshot borrado", snapshotKey(snapshot.dataset)) { deleteSnapshot(snapshot.id) }
+        model.act(tr(R.string.snapshot_deleted), snapshotKey(snapshot.dataset)) { deleteSnapshot(snapshot.id) }
 
     override fun clone(snapshot: Snapshot, newDataset: String) =
-        model.act("Copiado en $newDataset", snapshotKey(snapshot.dataset)) { cloneSnapshot(snapshot.id, newDataset) }
+        model.act(tr(R.string.copied_to_x, newDataset), snapshotKey(snapshot.dataset)) { cloneSnapshot(snapshot.id, newDataset) }
 }
 
 private class ModelShareActions(private val model: NasViewModel) : ShareActions {
     override fun enable(share: Share, enable: Boolean) =
-        model.act("${share.name} ${if (enable) "activada" else "desactivada"}", shareKey(share)) { setShareEnabled(share, enable) }
+        model.act(if (enable) tr(R.string.x_enabled, share.name) else tr(R.string.x_disabled, share.name), shareKey(share)) { setShareEnabled(share, enable) }
 
-    override fun delete(share: Share) = model.act("${share.name} ya no se comparte", shareKey(share)) { deleteShare(share) }
+    override fun delete(share: Share) = model.act(tr(R.string.x_is_no_longer_shared, share.name), shareKey(share)) { deleteShare(share) }
 
-    override fun create(share: NewShare) = model.act("Carpeta compartida", newShareKey(share.kind)) {
+    override fun create(share: NewShare) = model.act(tr(R.string.shared_folder), newShareKey(share.kind)) {
         val path = share.path ?: createDataset(share.dataset, share.kind)
         when (share.kind) {
             ShareKind.SMB -> createSmbShare(share.name, path)
@@ -562,41 +589,41 @@ private class ModelShareActions(private val model: NasViewModel) : ShareActions 
     }
 
     override fun startService(service: NasService) =
-        model.act("${serviceName(service.service)} iniciado", serviceKey(service)) { controlService(service.service, ServiceAction.START) }
+        model.act(tr(R.string.x_started, serviceName(service.service)), serviceKey(service)) { controlService(service.service, ServiceAction.START) }
 }
 
 private class ModelUserActions(private val model: NasViewModel) : UserActions {
     override fun create(username: String, fullName: String, password: String, smb: Boolean) =
-        model.act("Usuario $username creado", "user:new") { createUser(username, fullName, password, smb) }
+        model.act(tr(R.string.user_x_created, username), "user:new") { createUser(username, fullName, password, smb) }
 
     override fun setPassword(user: NasUser, password: String) =
-        model.act("Contraseña de ${user.username} cambiada", userKey(user)) { setPassword(user, password) }
+        model.act(tr(R.string.password_of_x_changed, user.username), userKey(user)) { setPassword(user, password) }
 
     override fun setLocked(user: NasUser, locked: Boolean) =
-        model.act("${user.username} ${if (locked) "bloqueado" else "desbloqueado"}", userKey(user)) { setUserLocked(user, locked) }
+        model.act(if (locked) tr(R.string.x_locked, user.username) else tr(R.string.x_unlocked, user.username), userKey(user)) { setUserLocked(user, locked) }
 
     override fun setGroups(user: NasUser, groups: Set<Long>) =
-        model.act("Grupos de ${user.username} guardados", userKey(user)) { setUserGroups(user, groups) }
+        model.act(tr(R.string.groups_of_x_saved, user.username), userKey(user)) { setUserGroups(user, groups) }
 
-    override fun delete(user: NasUser) = model.act("${user.username} eliminado", userKey(user)) { deleteUser(user) }
+    override fun delete(user: NasUser) = model.act(tr(R.string.x_deleted_x_eliminado, user.username), userKey(user)) { deleteUser(user) }
 
-    override fun createGroup(name: String) = model.act("Grupo $name creado", "group:new") { createGroup(name) }
+    override fun createGroup(name: String) = model.act(tr(R.string.group_x_created, name), "group:new") { createGroup(name) }
 
-    override fun deleteGroup(group: NasGroup) = model.act("Grupo ${group.name} eliminado", groupKey(group)) { deleteGroup(group) }
+    override fun deleteGroup(group: NasGroup) = model.act(tr(R.string.group_x_deleted, group.name), groupKey(group)) { deleteGroup(group) }
 }
 
 private class ModelBackupActions(private val model: NasViewModel) : BackupActions {
     override fun run(task: BackupTask) =
-        model.act(if (task.kind == BackupKind.SNAPSHOT) "Snapshot pedido" else "Copia en marcha", backupKey(task)) { runBackup(task) }
+        model.act(if (task.kind == BackupKind.SNAPSHOT) tr(R.string.snapshot_requested) else tr(R.string.backup_under_way), backupKey(task)) { runBackup(task) }
 
-    override fun stop(task: BackupTask, job: Long) = model.act("Copia detenida", backupKey(task)) { abortJob(job) }
+    override fun stop(task: BackupTask, job: Long) = model.act(tr(R.string.backup_stopped), backupKey(task)) { abortJob(job) }
 
     override fun enable(task: BackupTask, enable: Boolean) =
-        model.act("«${task.name}» ${if (enable) "reanudada" else "pausada"}", backupKey(task)) { setBackupEnabled(task, enable) }
+        model.act(if (enable) tr(R.string.x_resumed, task.name) else tr(R.string.x_paused, task.name), backupKey(task)) { setBackupEnabled(task, enable) }
 
-    override fun delete(task: BackupTask) = model.act("«${task.name}» eliminada", backupKey(task)) { deleteBackup(task) }
+    override fun delete(task: BackupTask) = model.act(tr(R.string.x_deleted_x_eliminada, task.name), backupKey(task)) { deleteBackup(task) }
 
-    override fun plan(plan: SnapshotPlan) = model.act("Snapshots programados", "backup:new") { createSnapshotTask(plan) }
+    override fun plan(plan: SnapshotPlan) = model.act(tr(R.string.snapshots_scheduled), "backup:new") { createSnapshotTask(plan) }
 }
 
 private enum class Power { Reboot, Shutdown }
@@ -613,11 +640,9 @@ fun MainScaffold(
     onSelect: (String) -> Unit,
     onAdd: () -> Unit,
     onEdit: () -> Unit,
-    onToggleLock: () -> Unit,
     onReboot: () -> Unit,
     onShutdown: () -> Unit,
-    onExport: () -> Unit = {},
-    onImport: () -> Unit = {},
+    onSettings: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var serverMenu by remember { mutableStateOf(false) }
@@ -631,30 +656,25 @@ fun MainScaffold(
                 title = {
                     Row(Modifier.clickable { serverMenu = true }, verticalAlignment = Alignment.CenterVertically) {
                         Text(server.name, maxLines = 1)
-                        Icon(painterResource(R.drawable.ic_expand), "Cambiar de NAS")
+                        Icon(painterResource(R.drawable.ic_expand), tr(R.string.switch_nas))
                         DropdownMenu(serverMenu, { serverMenu = false }) {
                             app.servers.forEach {
                                 DropdownMenuItem({ Text(it.name) }, { serverMenu = false; onSelect(it.id) })
                             }
-                            DropdownMenuItem({ Text("Añadir otro NAS") }, { serverMenu = false; onAdd() })
+                            DropdownMenuItem({ Text(tr(R.string.add_another_nas)) }, { serverMenu = false; onAdd() })
                         }
                     }
                 },
                 actions = {
                     Box {
-                        IconAction(R.drawable.ic_more, "Más opciones") { optionsMenu = true }
+                        IconAction(R.drawable.ic_more, tr(R.string.more_options)) { optionsMenu = true }
                         DropdownMenu(optionsMenu, { optionsMenu = false }) {
-                            DropdownMenuItem({ Text("Editar este NAS") }, { optionsMenu = false; onEdit() })
-                            DropdownMenuItem(
-                                { Text(if (app.lock) "Quitar bloqueo con huella" else "Bloquear la app con huella") },
-                                { optionsMenu = false; onToggleLock() },
-                            )
-                            DropdownMenuItem({ Text("Exportar los NAS") }, { optionsMenu = false; onExport() })
-                            DropdownMenuItem({ Text("Importar NAS") }, { optionsMenu = false; onImport() })
+                            DropdownMenuItem({ Text(tr(R.string.edit_this_nas)) }, { optionsMenu = false; onEdit() })
+                            DropdownMenuItem({ Text(tr(R.string.settings_of_the_app)) }, { optionsMenu = false; onSettings() })
                             if (state is NasState.Ready && !server.readOnly) {
-                                DropdownMenuItem({ Text("Reiniciar el NAS") }, { optionsMenu = false; power = Power.Reboot })
+                                DropdownMenuItem({ Text(tr(R.string.restart_the_nas)) }, { optionsMenu = false; power = Power.Reboot })
                                 DropdownMenuItem(
-                                    { Text("Apagar el NAS", color = Status.bad) },
+                                    { Text(tr(R.string.shut_down_the_nas), color = Status.bad) },
                                     { optionsMenu = false; power = Power.Shutdown },
                                 )
                             }
@@ -686,14 +706,14 @@ fun MainScaffold(
 
     when (power) {
         Power.Reboot -> Confirm(
-            "Reiniciar ${server.name}",
-            "Se cortarán las copias, las apps y las conexiones en curso. Tardará unos minutos en volver.",
-            "Reiniciar", dangerous = true, onDismiss = { power = null }, onConfirm = onReboot,
+            tr(R.string.restart_x, server.name),
+            tr(R.string.backups_apps_and_connections_in_progress),
+            tr(R.string.restart), dangerous = true, onDismiss = { power = null }, onConfirm = onReboot,
         )
         Power.Shutdown -> Confirm(
-            "Apagar ${server.name}",
-            "Desde la app no podrás volver a encenderlo: tendrás que hacerlo en el propio equipo.",
-            "Apagar", dangerous = true, onDismiss = { power = null }, onConfirm = onShutdown,
+            tr(R.string.shut_down_x, server.name),
+            tr(R.string.you_wont_be_able_to_turn),
+            tr(R.string.shut_down), dangerous = true, onDismiss = { power = null }, onConfirm = onShutdown,
         )
         null -> Unit
     }
@@ -715,39 +735,36 @@ fun ConnectedContent(
             Text(state.message, textAlign = TextAlign.Center)
             if (state.retrying) {
                 Text(
-                    "Se reintentará automáticamente",
+                    tr(R.string.it_will_try_again_automatically),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(onRetry) { Text("Reintentar ahora") }
-            OutlinedButton(onEdit) { Text("Revisar los datos") }
+            Button(onRetry) { Text(tr(R.string.try_again_now)) }
+            OutlinedButton(onEdit) { Text(tr(R.string.check_the_details)) }
             // After being refused it is clearly on.
-            if (onWake != null && state.retrying) OutlinedButton(onWake) { Text("Encender el NAS") }
+            if (onWake != null && state.retrying) OutlinedButton(onWake) { Text(tr(R.string.turn_on_the_nas)) }
         }
         is NasState.Untrusted -> Centered {
             Text(
-                if (state.changed) "El certificado del NAS ha cambiado" else "Certificado sin verificar",
+                if (state.changed) tr(R.string.the_certificate_of_the_nas_has_changed) else tr(R.string.unverified_certificate),
                 style = MaterialTheme.typography.titleMedium,
                 color = if (state.changed) Status.bad else Color.Unspecified,
             )
             Text(
                 if (state.changed) {
-                    "Es normal si lo has renovado o has reinstalado TrueNAS. Si no, puede que alguien esté " +
-                        "suplantando a tu NAS: no lo aceptes."
+                    tr(R.string.this_is_normal_if_you_have)
                 } else {
-                    "Es lo habitual en TrueNAS, que crea su propio certificado. Acéptalo solo si estás en tu red " +
-                        "de casa; a partir de ahora la app exigirá siempre este mismo."
+                    tr(R.string.this_is_usual_in_truenas_which)
                 },
                 textAlign = TextAlign.Center,
             )
             Text(
-                "SHA-256\n${state.certificate.sha256}\n\n${state.certificate.subject}\n" +
-                    "Caduca: ${date(state.certificate.notAfterMillis)}",
+                listOf("SHA-256", state.certificate.sha256, "", state.certificate.subject, tr(R.string.expires_x, date(state.certificate.notAfterMillis))).joinToString("\n"),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
             )
-            Button({ onTrust(state.certificate.sha256) }) { Text("Aceptar este certificado") }
+            Button({ onTrust(state.certificate.sha256) }) { Text(tr(R.string.accept_this_certificate)) }
         }
     }
 }

@@ -37,6 +37,7 @@ import com.vgege.nasmanager.core.rpc.ServerAddress
 import com.vgege.nasmanager.core.ssh.SshKeys
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SshConfig
+import com.vgege.nasmanager.tr
 
 /**
  * The state is deliberately not saved across process death: that would write the API key and the
@@ -51,6 +52,7 @@ fun ServerFormScreen(
     onDelete: () -> Unit,
     onSave: (Server) -> Unit,
     onImport: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     var address by remember {
         mutableStateOf(server?.let { if (it.port == 443) it.host else hostAndPort(it.host, it.port) }.orEmpty())
@@ -70,8 +72,10 @@ fun ServerFormScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (server == null) "Añadir NAS" else "Editar NAS") },
-                navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, "Volver", onBack) },
+                title = { Text(if (server == null) tr(R.string.add_nas) else tr(R.string.edit_nas)) },
+                navigationIcon = { if (onBack != null) IconAction(R.drawable.ic_back, tr(R.string.back), onBack) },
+                // With a NAS, they are in the menu.
+                actions = { if (onBack == null) IconAction(R.drawable.ic_tune, tr(R.string.settings_of_the_app), onSettings) },
             )
         },
     ) { padding ->
@@ -81,59 +85,58 @@ fun ServerFormScreen(
         ) {
             // With another NAS already here, it is in the menu.
             if (onBack == null) {
-                OutlinedButton(onImport, Modifier.fillMaxWidth()) { Text("Importar desde una copia") }
+                OutlinedButton(onImport, Modifier.fillMaxWidth()) { Text(tr(R.string.import_from_a_backup)) }
             }
             Field(
-                "Dirección", address, { address = it }, KeyboardType.Uri,
+                tr(R.string.address), address, { address = it }, KeyboardType.Uri,
                 hint = when {
                     address.trim().startsWith("http://", ignoreCase = true) ->
-                        "Tiene que ser https: TrueNAS anula las claves API que viajan sin cifrar"
-                    address.isNotBlank() && parsed == null -> "Dirección no válida"
-                    else -> "Por ejemplo 192.168.1.50 o nas.local:444"
+                        tr(R.string.it_has_to_be_https_truenas)
+                    address.isNotBlank() && parsed == null -> tr(R.string.invalid_address)
+                    else -> tr(R.string.for_example_192_168_1_50)
                 },
                 error = address.isNotBlank() && parsed == null,
             )
-            Field("Nombre (opcional)", name, { name = it })
-            Field("Usuario de TrueNAS", username, { username = it })
+            Field(tr(R.string.name_optional), name, { name = it })
+            Field(tr(R.string.truenas_user), username, { username = it })
             Field(
-                "Clave API", apiKey, { apiKey = it.trim() }, secret = true,
-                hint = "En la web de TrueNAS: menú de tu usuario → My API Keys → Add",
+                tr(R.string.api_key), apiKey, { apiKey = it.trim() }, secret = true,
+                hint = tr(R.string.in_the_truenas_web_interface_your),
             )
             Toggle(
-                "Solo lectura",
-                "Impide cualquier cambio desde la app y bloquea la consola",
+                tr(R.string.read_only),
+                tr(R.string.prevents_any_change_from_the_app),
                 readOnly,
             ) { readOnly = it }
 
             HorizontalDivider()
-            Text("Consola SSH (opcional)", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.ssh_console_optional), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Activa antes el servicio SSH en TrueNAS: System → Services.",
+                tr(R.string.first_turn_on_the_ssh_service),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Field("Usuario SSH", ssh.username, { ssh = ssh.copy(username = it.trim()) })
-            Field("Puerto SSH", sshPort, { sshPort = it.trim() }, KeyboardType.Number, error = port == null)
+            Field(tr(R.string.ssh_user), ssh.username, { ssh = ssh.copy(username = it.trim()) })
+            Field(tr(R.string.ssh_port), sshPort, { sshPort = it.trim() }, KeyboardType.Number, error = port == null)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!ssh.useKey, { ssh = ssh.copy(useKey = false) }, { Text("Contraseña") })
-                FilterChip(ssh.useKey, { ssh = ssh.copy(useKey = true) }, { Text("Clave SSH") })
+                FilterChip(!ssh.useKey, { ssh = ssh.copy(useKey = false) }, { Text(tr(R.string.password)) })
+                FilterChip(ssh.useKey, { ssh = ssh.copy(useKey = true) }, { Text(tr(R.string.ssh_key)) })
             }
             if (!ssh.useKey) {
-                Field("Contraseña SSH", ssh.password, { ssh = ssh.copy(password = it) }, secret = true)
+                Field(tr(R.string.ssh_password), ssh.password, { ssh = ssh.copy(password = it) }, secret = true)
             } else if (ssh.publicKey.isEmpty()) {
-                Text("Más segura que la contraseña. Se crea en el móvil y la parte privada solo sale de él, cifrada, si exportas los NAS.")
+                Text(tr(R.string.safer_than_the_password_it_is))
                 OutlinedButton(onClick = {
                     val key = SshKeys.generate("nas-manager")
                     ssh = ssh.copy(privateKey = key.privatePem, publicKey = key.publicLine.trim())
-                }) { Text("Crear clave") }
+                }) { Text(tr(R.string.create_key)) }
             } else {
                 Text(
-                    "Copia esta clave pública y pégala en TrueNAS: Credentials → Users → tu usuario → Edit → " +
-                        "Authorized Keys. Después guarda aquí.",
+                    tr(R.string.copy_this_public_key_and_paste),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(ssh.publicKey, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                OutlinedButton(onClick = { onCopy(ssh.publicKey) }) { Text("Copiar clave pública") }
+                OutlinedButton(onClick = { onCopy(ssh.publicKey) }) { Text(tr(R.string.copy_public_key)) }
             }
 
             Button(
@@ -159,19 +162,19 @@ fun ServerFormScreen(
                         ),
                     )
                 },
-            ) { Text("Guardar") }
+            ) { Text(tr(R.string.save)) }
             if (server != null) {
                 OutlinedButton({ deleting = true }, Modifier.fillMaxWidth()) {
-                    Text("Quitar de la app", color = Status.bad)
+                    Text(tr(R.string.remove_from_the_app), color = Status.bad)
                 }
             }
         }
     }
     if (deleting && server != null) {
         Confirm(
-            "Quitar ${server.name}",
-            "Se borran del móvil la dirección y las claves guardadas. En el NAS no cambia nada.",
-            "Quitar", dangerous = true, onDismiss = { deleting = false }, onConfirm = onDelete,
+            tr(R.string.remove_x, server.name),
+            tr(R.string.the_address_and_the_saved_keys),
+            tr(R.string.remove), dangerous = true, onDismiss = { deleting = false }, onConfirm = onDelete,
         )
     }
 }

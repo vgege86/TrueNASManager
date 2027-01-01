@@ -22,12 +22,7 @@ private fun pattern(text: String?) = text?.let { runCatching { Regex(it) }.getOr
 
 private val LONG = Regex("script|certificate|CSR|private_?key|compose_config_string|motd|options_str|smb_options|auxiliary|ssh_key|sshpubkey|text", RegexOption.IGNORE_CASE)
 
-private val FORMATS = mapOf(
-    "uri" to (Regex("^[A-Za-z][A-Za-z0-9+.-]*://\\S+$") to "tiene que ser una dirección completa, como https://ejemplo.com"),
-    "ipaddr" to (Regex("^[0-9A-Fa-f.:]+(/\\d{1,3})?$") to "tiene que ser una dirección IP"),
-    "path" to (Regex("^/") to "tiene que empezar por /"),
-    "hostpath" to (Regex("^/") to "tiene que empezar por /"),
-)
+private val FORMATS = mapOf("uri" to Format.Address, "ipaddr" to Format.Ip, "path" to Format.AbsolutePath, "hostpath" to Format.AbsolutePath)
 
 /** `max_protocol` becomes `Max protocol`. */
 fun readable(name: String) = name.replace('_', ' ').replace('-', ' ').trim().replaceFirstChar(Char::uppercase)
@@ -92,12 +87,9 @@ private fun variantLabel(field: Field, schema: JsonObject): String {
     }
     return when {
         fixed.isNotEmpty() -> fixed.joinToString(" · ")
-        field.type is FieldType.Group -> schema.text("title")?.takeIf { it != field.name } ?: "Objeto"
-        field.type is FieldType.Items -> "Lista"
-        field.type is FieldType.Text -> if (field.type.options.isEmpty()) "Texto" else field.type.options.joinToString(" o ") { it.label }
-        field.type is FieldType.Number -> "Número"
-        field.type == FieldType.Flag -> "Sí o no"
-        else -> "JSON"
+        field.type is FieldType.Group -> schema.text("title")?.takeIf { it != field.name }.orEmpty()
+        field.type is FieldType.Text -> field.type.options.joinToString(" / ") { it.label }
+        else -> ""
     }
 }
 
@@ -171,8 +163,9 @@ fun questionField(question: JsonObject): Field {
             options = options.filter { it.value != JsonNull },
             length = (schema.int("min_length") ?: 0)..(schema.int("max_length") ?: Int.MAX_VALUE),
             // TrueNAS matches these from the start of the text.
-            pattern = pattern(schema.text("valid_chars")?.let { "^(?:$it)" }) ?: FORMATS[kind]?.first,
-            patternHelp = schema.text("valid_chars_error") ?: FORMATS[kind]?.second,
+            pattern = pattern(schema.text("valid_chars")?.let { "^(?:$it)" }),
+            patternHelp = schema.text("valid_chars_error"),
+            format = FORMATS[kind],
             multiline = kind == "text",
             path = kind == "hostpath",
         )

@@ -1,0 +1,3 @@
+* In English and Spanish, following the language of the phone or the one you choose
+* Settings screen: language, theme, temperature unit, console text size and more
+* Update all the apps at once, or only the ones you choose

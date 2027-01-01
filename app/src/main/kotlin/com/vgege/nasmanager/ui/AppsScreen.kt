@@ -3,6 +3,7 @@ package com.vgege.nasmanager.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -28,13 +30,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.AppContainer
 import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import kotlinx.coroutines.flow.Flow
 
 enum class AppAction { Start, Stop, Restart, Redeploy, Upgrade }
+
+private enum class Updating { All, Some }
 
 /** What is chosen from a card and needs something else before happening. */
 private sealed interface AppRequest {
@@ -56,8 +63,10 @@ fun AppsScreen(
     onShell: (NasApp, AppContainer) -> Unit,
     onConfigure: (NasApp) -> Unit,
     onDelete: (NasApp, Boolean) -> Unit,
+    onUpgradeAll: (List<NasApp>) -> Unit,
 ) {
     var deleting by remember { mutableStateOf<NasApp?>(null) }
+    var updating by remember { mutableStateOf<Updating?>(null) }
     var request by remember { mutableStateOf<AppRequest?>(null) }
     var reading by remember { mutableStateOf<Pair<NasApp, AppContainer>?>(null) }
 
@@ -75,7 +84,19 @@ fun AppsScreen(
         }
     }
 
-    ItemList(apps, "No hay apps instaladas. En «Catálogo» puedes elegir una.", key = { it.name }) { app ->
+    // An app that is stopped cannot be updated: TrueNAS refuses.
+    val outdated = if (readOnly) emptyList() else apps.value.orEmpty().filter { it.upgradeAvailable && !it.stopped && !it.changing && appKey(it.name) !in busy }
+    val updates: @Composable () -> Unit = {
+        Panel(title = trn(R.plurals.apps_to_update, outdated.size, outdated.size)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ updating = Updating.All }) { Text(tr(R.string.update_all)) }
+                OutlinedButton({ updating = Updating.Some }) { Text(tr(R.string.choose_which)) }
+            }
+        }
+    }
+
+    // For a single one, its own button is enough.
+    ItemList(apps, tr(R.string.there_are_no_apps_installed_you), key = { it.name }, header = updates.takeIf { outdated.size > 1 }) { app ->
         val working = appKey(app.name) in busy
         ItemCard(
             title = app.title,
@@ -86,32 +107,31 @@ fun AppsScreen(
                 app.changing -> Status.warning
                 else -> MaterialTheme.colorScheme.outline
             },
-            detail = listOfNotNull(app.name.takeIf { it != app.title }, app.version, "personalizada".takeIf { app.custom }).joinToString(" · "),
+            detail = listOfNotNull(app.name.takeIf { it != app.title }, app.version, tr(R.string.custom).takeIf { app.custom }).joinToString(" · "),
             busy = working || app.changing,
             buttons = {
                 app.portals.entries.firstOrNull()?.takeIf { !app.stopped }?.let { portal ->
-                    Button({ onOpenUrl(portal.value) }) { Text("Abrir") }
+                    Button({ onOpenUrl(portal.value) }) { Text(tr(R.string.open)) }
                 }
                 if (!readOnly && !working) {
-                    // An app that is stopped cannot be updated: TrueNAS refuses.
                     if (app.upgradeAvailable && !app.stopped) {
-                        OutlinedButton({ request = AppRequest.Act(app, AppAction.Upgrade) }) { Text("Actualizar") }
+                        OutlinedButton({ request = AppRequest.Act(app, AppAction.Upgrade) }) { Text(tr(R.string.update)) }
                     }
-                    if (app.stopped) OutlinedButton({ onAction(app, AppAction.Start) }) { Text("Iniciar") }
+                    if (app.stopped) OutlinedButton({ onAction(app, AppAction.Start) }) { Text(tr(R.string.start)) }
                 }
             },
             menu = buildList {
-                app.portals.entries.drop(1).forEach { add(MenuItem("Abrir ${it.key}") { onOpenUrl(it.value) }) }
-                if (app.containers.isNotEmpty()) add(MenuItem("Ver registros") { withContainer(app, app.containers, forShell = false) })
-                if (!readOnly && app.running.isNotEmpty()) add(MenuItem("Abrir consola") { withContainer(app, app.running, forShell = true) })
+                app.portals.entries.drop(1).forEach { add(MenuItem(tr(R.string.open_x, it.key)) { onOpenUrl(it.value) }) }
+                if (app.containers.isNotEmpty()) add(MenuItem(tr(R.string.view_logs)) { withContainer(app, app.containers, forShell = false) })
+                if (!readOnly && app.running.isNotEmpty()) add(MenuItem(tr(R.string.open_console)) { withContainer(app, app.running, forShell = true) })
                 if (!readOnly && !working) {
-                    add(MenuItem("Configurar") { onConfigure(app) })
+                    add(MenuItem(tr(R.string.configure)) { onConfigure(app) })
                     if (!app.stopped) {
-                        add(MenuItem("Reiniciar") { request = AppRequest.Act(app, AppAction.Restart) })
-                        add(MenuItem("Volver a desplegar") { request = AppRequest.Act(app, AppAction.Redeploy) })
-                        add(MenuItem("Detener") { request = AppRequest.Act(app, AppAction.Stop) })
+                        add(MenuItem(tr(R.string.restart)) { request = AppRequest.Act(app, AppAction.Restart) })
+                        add(MenuItem(tr(R.string.redeploy)) { request = AppRequest.Act(app, AppAction.Redeploy) })
+                        add(MenuItem(tr(R.string.stop)) { request = AppRequest.Act(app, AppAction.Stop) })
                     }
-                    add(MenuItem("Borrar", dangerous = true) { deleting = app })
+                    add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = app })
                 }
             },
         )
@@ -119,39 +139,41 @@ fun AppsScreen(
 
     deleting?.let { app ->
         var withData by remember { mutableStateOf(false) }
-        FormDialog("Borrar ${app.title}", "Borrar", valid = true, { deleting = null }, { onDelete(app, withData) }) {
-            Text("Se eliminará del NAS. Las carpetas tuyas que use no se tocan.")
-            Check("Borrar también los datos del espacio propio de la app", withData) { withData = it }
-            if (withData) Text("Esos datos no se podrán recuperar.", color = Status.bad)
+        FormDialog(tr(R.string.delete_x_borrar_x, app.title), tr(R.string.delete), valid = true, { deleting = null }, { onDelete(app, withData) }) {
+            Text(tr(R.string.it_will_be_removed_from_the))
+            Check(tr(R.string.also_delete_the_data_in_the), withData) { withData = it }
+            if (withData) Text(tr(R.string.that_data_cant_be_recovered), color = Status.bad)
         }
     }
+
+    updating?.let { UpgradesDialog(outdated, it, { updating = null }, onUpgradeAll) }
 
     when (val current = request) {
         is AppRequest.PickContainer -> AlertDialog(
             onDismissRequest = { request = null },
-            title = { Text("¿Qué contenedor?") },
+            title = { Text(tr(R.string.which_container)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     current.containers.forEach { container ->
                         TextButton({
                             request = null
                             if (current.forShell) onShell(current.app, container) else reading = current.app to container
-                        }) { Text(container.service + if (container.state == "running") "" else " (parado)") }
+                        }) { Text(if (container.state == "running") container.service else tr(R.string.x_stopped, container.service)) }
                     }
                 }
             },
-            confirmButton = { TextButton({ request = null }) { Text("Cancelar") } },
+            confirmButton = { TextButton({ request = null }) { Text(tr(R.string.cancel)) } },
         )
         is AppRequest.Act -> {
             val name = current.app.title
             val confirm = { onAction(current.app, current.action) }
             when (current.action) {
                 AppAction.Upgrade -> UpgradeDialog(current.app, upgradeSummary, { request = null }, confirm)
-                AppAction.Stop -> Confirm("Detener $name", "Dejará de funcionar hasta que vuelvas a iniciarla.", "Detener", onDismiss = { request = null }, onConfirm = confirm)
-                AppAction.Restart -> Confirm("Reiniciar $name", "No estará disponible durante unos segundos.", "Reiniciar", onDismiss = { request = null }, onConfirm = confirm)
+                AppAction.Stop -> Confirm(tr(R.string.stop_x, name), tr(R.string.it_will_stop_working_until_you), tr(R.string.stop), onDismiss = { request = null }, onConfirm = confirm)
+                AppAction.Restart -> Confirm(tr(R.string.restart_x, name), tr(R.string.it_wont_be_available_for_a), tr(R.string.restart), onDismiss = { request = null }, onConfirm = confirm)
                 AppAction.Redeploy -> Confirm(
-                    "Volver a desplegar $name", "Se crearán de nuevo sus contenedores con la configuración actual. Los datos se conservan.",
-                    "Desplegar", onDismiss = { request = null }, onConfirm = confirm,
+                    tr(R.string.redeploy_x, name), tr(R.string.its_containers_will_be_created_again),
+                    tr(R.string.redeploy_desplegar), onDismiss = { request = null }, onConfirm = confirm,
                 )
                 AppAction.Start -> Unit
             }
@@ -163,11 +185,11 @@ fun AppsScreen(
 fun appKey(name: String) = "app:$name"
 
 private fun appState(state: String) = when (state) {
-    "RUNNING" -> "En marcha"
-    "STOPPED" -> "Detenida"
-    "DEPLOYING" -> "Desplegando"
-    "STOPPING" -> "Deteniéndose"
-    "CRASHED" -> "Ha fallado"
+    "RUNNING" -> tr(R.string.running)
+    "STOPPED" -> tr(R.string.stopped)
+    "DEPLOYING" -> tr(R.string.deploying)
+    "STOPPING" -> tr(R.string.stopping)
+    "CRASHED" -> tr(R.string.failed)
     else -> state
 }
 
@@ -182,10 +204,10 @@ private fun UpgradeDialog(
     val flow = remember(app.name) { summary(app).takeIf { !app.custom } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Actualizar ${app.title}") },
+        title = { Text(tr(R.string.update_x, app.title)) },
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Text("Se reiniciará. Haz antes un snapshot de sus datos si son importantes.")
+                Text(tr(R.string.it_will_restart_if_its_data))
                 if (flow != null) {
                     val section by flow.collectAsStateWithLifecycle(Section())
                     SectionContent(section) {
@@ -197,9 +219,31 @@ private fun UpgradeDialog(
                 }
             }
         },
-        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text("Actualizar") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(tr(R.string.update)) } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
+}
+
+/** @param updating whether to take them all, or to choose first. */
+@Composable
+private fun UpgradesDialog(apps: List<NasApp>, updating: Updating, onDismiss: () -> Unit, onConfirm: (List<NasApp>) -> Unit) {
+    val all = updating == Updating.All
+    var names by remember { mutableStateOf(emptySet<String>()) }
+    // The list may change while the dialog is open.
+    val chosen = if (all) apps else apps.filter { it.name in names }
+    FormDialog(
+        if (all) tr(R.string.update_all) else tr(R.string.choose_which), trn(R.plurals.update_apps, chosen.size, chosen.size),
+        valid = chosen.isNotEmpty(), onDismiss, { onConfirm(chosen) },
+    ) {
+        if (all) {
+            Text(apps.joinToString("\n") { "• ${it.title}" })
+        } else {
+            Check(tr(R.string.all_of_them), chosen.size == apps.size) { on -> names = if (on) apps.map { it.name }.toSet() else emptySet() }
+            HorizontalDivider()
+            apps.forEach { app -> Check(app.title, app.name in names) { on -> names = if (on) names + app.name else names - app.name } }
+        }
+        Text(tr(R.string.updating_several_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -220,7 +264,7 @@ private fun LogsScreen(title: String, logs: Flow<Section<List<String>>>, onBack:
         Header(title, onBack)
         when {
             section.error != null -> Centered { SectionContent(section) {} }
-            lines.isEmpty() -> Centered { Text("Esperando registros…") }
+            lines.isEmpty() -> Centered { Text(tr(R.string.waiting_for_logs)) }
             else -> SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), list) {
                     items(lines) { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }

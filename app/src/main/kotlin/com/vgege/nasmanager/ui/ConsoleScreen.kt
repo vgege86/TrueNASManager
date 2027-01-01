@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -38,14 +39,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ssh.ConsoleTarget
 import com.vgege.nasmanager.ssh.SshStatus
 import com.vgege.nasmanager.ssh.TerminalSession
+import com.vgege.nasmanager.tr
 import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.VTermKey
 
@@ -58,6 +62,8 @@ fun ConsoleScreen(
     snippets: List<String>,
     onSnippets: (List<String>) -> Unit,
     onSelect: (TerminalSession) -> Unit,
+    textSize: Int,
+    keepAwake: Boolean,
     onOpen: (ConsoleTarget) -> Unit,
     onClose: (TerminalSession) -> Unit,
     onReconnect: (TerminalSession) -> Unit,
@@ -69,21 +75,21 @@ fun ConsoleScreen(
     val current = selected?.takeIf { it in sessions } ?: sessions.lastOrNull()
 
     if (server.readOnly) {
-        Centered { Text("La consola está bloqueada porque este NAS está en modo de solo lectura.", textAlign = TextAlign.Center) }
+        Centered { Text(tr(R.string.the_console_is_blocked_because_this), textAlign = TextAlign.Center) }
         return
     }
     if (current == null) {
         Centered {
             if (server.ssh.ready) {
                 Text("${server.ssh.username}@${server.host}", fontFamily = FontFamily.Monospace)
-                Button({ onOpen(ConsoleTarget.Ssh) }) { Text("Abrir SSH") }
+                Button({ onOpen(ConsoleTarget.Ssh) }) { Text(tr(R.string.open_ssh)) }
             } else {
-                Text("Para entrar por SSH faltan los datos de acceso.", textAlign = TextAlign.Center)
-                Button(onConfigure) { Text("Configurar SSH") }
+                Text(tr(R.string.the_details_needed_to_log_in), textAlign = TextAlign.Center)
+                Button(onConfigure) { Text(tr(R.string.set_up_ssh)) }
             }
-            OutlinedButton({ onOpen(ConsoleTarget.Nas) }) { Text("Abrir la shell de TrueNAS") }
+            OutlinedButton({ onOpen(ConsoleTarget.Nas) }) { Text(tr(R.string.open_the_truenas_shell)) }
             Text(
-                "La shell de TrueNAS funciona con tu clave API, sin activar el servicio SSH.",
+                tr(R.string.the_truenas_shell_works_with_your),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -103,21 +109,28 @@ fun ConsoleScreen(
                 }
             }
             Box {
-                IconAction(R.drawable.ic_add, "Nueva consola") { choosing = true }
+                IconAction(R.drawable.ic_add, tr(R.string.new_console)) { choosing = true }
                 DropdownMenu(choosing, { choosing = false }) {
                     DropdownMenuItem({ Text("SSH") }, {
                         choosing = false
                         if (server.ssh.ready) onOpen(ConsoleTarget.Ssh) else onConfigure()
                     })
-                    DropdownMenuItem({ Text("Shell de TrueNAS") }, { choosing = false; onOpen(ConsoleTarget.Nas) })
+                    DropdownMenuItem({ Text(tr(R.string.truenas_shell)) }, { choosing = false; onOpen(ConsoleTarget.Nas) })
                 }
             }
-            IconAction(R.drawable.ic_list, "Comandos guardados") { showSnippets = true }
-            IconAction(R.drawable.ic_close, "Cerrar consola") { onClose(current) }
+            IconAction(R.drawable.ic_list, tr(R.string.saved_commands)) { showSnippets = true }
+            IconAction(R.drawable.ic_close, tr(R.string.close_console)) { onClose(current) }
         }
         SessionStatus(current, server, { onReconnect(current) }, { onTrust(current, it) }, onConfigure)
+        if (keepAwake && current.status == SshStatus.Connected) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                view.keepScreenOn = true
+                onDispose { view.keepScreenOn = false }
+            }
+        }
         if (current.status == SshStatus.Connected || current.status == SshStatus.Closed) {
-            key(current) { TerminalPane(current, frozen = showSnippets, Modifier.weight(1f)) }
+            key(current) { TerminalPane(current, frozen = showSnippets, textSize, Modifier.weight(1f)) }
             ExtraKeys(current)
         }
     }
@@ -134,12 +147,13 @@ fun ConsoleScreen(
 
 /** @param frozen keeps the size while the keyboard hides under a sheet, instead of resizing at every frame. */
 @Composable
-private fun TerminalPane(session: TerminalSession, frozen: Boolean, modifier: Modifier) {
+private fun TerminalPane(session: TerminalSession, frozen: Boolean, textSize: Int, modifier: Modifier) {
     val context = LocalContext.current
     Box(modifier.fillMaxWidth().background(Color.Black)) {
         Terminal(
             terminalEmulator = session.emulator,
             modifier = Modifier.fillMaxSize(),
+            initialFontSize = textSize.sp,
             keyboardEnabled = true,
             modifierManager = session.modifiers,
             resizeSuspended = frozen,
@@ -164,19 +178,19 @@ private fun SessionStatus(
         SshStatus.Connected -> Unit
         SshStatus.Connecting -> Centered {
             CircularProgressIndicator()
-            Text("Conectando con ${if (session.target.shell == null) server.host else session.target.name}…")
+            Text(tr(R.string.connecting_to_x, if (session.target.shell == null) server.host else session.target.name))
         }
         SshStatus.Closed -> Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Sesión terminada", Modifier.weight(1f))
-            OutlinedButton(onReconnect) { Text("Reconectar") }
+            Text(tr(R.string.session_ended), Modifier.weight(1f))
+            OutlinedButton(onReconnect) { Text(tr(R.string.reconnect)) }
         }
         is SshStatus.Failed -> Centered {
             Text(status.message, textAlign = TextAlign.Center)
-            Button(onReconnect) { Text("Reintentar") }
-            OutlinedButton(onConfigure) { Text("Revisar los datos") }
+            Button(onReconnect) { Text(tr(R.string.try_again)) }
+            OutlinedButton(onConfigure) { Text(tr(R.string.check_the_details)) }
         }
         is SshStatus.UnknownHost -> HostIdentity(status.fingerprint, status.algorithm, status.changed, onTrust)
     }
@@ -187,16 +201,15 @@ private fun SessionStatus(
 fun HostIdentity(fingerprint: String, algorithm: String, changed: Boolean, onTrust: (String) -> Unit) {
     Centered {
         Text(
-            if (changed) "La identidad del servidor ha cambiado" else "Primera conexión con este servidor",
+            if (changed) tr(R.string.the_identity_of_the_server_has) else tr(R.string.first_connection_to_this_server),
             style = MaterialTheme.typography.titleMedium,
             color = if (changed) Status.bad else Color.Unspecified,
         )
         Text(
             if (changed) {
-                "Puede ser porque has reinstalado TrueNAS, pero también porque alguien esté suplantándolo. " +
-                    "Si no has tocado el NAS, no sigas."
+                tr(R.string.it_may_be_because_you_have)
             } else {
-                "Si quieres asegurarte de que es tu NAS, compara esta huella con la que muestra el propio servidor."
+                tr(R.string.to_make_sure_this_is_your)
             },
             textAlign = TextAlign.Center,
         )
@@ -206,7 +219,7 @@ fun HostIdentity(fingerprint: String, algorithm: String, changed: Boolean, onTru
             style = MaterialTheme.typography.bodySmall,
         )
         Button({ onTrust(fingerprint) }) {
-            Text(if (changed) "Aceptar la nueva identidad" else "Confiar y conectar")
+            Text(if (changed) tr(R.string.accept_the_new_identity) else tr(R.string.trust_and_connect))
         }
     }
 }
@@ -236,10 +249,10 @@ private fun ExtraKeys(session: TerminalSession) {
         Key("←") { press(VTermKey.LEFT) }
         Key("→") { press(VTermKey.RIGHT) }
         listOf('/', '|', '-', '~').forEach { Key(it.toString()) { type(it) } }
-        Key("Inicio") { press(VTermKey.HOME) }
-        Key("Fin") { press(VTermKey.END) }
-        Key("RePág") { press(VTermKey.PAGEUP) }
-        Key("AvPág") { press(VTermKey.PAGEDOWN) }
+        Key(tr(R.string.home)) { press(VTermKey.HOME) }
+        Key(tr(R.string.end)) { press(VTermKey.END) }
+        Key(tr(R.string.pgup)) { press(VTermKey.PAGEUP) }
+        Key(tr(R.string.pgdn)) { press(VTermKey.PAGEDOWN) }
         (1..12).forEach { number -> Key("F$number") { press(VTermKey.FUNCTION_0 + number) } }
     }
 }
@@ -267,7 +280,7 @@ private fun SnippetSheet(
     // Opening halfway would leave the field for new commands off the screen.
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
-            Text("Toca un comando para ejecutarlo", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.tap_a_command_to_run_it), style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(snippets) { snippet ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -276,7 +289,7 @@ private fun SnippetSheet(
                             Modifier.weight(1f).clickable { onRun(snippet) }.padding(vertical = 14.dp),
                             fontFamily = FontFamily.Monospace,
                         )
-                        IconAction(R.drawable.ic_close, "Quitar $snippet") { onChange(snippets - snippet) }
+                        IconAction(R.drawable.ic_close, tr(R.string.remove_x, snippet)) { onChange(snippets - snippet) }
                     }
                 }
             }
@@ -285,11 +298,11 @@ private fun SnippetSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Nuevo comando") }, singleLine = true)
+                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text(tr(R.string.new_command)) }, singleLine = true)
                 Button(
                     enabled = draft.isNotBlank() && draft.trim() !in snippets,
                     onClick = { onChange(snippets + draft.trim()); draft = "" },
-                ) { Text("Añadir") }
+                ) { Text(tr(R.string.add)) }
             }
         }
     }

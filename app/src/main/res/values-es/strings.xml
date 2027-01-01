@@ -1,0 +1,957 @@
+<resources>
+    <string name="widget_description">Estado, espacio y alertas de tu NAS</string>
+    <string name="widget_refresh">Actualizar</string>
+    <string name="upload_to_nas">Subir al NAS</string>
+    <string name="at_time">a las %1$s</string>
+
+    <!-- MainActivity.kt -->
+    <string name="without_permission_to_show_notifications_i">Sin permiso para mostrar notificaciones no puedo avisarte</string>
+    <string name="the_saved_data_could_not_be">No se han podido leer los datos guardados. Tendrás que añadir tu NAS otra vez.</string>
+    <string name="nas_manager_is_locked">NAS Manager está bloqueado</string>
+    <string name="unlock">Desbloquear</string>
+    <string name="there_is_no_file_to_upload">No hay ningún fichero que subir</string>
+    <string name="add_your_nas_first">Añade antes tu NAS</string>
+    <string name="export_the_nas">Exportar los NAS</string>
+    <string name="unlock_nas_manager">Desbloquear NAS Manager</string>
+    <string name="first_set_up_a_fingerprint_or">Configura antes una huella o un PIN en los ajustes del móvil</string>
+    <string name="turn_on_the_lock">Activar el bloqueo</string>
+    <string name="turn_off_the_lock">Quitar el bloqueo</string>
+    <string name="notifications_from_nas_manager_are_turned">Las notificaciones de NAS Manager están desactivadas en los ajustes del móvil</string>
+    <string name="copied">Copiado</string>
+    <string name="there_is_no_app_to_open">No hay ninguna app para abrir %1$s</string>
+
+    <!-- Transfer.kt -->
+    <string name="backup_saved">Copia guardada</string>
+    <string name="the_backup_could_not_be_saved">No se ha podido guardar la copia. Inténtalo otra vez</string>
+    <string name="the_file_could_not_be_read">No se ha podido leer el fichero</string>
+    <string name="x_imported">%1$s importado</string>
+
+    <!-- data/Backup.kt -->
+    <string name="this_file_is_not_a_backup">Este fichero no es una copia de NAS Manager</string>
+    <string name="this_backup_is_from_a_newer">Esta copia es de una versión más nueva de NAS Manager. Actualiza la app</string>
+    <string name="the_password_is_wrong_or_the">La contraseña no es correcta o el fichero está dañado</string>
+    <string name="the_file_is_damaged">El fichero está dañado</string>
+
+    <!-- data/FormDraft.kt -->
+    <string name="name">Nombre</string>
+    <string name="lowercase_letters_numbers_and_hyphens">minúsculas, números y guiones, empezando por una letra</string>
+    <string name="what_it_will_be_called_on">Con el que aparecerá en tu NAS. No se puede cambiar después.</string>
+    <string name="install_x">Instalar %1$s</string>
+    <string name="install">Instalar</string>
+    <string name="version_x_each_app_writes_its">Versión %1$s. Las preguntas las escribe cada app, casi siempre en inglés. Lo que ya viene relleno suele servir tal cual.</string>
+    <string name="x_has_been_installed">%1$s se ha instalado</string>
+    <string name="install_from_docker_compose">Instalar desde Docker Compose</string>
+    <string name="compose_file">Fichero Compose</string>
+    <string name="in_yaml_like_the_apps_docker">En YAML, como el docker-compose.yml de la app.</string>
+    <string name="x_will_be_created_again_with">%1$s se volverá a crear con la nueva configuración y no estará disponible durante unos segundos.</string>
+    <string name="configure_x">Configurar %1$s</string>
+    <string name="save">Guardar</string>
+    <string name="this_is_how_truenas_keeps_it">TrueNAS lo guarda así, en JSON, que también es YAML válido.</string>
+    <string name="x_has_been_configured">%1$s se ha configurado</string>
+    <string name="the_app_does_not_know_what">La app no sabe qué hace cada operación de TrueNAS: esta puede cambiar o borrar datos. Lee antes su descripción.</string>
+    <string name="create">Crear</string>
+    <string name="created">Creado</string>
+    <string name="run">Ejecutar</string>
+    <string name="done">Hecho</string>
+    <string name="changes_saved">Cambios guardados</string>
+
+    <!-- data/NasViewModel.kt -->
+    <string name="no_connection_to_the_nas">Sin conexión con el NAS</string>
+    <string name="wake_up_order_sent_it_may">Orden de encendido enviada. Puede tardar unos minutos</string>
+    <string name="it_could_not_be_sent_are">No se ha podido enviar. ¿Estás en la misma red que el NAS?</string>
+    <string name="it_was_not_updated_because_the">No se ha actualizado, porque no se ha podido guardar la configuración. %1$s</string>
+    <string name="the_connection_was_lost_but_the">Se ha perdido la conexión, pero la tarea sigue en el NAS</string>
+    <string name="your_user_cant_use_this_console">Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado</string>
+    <string name="the_certificate_of_the_nas_has">El certificado del NAS no está aceptado. Abre el panel para revisarlo</string>
+    <string name="read_only_mode_is_on_for">El modo de solo lectura está activado para este servidor</string>
+    <string name="wrong_user_or_api_key">Usuario o clave API incorrectos</string>
+    <string name="the_api_key_has_expired_or">La clave API ha caducado o está revocada</string>
+    <string name="the_server_does_not_support_this">El servidor no admite este tipo de acceso</string>
+    <string name="your_user_is_not_allowed_to">Tu usuario no tiene permiso para esto</string>
+    <string name="your_version_of_truenas_does_not">Tu versión de TrueNAS no ofrece esta función</string>
+    <string name="the_server_cant_be_found_check">No se encuentra el servidor. Revisa la dirección y que estés en la misma red o VPN</string>
+    <string name="the_server_is_not_responding_are">El servidor no responde. ¿Estás en la misma red o con la VPN activada?</string>
+    <string name="the_server_does_not_offer_the">El servidor no ofrece la API necesaria. Hace falta TrueNAS 25.04 o posterior</string>
+    <string name="the_app_did_not_understand_the">La app no ha entendido la respuesta de TrueNAS (%1$s)</string>
+    <string name="connection_lost_x">Conexión perdida (%1$s)</string>
+
+    <!-- files/Documents.kt -->
+    <string name="file">fichero</string>
+    <string name="there_is_no_app_to_open_it">No hay ninguna app para abrirlo</string>
+
+    <!-- files/FileManager.kt -->
+    <string name="downloaded">Descargado</string>
+    <string name="opened">Abierto</string>
+    <string name="x_x_of_x">%1$s (%2$s de %3$s)</string>
+    <string name="uploaded_to_x">Subido a %1$s</string>
+    <string name="it_doesnt_fit_on_the_phone">No cabe en el móvil</string>
+    <string name="the_phone_wont_let_this_file">El móvil no deja leer este fichero. Prueba a compartirlo otra vez</string>
+    <string name="your_ssh_user_x_is_not">Tu usuario SSH (%1$s) no tiene permiso para esto</string>
+    <string name="it_no_longer_exists">Ya no existe</string>
+    <string name="the_nas_did_not_allow_it">El NAS no lo ha permitido. Puede que ya haya algo con ese nombre o que no quede espacio (%1$s)</string>
+
+    <!-- files/Paths.kt -->
+    <string name="dataset">Dataset</string>
+    <string name="contains_datasets">Contiene datasets</string>
+
+    <!-- ssh/SshManager.kt -->
+    <string name="the_server_does_not_accept_the">El servidor no acepta la clave. ¿Has pegado la clave pública en tu usuario de TrueNAS?</string>
+    <string name="wrong_user_or_password_or_the">Usuario o contraseña incorrectos, o el usuario no puede entrar por SSH con contraseña.</string>
+    <string name="cant_connect_to_x_x_is">No se puede conectar a %1$s:%2$s. ¿Está activado el servicio SSH?\n(%3$s)</string>
+
+    <!-- ssh/SshService.kt -->
+    <string name="open_consoles">Consolas abiertas</string>
+    <string name="console_open">Consola abierta</string>
+    <string name="copying_files">Copiando ficheros</string>
+    <string name="the_session_is_still_active_in">La sesión sigue activa en segundo plano</string>
+    <string name="it_goes_on_even_if_you">Sigue aunque salgas de la app</string>
+    <string name="close_all">Cerrar todas</string>
+    <string name="cancel">Cancelar</string>
+
+    <!-- ui/AdvancedScreen.kt -->
+    <string name="everything_the_api_of_your_truenas">Todo lo que ofrece la API de tu TrueNAS, tal como lo describe: en inglés y sin la ayuda de las demás pantallas.</string>
+    <string name="list">Lista</string>
+    <string name="settings">Ajustes</string>
+    <string name="operations">Operaciones</string>
+    <string name="unnamed">Sin nombre</string>
+    <string name="your_user_cant_see_these_settings">Tu usuario no puede ver estos ajustes</string>
+    <string name="edit">Editar</string>
+    <string name="there_is_nothing_yet">No hay nada todavía</string>
+    <string name="id_x">id %1$s</string>
+    <string name="there_are_more_only_x_are">Hay más: solo se muestran %1$s</string>
+    <string name="it_needs_to_send_or_receive">Necesita enviar o recibir un fichero, y eso no se puede desde aquí</string>
+    <string name="back_to_the_list">‹ Volver a la lista</string>
+    <string name="delete">Borrar</string>
+    <string name="delete_x">Borrar «%1$s»</string>
+    <string name="this_cant_be_undone">No se puede deshacer.</string>
+    <string name="hide_secrets">Ocultar secretos</string>
+    <string name="show_secrets">Ver secretos</string>
+    <string name="yes">Sí</string>
+    <string name="no">No</string>
+
+    <!-- ui/AppsScreen.kt -->
+    <string name="there_are_no_apps_installed_you">No hay apps instaladas. En «Catálogo» puedes elegir una.</string>
+    <string name="custom">personalizada</string>
+    <string name="open">Abrir</string>
+    <string name="update">Actualizar</string>
+    <string name="start">Iniciar</string>
+    <string name="open_x">Abrir %1$s</string>
+    <string name="view_logs">Ver registros</string>
+    <string name="open_console">Abrir consola</string>
+    <string name="configure">Configurar</string>
+    <string name="restart">Reiniciar</string>
+    <string name="redeploy">Volver a desplegar</string>
+    <string name="stop">Detener</string>
+    <string name="delete_x_borrar_x">Borrar %1$s</string>
+    <string name="it_will_be_removed_from_the">Se eliminará del NAS. Las carpetas tuyas que use no se tocan.</string>
+    <string name="also_delete_the_data_in_the">Borrar también los datos del espacio propio de la app</string>
+    <string name="that_data_cant_be_recovered">Esos datos no se podrán recuperar.</string>
+    <string name="which_container">¿Qué contenedor?</string>
+    <string name="x_stopped">%1$s (parado)</string>
+    <string name="stop_x">Detener %1$s</string>
+    <string name="it_will_stop_working_until_you">Dejará de funcionar hasta que vuelvas a iniciarla.</string>
+    <string name="restart_x">Reiniciar %1$s</string>
+    <string name="it_wont_be_available_for_a">No estará disponible durante unos segundos.</string>
+    <string name="redeploy_x">Volver a desplegar %1$s</string>
+    <string name="its_containers_will_be_created_again">Se crearán de nuevo sus contenedores con la configuración actual. Los datos se conservan.</string>
+    <string name="redeploy_desplegar">Desplegar</string>
+    <string name="running">En marcha</string>
+    <string name="stopped">Detenida</string>
+    <string name="deploying">Desplegando</string>
+    <string name="stopping">Deteniéndose</string>
+    <string name="failed">Ha fallado</string>
+    <string name="update_x">Actualizar %1$s</string>
+    <string name="it_will_restart_if_its_data">Se reiniciará. Haz antes un snapshot de sus datos si son importantes.</string>
+    <string name="waiting_for_logs">Esperando registros…</string>
+    <string name="update_all">Actualizar todas</string>
+    <string name="choose_which">Elegir cuáles</string>
+    <string name="all_of_them">Todas</string>
+    <string name="updating_several_hint">El NAS las actualiza de una en una, y cada una se reinicia. Sigue aunque cierres la app. Haz antes un snapshot de sus datos si son importantes.</string>
+    <string name="not_updated">Sin actualizar:</string>
+
+    <!-- ui/BackupDialogs.kt -->
+    <string name="choose_where">Elegir dónde</string>
+    <string name="all_the_nas_in_the_app">Se guardarán todos los NAS de la app, con sus claves API y de SSH, y tus comandos guardados. El fichero va cifrado con la contraseña que pongas aquí.</string>
+    <string name="password">Contraseña</string>
+    <string name="at_least_x_characters">Al menos %1$s caracteres</string>
+    <string name="repeat_it">Repítela</string>
+    <string name="they_dont_match">No coinciden</string>
+    <string name="if_you_forget_it_it_cant">Si la olvidas, no se puede recuperar. Quien tenga el fichero y la contraseña podrá entrar en tus NAS.</string>
+    <string name="import_nas">Importar NAS</string>
+    <string name="type_the_password_you_set_when">Escribe la contraseña que pusiste al exportar. Los NAS que ya tengas en la app se sustituirán por los del fichero.</string>
+    <string name="import_action">Importar</string>
+
+    <!-- ui/BackupsScreen.kt -->
+    <string name="automatic_snapshots">Snapshots automáticos</string>
+    <string name="replication">Replicación</string>
+    <string name="cloud">Nube</string>
+    <string name="schedule_snapshots">Programar snapshots</string>
+    <string name="no_backups_are_scheduled">No hay ninguna copia programada.</string>
+    <string name="run_x">Ejecutar «%1$s»</string>
+    <string name="delete_x_eliminar_x">Eliminar «%1$s»</string>
+    <string name="no_more_snapshots_will_be_taken">No se harán más snapshots. Los que ya hay se quedan, y tendrás que borrarlos tú cuando sobren.</string>
+    <string name="no_more_copies_will_be_made">No se harán más copias. Lo que ya se ha copiado se queda donde está.</string>
+    <string name="delete_eliminar">Eliminar</string>
+    <string name="a_snapshot_of_x_will_be">Se hará un snapshot de %1$s ahora mismo.</string>
+    <string name="from_x_to_x">De %1$s\na %2$s\n\n</string>
+    <string name="the_destination_will_be_made_identical">El destino quedará igual que el origen: lo que ya no esté en el origen se borrará del destino.</string>
+    <string name="the_files_will_be_deleted_from">Los archivos se borrarán del origen después de copiarlos.</string>
+    <string name="the_snapshots_missing_in_the_destination">Se enviarán los snapshots que falten en el destino.</string>
+    <string name="it_may_take_a_while_it">Puede tardar. Seguirá aunque cierres la app.</string>
+    <string name="in_progress">En curso</string>
+    <string name="waiting">En espera</string>
+    <string name="paused">Pausada</string>
+    <string name="successful">Correcta</string>
+    <string name="cancelled">Cancelada</string>
+    <string name="on_hold">Retenida</string>
+    <string name="never_run">Sin ejecutar</string>
+    <string name="only_by_hand">Solo a mano</string>
+    <string name="kept_for_x">se guardan %1$s</string>
+    <string name="run_now">Ejecutar ahora</string>
+    <string name="pause">Pausar</string>
+    <string name="resume">Reanudar</string>
+    <string name="from">De</string>
+    <string name="started">Empezó</string>
+    <string name="last_time">Última vez</string>
+    <string name="every_hour">Cada hora</string>
+    <string name="every_day">Cada día</string>
+    <string name="every_week">Cada semana</string>
+    <string name="every_month">Cada mes</string>
+    <string name="schedule">Programar</string>
+    <string name="include_the_datasets_inside_it">Incluir los datasets que contiene</string>
+    <string name="when_to">Cuándo</string>
+    <string name="time">Hora</string>
+    <string name="keep_them_for">Guardarlos</string>
+    <string name="after_that_time_the_nas_deletes">Pasado ese tiempo, el NAS los borra solo.</string>
+
+    <!-- ui/CatalogScreen.kt -->
+    <string name="all_categories">Todas las categorías</string>
+    <string name="category">Categoría</string>
+    <string name="no_app_matches">Ninguna app coincide</string>
+    <string name="official">oficial</string>
+    <string name="community">de la comunidad</string>
+    <string name="already_installed">ya instalada</string>
+    <string name="its_entry_in_the_catalog_has">Su ficha en el catálogo tiene un error y no se puede instalar</string>
+
+    <!-- ui/Components.kt -->
+    <string name="options_for_x">Opciones de %1$s</string>
+    <string name="back">Volver</string>
+
+    <!-- ui/ConfigScreen.kt -->
+    <string name="save_the_truenas_configuration">Guardar la configuración de TrueNAS</string>
+    <string name="users_shared_folders_scheduled_backups">Usuarios, carpetas compartidas, copias programadas, red y demás ajustes, por si hay que reinstalar o cambiar el disco del sistema. No incluye tus datos ni las apps.</string>
+    <string name="include_the_key_that_opens_the">Incluir la clave que abre las contraseñas guardadas</string>
+    <string name="with_it_everything_can_be_recovered">Con ella se recupera todo. Guarda el fichero en un sitio seguro: no va cifrado, y quien lo tenga puede leer las contraseñas que guarda TrueNAS.</string>
+    <string name="without_it_restoring_onto_another_disk">Sin ella, al restaurar en otro disco habrá que volver a poner las contraseñas de copias en la nube, correo y demás.</string>
+    <string name="saving">Guardando…</string>
+    <string name="save_to_the_phone">Guardar en el móvil</string>
+    <string name="to_restore_it_in_the_truenas">Para recuperarla, en la web de TrueNAS: System → General Settings → Manage Configuration → Upload File.</string>
+
+    <!-- ui/ConsoleScreen.kt -->
+    <string name="the_console_is_blocked_because_this">La consola está bloqueada porque este NAS está en modo de solo lectura.</string>
+    <string name="open_ssh">Abrir SSH</string>
+    <string name="the_details_needed_to_log_in">Para entrar por SSH faltan los datos de acceso.</string>
+    <string name="set_up_ssh">Configurar SSH</string>
+    <string name="open_the_truenas_shell">Abrir la shell de TrueNAS</string>
+    <string name="the_truenas_shell_works_with_your">La shell de TrueNAS funciona con tu clave API, sin activar el servicio SSH.</string>
+    <string name="new_console">Nueva consola</string>
+    <string name="truenas_shell">Shell de TrueNAS</string>
+    <string name="saved_commands">Comandos guardados</string>
+    <string name="close_console">Cerrar consola</string>
+    <string name="connecting_to_x">Conectando con %1$s…</string>
+    <string name="session_ended">Sesión terminada</string>
+    <string name="reconnect">Reconectar</string>
+    <string name="try_again">Reintentar</string>
+    <string name="check_the_details">Revisar los datos</string>
+    <string name="the_identity_of_the_server_has">La identidad del servidor ha cambiado</string>
+    <string name="first_connection_to_this_server">Primera conexión con este servidor</string>
+    <string name="it_may_be_because_you_have">Puede ser porque has reinstalado TrueNAS, pero también porque alguien esté suplantándolo. Si no has tocado el NAS, no sigas.</string>
+    <string name="to_make_sure_this_is_your">Si quieres asegurarte de que es tu NAS, compara esta huella con la que muestra el propio servidor.</string>
+    <string name="accept_the_new_identity">Aceptar la nueva identidad</string>
+    <string name="trust_and_connect">Confiar y conectar</string>
+    <string name="home">Inicio</string>
+    <string name="end">Fin</string>
+    <string name="pgup">RePág</string>
+    <string name="pgdn">AvPág</string>
+    <string name="tap_a_command_to_run_it">Toca un comando para ejecutarlo</string>
+    <string name="remove_x">Quitar %1$s</string>
+    <string name="new_command">Nuevo comando</string>
+    <string name="add">Añadir</string>
+
+    <!-- ui/DatasetsScreen.kt -->
+    <string name="that_of_the_dataset_it_is">La del dataset que lo contiene</string>
+    <string name="lz4_the_usual_one">LZ4, la habitual</string>
+    <string name="zstd_takes_less_space_and_is">ZSTD, ocupa menos y es más lenta</string>
+    <string name="no_compression">Sin compresión</string>
+    <string name="general">General</string>
+    <string name="sharing_over_smb_windows">Compartir por SMB (Windows)</string>
+    <string name="sharing_over_nfs">Compartir por NFS</string>
+    <string name="app_data">Datos de apps</string>
+    <string name="create_a_dataset">Crear un dataset</string>
+    <string name="there_are_no_datasets">No hay ningún dataset.</string>
+    <string name="volume_the_disk_of_a_machine">Volumen, el disco de una máquina</string>
+    <string name="x_free">%1$s libres</string>
+    <string name="not_compressed">sin comprimir</string>
+    <string name="x_compression">compresión %1$s</string>
+    <string name="adjust">Ajustar</string>
+    <string name="x_of_a_quota_of_x">%1$s de una cuota de %2$s</string>
+    <string name="inside">Dentro de</string>
+    <string name="it_already_exists">Ya existe</string>
+    <string name="unaccented_letters_numbers_spaces_and">Letras sin acentos, números, espacios y _ - .</string>
+    <string name="used_for">Para</string>
+    <string name="compression">Compresión</string>
+    <string name="quota_in_gib">Cuota en GiB</string>
+    <string name="the_most_it_can_take_up">Lo máximo que puede ocupar, desde 1. Vacía, sin límite.</string>
+    <string name="adjust_x">Ajustar %1$s</string>
+    <string name="the_new_compression_only_applies_to">La compresión nueva solo se aplica a lo que se escriba a partir de ahora.</string>
+    <string name="delete_forever">Borrar para siempre</string>
+    <string name="its_x_of_data_and_all">Se borrarán sus %1$s de datos y todos sus snapshots. No se puede deshacer.</string>
+    <string name="its_data_and_all_its_snapshots">Se borrarán sus datos y todos sus snapshots. No se puede deshacer.</string>
+    <string name="also_the_datasets_inside_it">También los datasets que tiene dentro:\n</string>
+    <string name="what_is_using_it_could_not">No se ha podido saber qué lo está usando: %1$s</string>
+    <string name="it_is_being_used_by_the">Lo está usando esto, que se borrará o dejará de funcionar:\n</string>
+    <string name="type_x_to_confirm">Escribe %1$s para confirmar</string>
+
+    <!-- ui/DiskDialogs.kt -->
+    <string name="replace_with_another_disk">Sustituir por otro disco</string>
+    <string name="take_out_of_the_pool">Retirar del pool</string>
+    <string name="bring_back_online">Volver a activar</string>
+    <string name="the_missing_disk">el disco ausente</string>
+    <string name="serial_number_x">n.º de serie %1$s</string>
+    <string name="x_will_stop_using_x_your">%1$s dejará de usar %2$s. Tus datos siguen, pero con menos protección: si falla otro disco podrías perderlos. Apunta el número de serie antes de sacarlo.</string>
+    <string name="take_out">Retirar</string>
+    <string name="x_will_use_x_again_and">%1$s volverá a usar %2$s y lo pondrá al día.</string>
+    <string name="bring_online">Activar</string>
+    <string name="replace_a_disk">Sustituir un disco</string>
+    <string name="replace">Sustituir</string>
+    <string name="in_x_x_goes_out_and">En %1$s se quita %2$s, y entra el que elijas.</string>
+    <string name="there_are_no_free_disks_connect">No hay ningún disco libre. Conecta el nuevo y vuelve aquí.</string>
+    <string name="new_disk">Disco nuevo</string>
+    <string name="it_is_smaller_than_the_one">Es más pequeño que el que sustituye. Lo más probable es que TrueNAS no lo acepte.</string>
+    <string name="it_has_the_same_serial_number">Tiene el mismo número de serie que %1$s. Asegúrate de cuál es.</string>
+    <string name="this_disk_belongs_to_the_pool">Este disco es del pool %1$s, que ahora no está en uso.</string>
+    <string name="this_disk_is_not_empty">Este disco no está vacío.</string>
+    <string name="erase_everything_on_it">Borrar todo lo que tiene</string>
+    <string name="copying_the_data_to_the_new">Copiar los datos al disco nuevo puede tardar horas. El NAS se puede seguir usando mientras.</string>
+
+    <!-- ui/Editor.kt -->
+    <string name="add_x">Añadir «%1$s»</string>
+    <string name="remove">Quitar</string>
+    <string name="choose">Elegir</string>
+    <string name="hide">Ocultar</string>
+    <string name="show">Ver</string>
+    <string name="it_cant_be_changed_once_created">No se puede cambiar una vez creado. %1$s</string>
+    <string name="not_chosen">Sin elegir</string>
+    <string name="choose_x">Elegir %1$s</string>
+    <string name="search">Buscar</string>
+    <string name="not_set">(sin indicar)</string>
+    <string name="none">Ninguno</string>
+    <string name="remove_this_one">Quitar este</string>
+    <string name="type">Tipo</string>
+    <string name="choose_one_of_the_forms">Elige una de las formas</string>
+    <string name="value">Valor</string>
+    <string name="choose_a_folder">Elige una carpeta</string>
+    <string name="up_one_level">Subir un nivel</string>
+    <string name="it_has_no_folders_inside">No tiene carpetas dentro</string>
+    <string name="use_this_one">Usar esta</string>
+
+    <!-- ui/FilesScreen.kt -->
+    <string name="viewing_files_needs_ssh_access_the">Para ver los ficheros hace falta el acceso SSH, el mismo de la consola.</string>
+    <string name="it_could_not_be_done">No se ha podido</string>
+    <string name="hidden">Ocultos</string>
+    <string name="new_folder">Nueva carpeta</string>
+    <string name="upload">Subir</string>
+    <string name="this_nas_is_read_only_choose">Este NAS está en solo lectura. Elige otro arriba, o quítaselo al editarlo.</string>
+    <string name="upload_here">Subir aquí</string>
+    <string name="rename">Cambiar el nombre</string>
+    <string name="there_are_only_hidden_files">Solo hay ficheros ocultos</string>
+    <string name="it_is_empty">Está vacía</string>
+    <string name="rename_cambiar">Cambiar</string>
+    <string name="the_folder_will_be_deleted_with">Se borrará la carpeta con todo lo que tiene dentro.</string>
+    <string name="it_will_be_deleted_from_the">Se borrará del NAS.</string>
+    <string name="x_it_does_not_go_to">%1$s No pasa por ninguna papelera: solo se podría recuperar de un snapshot.</string>
+    <string name="link">Enlace</string>
+    <string name="folder">Carpeta</string>
+    <string name="file_fichero">Fichero</string>
+    <string name="close">Cerrar</string>
+    <string name="uploading">Subiendo</string>
+    <string name="downloading">Descargando</string>
+    <string name="x_of_x">%1$s de %2$s</string>
+    <string name="there_is_already_something_with_that">Ya hay algo con ese nombre</string>
+
+    <!-- ui/FormScreen.kt -->
+    <string name="there_is_nothing_to_fill_in">No hay nada que rellenar.</string>
+    <string name="sending">Enviando…</string>
+    <string name="discard_what_you_have_typed">Descartar lo escrito</string>
+    <string name="what_you_have_filled_in_will">Se perderá lo que has rellenado.</string>
+    <string name="discard">Descartar</string>
+    <string name="copy">Copiar</string>
+
+    <!-- ui/Format.kt -->
+    <string name="mondays">lunes</string>
+    <string name="tuesdays">martes</string>
+    <string name="wednesdays">miércoles</string>
+    <string name="thursdays">jueves</string>
+    <string name="fridays">viernes</string>
+    <string name="saturdays">sábados</string>
+    <string name="sundays">domingos</string>
+    <string name="every_hour_cada_hora">cada hora</string>
+    <string name="every_day_x">cada día %1$s</string>
+    <string name="on_day_x_of_every_month">el día %1$s de cada mes %2$s</string>
+    <string name="x_x">los %1$s %2$s</string>
+
+    <!-- ui/HistoryScreen.kt -->
+    <string name="cpu">CPU</string>
+    <string name="memory">Memoria</string>
+    <string name="network">Red</string>
+    <string name="disks">Discos</string>
+    <string name="hour">Hora</string>
+    <string name="day">Día</string>
+    <string name="week">Semana</string>
+    <string name="month">Mes</string>
+    <string name="processor_usage">Uso del procesador</string>
+    <string name="processor_temperature">Temperatura del procesador</string>
+    <string name="available_memory">Memoria disponible</string>
+    <string name="zfs_cache">Caché de ZFS</string>
+    <string name="network_traffic">Tráfico de red</string>
+    <string name="reads_and_writes">Lectura y escritura</string>
+    <string name="temperature">Temperatura</string>
+    <string name="received">Recibido</string>
+    <string name="sent">Enviado</string>
+    <string name="read">Leído</string>
+    <string name="written">Escrito</string>
+    <string name="truenas_does_not_keep_this_data">TrueNAS no guarda este dato en tu equipo.</string>
+    <string name="overall">En conjunto</string>
+    <string name="average_x_maximum_x">media %1$s · máximo %2$s</string>
+    <string name="no_data">sin datos</string>
+    <string name="x_average_x_maximum_x">%1$s media %2$s, máximo %3$s</string>
+    <string name="today">hoy</string>
+
+    <!-- ui/MachinesScreen.kt -->
+    <string name="there_are_no_virtual_machines_or">No hay máquinas virtuales ni contenedores.</string>
+    <string name="virtual_machine">Máquina virtual</string>
+    <string name="container">Contenedor</string>
+    <string name="starts_with_the_nas">arranca con el NAS</string>
+    <string name="console">Consola</string>
+    <string name="shut_down">Apagar</string>
+    <string name="force_shutdown">Forzar apagado</string>
+    <string name="whatever_it_is_doing_will_be">Se cerrará lo que esté haciendo.</string>
+    <string name="shut_down_x">Apagar %1$s</string>
+    <string name="it_will_be_asked_to_shut">Se le pedirá que se apague de forma ordenada. Puede tardar un par de minutos.</string>
+    <string name="force_x_to_shut_down">Forzar el apagado de %1$s</string>
+    <string name="it_is_like_pulling_the_plug">Es como quitarle la corriente: puede perder datos. Úsalo solo si no responde.</string>
+    <string name="force">Forzar</string>
+    <string name="off">Apagada</string>
+    <string name="paused_en_pausa">En pausa</string>
+    <string name="starting">Arrancando</string>
+    <string name="shutting_down">Apagándose</string>
+    <string name="error">Error</string>
+
+    <!-- ui/MoreScreens.kt -->
+    <string name="alerts">Alertas</string>
+    <string name="warnings_from_the_nas">Avisos del NAS</string>
+    <string name="graphs">Gráficas</string>
+    <string name="cpu_memory_network_disks_and_temperatures">CPU, memoria, red, discos y temperaturas</string>
+    <string name="files">Archivos</string>
+    <string name="view_download_upload_and_delete">Ver, descargar, subir y borrar</string>
+    <string name="shared_folders">Carpetas compartidas</string>
+    <string name="those_seen_from_other_devices">Las que se ven desde otros equipos</string>
+    <string name="users">Usuarios</string>
+    <string name="accounts_passwords_and_groups">Cuentas, contraseñas y grupos</string>
+    <string name="backups">Copias</string>
+    <string name="automatic_snapshots_replication_cloud_and">Snapshots automáticos, replicación, nube y rsync</string>
+    <string name="interfaces_name_gateway_and_dns">Interfaces, nombre, puerta de enlace y DNS</string>
+    <string name="services">Servicios</string>
+    <string name="smb_nfs_ssh_and_others">SMB, NFS, SSH y demás</string>
+    <string name="datasets">Datasets</string>
+    <string name="create_set_quotas_and_delete">Crear, poner cuotas y borrar</string>
+    <string name="snapshots">Snapshots</string>
+    <string name="create_restore_and_delete">Crear, restaurar y borrar</string>
+    <string name="tasks">Tareas</string>
+    <string name="what_the_nas_is_doing">Lo que está haciendo el NAS</string>
+    <string name="save_the_configuration">Guardar la configuración</string>
+    <string name="copy_of_the_truenas_settings">Copia de los ajustes de TrueNAS</string>
+    <string name="update_truenas">Actualizar TrueNAS</string>
+    <string name="installed_version_and_whether_there_is">Versión instalada y si hay otra nueva</string>
+    <string name="advanced">Avanzado</string>
+    <string name="all_the_other_truenas_options">Todas las demás opciones de TrueNAS</string>
+    <string name="there_are_no_services">No hay servicios.</string>
+    <string name="stopped_detenido">Detenido</string>
+    <string name="start_with_the_nas">Arrancar con el NAS</string>
+    <string name="new_ssh_connections_will_be_refused">Se impedirán nuevas conexiones SSH, también desde esta app. La shell de TrueNAS seguirá funcionando.</string>
+    <string name="the_connections_using_it_will_be">Se cortarán las conexiones que lo estén usando.</string>
+    <string name="there_are_no_datasets_no_hay">No hay datasets.</string>
+    <string name="create_snapshot">Crear snapshot</string>
+    <string name="this_dataset_has_no_snapshots">Este dataset no tiene snapshots.</string>
+    <string name="copy_to_a_new_dataset">Copiar a un dataset nuevo</string>
+    <string name="restore">Restaurar</string>
+    <string name="you_wont_be_able_to_go">Ya no podrás volver a ese momento. Los archivos actuales no cambian.</string>
+    <string name="restore_x">Restaurar %1$s</string>
+    <string name="x_will_go_back_to_how">%1$s volverá a estar como el %2$s. Todo lo que hayas guardado o cambiado después se perderá, sin poder deshacerlo.</string>
+    <string name="to_recover_only_some_files_copy">\n\nPara recuperar solo algunos archivos, usa mejor «Copiar a un dataset nuevo».</string>
+    <string name="you_will_see_the_files_of">Verás los archivos de ese momento en un dataset aparte, sin tocar el actual.</string>
+    <string name="name_of_the_dataset">Nombre del dataset</string>
+    <string name="x_copy">%1$s-copia</string>
+    <string name="keeps_x_just_as_it_is">Guarda cómo está %1$s ahora mismo.</string>
+    <string name="there_are_no_recent_tasks">No hay tareas recientes.</string>
+    <string name="finished">Terminada</string>
+    <string name="cancel_task">Cancelar tarea</string>
+    <string name="cancel_the_task">Cancelar la tarea</string>
+    <string name="x_will_stop_and_be_left">Se detendrá «%1$s» y quedará a medias.</string>
+
+    <!-- ui/NetworkScreen.kt -->
+    <string name="gateway">Puerta de enlace</string>
+    <string name="none_ninguna">ninguna</string>
+    <string name="none_ninguno">ninguno</string>
+    <string name="connected">Conectada</string>
+    <string name="not_connected">Sin conexión</string>
+    <string name="addresses">Direcciones</string>
+    <string name="assignment">Asignación</string>
+    <string name="automatic_dhcp">automática (DHCP)</string>
+    <string name="manual">manual</string>
+    <string name="speed">Velocidad</string>
+    <string name="nas_network">Red del NAS</string>
+    <string name="leave_empty_the_addresses_that_your">Deja vacías las direcciones que asigna tu router.</string>
+    <string name="domain">Dominio</string>
+    <string name="if_you_get_it_wrong_the">Si te equivocas, el NAS puede quedarse sin Internet y dejar de responder fuera de tu red local.</string>
+
+    <!-- ui/Root.kt -->
+    <string name="more">Más</string>
+    <string name="dashboard">Panel</string>
+    <string name="apps">Apps</string>
+    <string name="restarting_the_nas">Reiniciando el NAS…</string>
+    <string name="restart_requested_from_nas_manager">Reinicio pedido desde NAS Manager</string>
+    <string name="shutting_down_the_nas">Apagando el NAS…</string>
+    <string name="shutdown_requested_from_nas_manager">Apagado pedido desde NAS Manager</string>
+    <string name="check_of_x_started">Verificación de %1$s iniciada</string>
+    <string name="check_of_x_stopped">Verificación de %1$s detenida</string>
+    <string name="catalog">Catálogo</string>
+    <string name="machines">Máquinas</string>
+    <string name="x_is_running">%1$s está en marcha</string>
+    <string name="x_has_been_told_to_shut">%1$s ha recibido la orden de apagarse</string>
+    <string name="x_has_been_shut_down">%1$s se ha apagado</string>
+    <string name="x_has_restarted">%1$s se ha reiniciado</string>
+    <string name="x_is_paused">%1$s está en pausa</string>
+    <string name="x_has_stopped">%1$s se ha detenido</string>
+    <string name="x_has_been_redeployed">%1$s se ha desplegado de nuevo</string>
+    <string name="x_has_been_updated">%1$s se ha actualizado</string>
+    <string name="x_has_been_deleted">%1$s se ha borrado</string>
+    <string name="alert_dismissed">Alerta descartada</string>
+    <string name="alert_restored">Alerta recuperada</string>
+    <string name="configuration_saved">Configuración guardada</string>
+    <string name="configuration_saved_and_update_under_way">Configuración guardada y actualización en marcha</string>
+    <string name="update_under_way">Actualización en marcha</string>
+    <string name="restart_after_updating_requested_from_nas">Reinicio tras actualizar, pedido desde NAS Manager</string>
+    <string name="network_updated">Red actualizada</string>
+    <string name="x_started">%1$s iniciado</string>
+    <string name="x_stopped_x_detenido">%1$s detenido</string>
+    <string name="x_restarted">%1$s reiniciado</string>
+    <string name="x_will_start_with_the_nas">%1$s arrancará con el NAS</string>
+    <string name="x_will_no_longer_start_with">%1$s ya no arrancará con el NAS</string>
+    <string name="task_cancelled">Tarea cancelada</string>
+    <string name="x_deleted">«%1$s» borrado</string>
+    <string name="x_is_now_in_x_the">%1$s ya está en %2$s. Ahora se copian los datos</string>
+    <string name="the_disk">El disco</string>
+    <string name="x_taken_out_of_x">%1$s retirado de %2$s</string>
+    <string name="x_is_back_online">%1$s activado</string>
+    <string name="x_created">%1$s creado</string>
+    <string name="x_updated">%1$s actualizado</string>
+    <string name="x_deleted_x_borrado">%1$s borrado</string>
+    <string name="snapshot_created">Snapshot creado</string>
+    <string name="x_restored">%1$s restaurado</string>
+    <string name="snapshot_deleted">Snapshot borrado</string>
+    <string name="copied_to_x">Copiado en %1$s</string>
+    <string name="x_enabled">%1$s activada</string>
+    <string name="x_disabled">%1$s desactivada</string>
+    <string name="x_is_no_longer_shared">%1$s ya no se comparte</string>
+    <string name="shared_folder">Carpeta compartida</string>
+    <string name="user_x_created">Usuario %1$s creado</string>
+    <string name="password_of_x_changed">Contraseña de %1$s cambiada</string>
+    <string name="x_locked">%1$s bloqueado</string>
+    <string name="x_unlocked">%1$s desbloqueado</string>
+    <string name="groups_of_x_saved">Grupos de %1$s guardados</string>
+    <string name="x_deleted_x_eliminado">%1$s eliminado</string>
+    <string name="group_x_created">Grupo %1$s creado</string>
+    <string name="group_x_deleted">Grupo %1$s eliminado</string>
+    <string name="snapshot_requested">Snapshot pedido</string>
+    <string name="backup_under_way">Copia en marcha</string>
+    <string name="backup_stopped">Copia detenida</string>
+    <string name="x_resumed">«%1$s» reanudada</string>
+    <string name="x_paused">«%1$s» pausada</string>
+    <string name="x_deleted_x_eliminada">«%1$s» eliminada</string>
+    <string name="snapshots_scheduled">Snapshots programados</string>
+    <string name="switch_nas">Cambiar de NAS</string>
+    <string name="add_another_nas">Añadir otro NAS</string>
+    <string name="more_options">Más opciones</string>
+    <string name="edit_this_nas">Editar este NAS</string>
+    <string name="restart_the_nas">Reiniciar el NAS</string>
+    <string name="shut_down_the_nas">Apagar el NAS</string>
+    <string name="backups_apps_and_connections_in_progress">Se cortarán las copias, las apps y las conexiones en curso. Tardará unos minutos en volver.</string>
+    <string name="you_wont_be_able_to_turn">Desde la app no podrás volver a encenderlo: tendrás que hacerlo en el propio equipo.</string>
+    <string name="it_will_try_again_automatically">Se reintentará automáticamente</string>
+    <string name="try_again_now">Reintentar ahora</string>
+    <string name="turn_on_the_nas">Encender el NAS</string>
+    <string name="the_certificate_of_the_nas_has_changed">El certificado del NAS ha cambiado</string>
+    <string name="unverified_certificate">Certificado sin verificar</string>
+    <string name="this_is_normal_if_you_have">Es normal si lo has renovado o has reinstalado TrueNAS. Si no, puede que alguien esté suplantando a tu NAS: no lo aceptes.</string>
+    <string name="this_is_usual_in_truenas_which">Es lo habitual en TrueNAS, que crea su propio certificado. Acéptalo solo si estás en tu red de casa; a partir de ahora la app exigirá siempre este mismo.</string>
+    <string name="expires_x">Caduca: %1$s</string>
+    <string name="accept_this_certificate">Aceptar este certificado</string>
+
+    <!-- ui/Screens.kt -->
+    <string name="view_x">Ver %1$s</string>
+    <string name="view">Ver</string>
+    <string name="usage">Uso</string>
+    <string name="in_use">En uso</string>
+    <string name="of_which_zfs_cache">De ello, caché ZFS</string>
+    <string name="network_and_disks">Red y discos</string>
+    <string name="receiving">Recibiendo</string>
+    <string name="sending_enviando">Enviando</string>
+    <string name="disk_reads">Lectura de disco</string>
+    <string name="disk_writes">Escritura en disco</string>
+    <string name="storage">Almacenamiento</string>
+    <string name="system">Sistema</string>
+    <string name="up_for">Encendido hace</string>
+    <string name="processor">Procesador</string>
+    <string name="x_x_threads">%1$s (%2$s hilos)</string>
+    <string name="x_used_x_free">%1$s usados · %2$s libres</string>
+    <string name="healthy">Correcto</string>
+    <string name="degraded">Degradado</string>
+    <string name="faulted">Averiado</string>
+    <string name="offline">Desconectado</string>
+    <string name="unavailable">No disponible</string>
+    <string name="removed">Retirado</string>
+    <string name="pools">Pools</string>
+    <string name="there_are_no_pools">No hay ningún pool</string>
+    <string name="check_x">Verificar %1$s</string>
+    <string name="stop_the_check">Detener la verificación</string>
+    <string name="the_scrub_reads_the_whole_pool">El scrub lee todo el pool para detectar y reparar errores. Puede tardar horas y el NAS irá más lento.</string>
+    <string name="the_scrub_of_x_will_be">Se cancelará el scrub de %1$s. La próxima vez empezará desde el principio.</string>
+    <string name="fragmentation">Fragmentación</string>
+    <string name="x_left">· quedan %1$s</string>
+    <string name="resilver">Reconstrucción</string>
+    <string name="check">Verificación</string>
+    <string name="last_resilver">Última reconstrucción</string>
+    <string name="last_check">Última verificación</string>
+    <string name="data">Datos</string>
+    <string name="metadata">Metadatos</string>
+    <string name="deduplication">Deduplicación</string>
+    <string name="log">Registro</string>
+    <string name="cache">Caché</string>
+    <string name="spare">Reserva</string>
+    <string name="stop_check">Detener verificación</string>
+    <string name="check_now">Verificar ahora</string>
+    <string name="missing_disk">Disco ausente</string>
+    <string name="missing_disk_disco_ausente">disco ausente</string>
+    <string name="serial_no_x">N.º de serie %1$s</string>
+    <string name="information">Información</string>
+    <string name="notice">Aviso</string>
+    <string name="warning">Advertencia</string>
+    <string name="critical">Crítica</string>
+    <string name="alert">Urgente</string>
+    <string name="emergency">Emergencia</string>
+    <string name="alert_me_on_the_phone">Avisarme en el móvil</string>
+    <string name="of_new_alerts_that_are_more">De las alertas nuevas que no sean solo informativas, y de si el NAS deja de responder mientras estás en la red desde la que lo usas. Se comprueba cada 15 minutos más o menos; con el móvil en reposo, menos.</string>
+    <string name="there_are_no_alerts_all_in">No hay alertas. Todo en orden.</string>
+    <string name="restore_recuperar">Recuperar</string>
+
+    <!-- ui/ServerForm.kt -->
+    <string name="add_nas">Añadir NAS</string>
+    <string name="edit_nas">Editar NAS</string>
+    <string name="import_from_a_backup">Importar desde una copia</string>
+    <string name="address">Dirección</string>
+    <string name="it_has_to_be_https_truenas">Tiene que ser https: TrueNAS anula las claves API que viajan sin cifrar</string>
+    <string name="invalid_address">Dirección no válida</string>
+    <string name="for_example_192_168_1_50">Por ejemplo 192.168.1.50 o nas.local:444</string>
+    <string name="name_optional">Nombre (opcional)</string>
+    <string name="truenas_user">Usuario de TrueNAS</string>
+    <string name="api_key">Clave API</string>
+    <string name="in_the_truenas_web_interface_your">En la web de TrueNAS: menú de tu usuario → My API Keys → Add</string>
+    <string name="read_only">Solo lectura</string>
+    <string name="prevents_any_change_from_the_app">Impide cualquier cambio desde la app y bloquea la consola</string>
+    <string name="ssh_console_optional">Consola SSH (opcional)</string>
+    <string name="first_turn_on_the_ssh_service">Activa antes el servicio SSH en TrueNAS: System → Services.</string>
+    <string name="ssh_user">Usuario SSH</string>
+    <string name="ssh_port">Puerto SSH</string>
+    <string name="ssh_key">Clave SSH</string>
+    <string name="ssh_password">Contraseña SSH</string>
+    <string name="safer_than_the_password_it_is">Más segura que la contraseña. Se crea en el móvil y la parte privada solo sale de él, cifrada, si exportas los NAS.</string>
+    <string name="create_key">Crear clave</string>
+    <string name="copy_this_public_key_and_paste">Copia esta clave pública y pégala en TrueNAS: Credentials → Users → tu usuario → Edit → Authorized Keys. Después guarda aquí.</string>
+    <string name="copy_public_key">Copiar clave pública</string>
+    <string name="remove_from_the_app">Quitar de la app</string>
+    <string name="the_address_and_the_saved_keys">Se borran del móvil la dirección y las claves guardadas. En el NAS no cambia nada.</string>
+
+    <!-- ui/SharesScreen.kt -->
+    <string name="share_a_folder">Compartir una carpeta</string>
+    <string name="the_x_service_is_stopped_nobody">El servicio %1$s está detenido: ahora mismo nadie puede entrar en estas carpetas.</string>
+    <string name="start_x">Iniciar %1$s</string>
+    <string name="there_are_no_folders_shared_over">No hay carpetas compartidas por %1$s.</string>
+    <string name="locked">Bloqueada</string>
+    <string name="shared">Compartida</string>
+    <string name="disabled">Desactivada</string>
+    <string name="read_only_solo_lectura">solo lectura</string>
+    <string name="stop_sharing">Dejar de compartir</string>
+    <string name="who_can_get_in">Pueden entrar</string>
+    <string name="every_device_on_the_network">todos los equipos de la red</string>
+    <string name="enabled">Activada</string>
+    <string name="stop_sharing_x">Dejar de compartir %1$s</string>
+    <string name="it_will_no_longer_be_reachable">Ya no se podrá entrar en ella desde otros equipos. Los archivos se quedan en %1$s.</string>
+    <string name="share">Compartir</string>
+    <string name="new_folder_carpeta_nueva">Carpeta nueva</string>
+    <string name="create_it_inside">Crearla dentro de</string>
+    <string name="there_is_already_a_share_with">Ya hay una compartida con ese nombre</string>
+    <string name="that_dataset_already_exists">Ese dataset ya existe</string>
+    <string name="on_the_nas_it_will_be">En el NAS se llamará %1$s</string>
+    <string name="networks_that_can_get_in">Redes que pueden entrar</string>
+    <string name="for_example_192_168_1_0">Por ejemplo 192.168.1.0/24</string>
+    <string name="nfs_asks_for_no_password_if">NFS no pide contraseña. Si no indicas ninguna red, podrá entrar cualquier equipo que llegue al NAS.</string>
+    <string name="it_can_be_used_by_the">Podrán usarla los usuarios del NAS que tengan activado el acceso por SMB.</string>
+    <string name="it_is_shared_with_the_permissions">Se comparte con los permisos que ya tiene. Si alguien no puede entrar, habrá que cambiarlos en TrueNAS.</string>
+
+    <!-- ui/UpdateScreen.kt -->
+    <string name="installed_version">Versión instalada</string>
+    <string name="it_is_up_to_date">Está al día.</string>
+    <string name="the_update_is_installed_the_nas">La actualización está instalada. Falta reiniciar el NAS para usarla.</string>
+    <string name="truenas_offers_no_update_it_says">TrueNAS no ofrece ninguna actualización. Dice: «%1$s»</string>
+    <string name="available">Disponible</string>
+    <string name="see_whats_new">Ver los cambios</string>
+    <string name="check_again">Buscar de nuevo</string>
+    <string name="preparing_the_update">Preparando la actualización</string>
+    <string name="updating">Actualizando</string>
+    <string name="starting_empezando">Empezando…</string>
+    <string name="you_can_leave_the_app_the">Puedes salir de la app: el NAS sigue solo. No lo apagues.</string>
+    <string name="truenas_has_a_warning_before_going">TrueNAS avisa antes de seguir</string>
+    <string name="update_anyway">Actualizar de todos modos</string>
+    <string name="the_last_attempt_failed">El último intento falló</string>
+    <string name="it_will_be_downloaded_and_installed">Se descargará e instalará. La versión de ahora se conserva como entorno de arranque, así que se puede volver a ella desde TrueNAS.</string>
+    <string name="first_save_the_configuration_to_the">Guardar antes la configuración en el móvil</string>
+    <string name="you_will_choose_where_to_save">Elegirás dónde guardarla. Si no se puede guardar, no se actualizará. El fichero no va cifrado e incluye la clave de las contraseñas de TrueNAS: guárdalo en un sitio seguro.</string>
+    <string name="without_that_copy_if_something_goes">Sin esa copia, si algo sale mal y hay que reinstalar, tendrás que volver a configurar TrueNAS a mano.</string>
+    <string name="restart_the_nas_when_done">Reiniciar el NAS al terminar</string>
+    <string name="restarting_will_cut_off_the_backups">Al reiniciar se cortarán las copias, las apps y las conexiones en curso.</string>
+    <string name="it_wont_be_used_until_you">No se usará hasta que lo reinicies tú.</string>
+    <string name="backups_apps_and_connections_in_progress_se_cortaran">Se cortarán las copias, las apps y las conexiones en curso. Tras una actualización puede tardar bastante en volver.</string>
+
+    <!-- ui/UsersScreen.kt -->
+    <string name="create_group">Crear grupo</string>
+    <string name="create_user">Crear usuario</string>
+    <string name="groups">Grupos</string>
+    <string name="you_have_not_created_any_groups">No has creado ningún grupo.</string>
+    <string name="no_members">Sin miembros</string>
+    <string name="there_are_no_users">No hay usuarios.</string>
+    <string name="locked_bloqueado">Bloqueado</string>
+    <string name="active">Activo</string>
+    <string name="this_apps_account">la cuenta de esta app</string>
+    <string name="administrator">administrador</string>
+    <string name="smb_folders">carpetas SMB</string>
+    <string name="change_password">Cambiar contraseña</string>
+    <string name="change_groups">Cambiar grupos</string>
+    <string name="lock">Bloquear</string>
+    <string name="lock_x">Bloquear a %1$s</string>
+    <string name="they_wont_be_able_to_get">No podrá entrar en el NAS ni en las carpetas compartidas hasta que lo desbloquees.</string>
+    <string name="delete_x_eliminar_a">Eliminar a %1$s</string>
+    <string name="the_account_will_be_gone_forever">La cuenta desaparecerá para siempre. Sus archivos se quedan en el NAS, sin dueño.</string>
+    <string name="delete_the_group_x">Eliminar el grupo %1$s</string>
+    <string name="its_members_will_lose_the_access">Sus miembros perderán el acceso que tenían por estar en él. Las cuentas no se eliminan.</string>
+    <string name="this_is_an_administrator_make_sure">\n\nEs un administrador: asegúrate de que queda otro.</string>
+    <string name="user">Usuario</string>
+    <string name="unaccented_letters_numbers_periods_and">Letras sin acentos, números, punto y guiones</string>
+    <string name="full_name">Nombre completo</string>
+    <string name="show_the_password">Mostrar la contraseña</string>
+    <string name="can_get_into_the_smb_folders">Puede entrar en las carpetas SMB</string>
+    <string name="they_wont_be_an_administrator">No será administrador.</string>
+    <string name="password_of_x">Contraseña de %1$s</string>
+    <string name="new_password">Contraseña nueva</string>
+    <string name="it_will_have_to_be_used">Tendrá que usarla en todos los equipos desde los que entra.</string>
+    <string name="groups_of_x">Grupos de %1$s</string>
+
+    <!-- watch/Watch.kt -->
+    <string name="it_has_not_been_reachable_for">No se puede consultar desde hace un rato. %1$s</string>
+    <string name="nas_alerts">Alertas del NAS</string>
+
+    <!-- widget/NasWidget.kt -->
+    <string name="updating_actualizando">Actualizando…</string>
+    <string name="tap_to_choose_a_nas">Toca para elegir un NAS</string>
+    <string name="waiting_for_data">Esperando datos…</string>
+    <string name="a_pool_needs_attention">Un pool necesita atención</string>
+    <string name="all_good">Todo bien</string>
+    <string name="offline_data_from_x">Sin conexión · datos de %1$s</string>
+    <string name="updated_x">Actualizado: %1$s</string>
+
+    <!-- widget/WidgetActivity.kt -->
+    <string name="there_is_no_nas_yet">Todavía no hay ningún NAS</string>
+    <string name="add_it_in_the_app_and">Añádelo en la app y vuelve a poner el widget.</string>
+    <string name="open_the_app">Abrir la app</string>
+    <string name="which_nas_do_you_want_to">¿Qué NAS quieres ver?</string>
+    <string name="it_updates_every_15_minutes_while">Se actualiza cada 15 minutos, mientras el móvil llegue al NAS: en tu red o con la VPN.</string>
+    <string name="the_fingerprint_lock_does_not_hide">El bloqueo con huella no lo oculta: cualquiera que vea la pantalla de inicio verá su estado.</string>
+
+    <!-- widget/WidgetData.kt -->
+    <string name="the_nas_is_not_responding">El NAS no responde</string>
+
+    <!-- ui/SettingsScreen.kt -->
+    <string name="settings_of_the_app">Ajustes de la app</string>
+    <string name="language">Idioma</string>
+    <string name="language_hint">Lo que escriben TrueNAS y sus apps está casi siempre en inglés, elijas lo que elijas.</string>
+    <string name="same_as_the_phone">El del móvil</string>
+    <string name="appearance">Aspecto</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="text_size">Tamaño del texto</string>
+    <string name="size_small">Pequeño</string>
+    <string name="size_normal">Normal</string>
+    <string name="size_large">Grande</string>
+    <string name="size_huge">Enorme</string>
+    <string name="keep_screen_on">Mantener la pantalla encendida</string>
+    <string name="keep_screen_on_hint">Mientras se ve una consola conectada</string>
+    <string name="security">Seguridad</string>
+    <string name="lock_the_app">Bloquear la app</string>
+    <string name="lock_the_app_hint">Pide tu huella, cara o PIN al abrirla</string>
+    <string name="hide_the_screen">Ocultar su contenido</string>
+    <string name="hide_the_screen_hint">En las apps recientes, e impide las capturas de pantalla</string>
+    <string name="saved_nas">Los NAS de la app</string>
+    <string name="saved_nas_hint">Llévalos a otro móvil, o guárdalos por si pierdes este, en un fichero cifrado.</string>
+    <string name="export">Exportar</string>
+    <string name="about">Acerca de</string>
+    <string name="about_hint">Software libre con licencia GPL-3.0, sin garantía. No está afiliada a TrueNAS ni a iXsystems.</string>
+    <string name="source_code">Código fuente</string>
+    <string name="report_a_problem">Informar de un problema</string>
+    <string name="privacy">Privacidad</string>
+    <string name="licences">Librerías que usa</string>
+
+    <!-- ui/Problems.kt and describe() -->
+    <string name="problem_with">«%1$s»: %2$s</string>
+    <string name="problem_missing">Falta «%1$s»</string>
+    <string name="problem_unclear">«%1$s» no se entiende</string>
+    <string name="problem_not_an_option">elige una de las opciones</string>
+    <string name="problem_not_a_variant">elige una de las formas</string>
+    <string name="problem_hidden">vuelve a escribirlo, TrueNAS no lo muestra</string>
+    <string name="problem_format">no tiene el formato esperado</string>
+    <string name="problem_address">tiene que ser una dirección completa, como https://ejemplo.com</string>
+    <string name="problem_ip">tiene que ser una dirección IP</string>
+    <string name="problem_path">tiene que empezar por /</string>
+    <string name="problem_not_a_number">tiene que ser un número</string>
+    <string name="problem_not_whole">tiene que ser un número entero</string>
+    <string name="problem_too_low">el mínimo es %1$s</string>
+    <string name="problem_too_high">el máximo es %1$s</string>
+    <string name="problem_too_few">al menos %1$s</string>
+    <string name="problem_too_many">como mucho %1$s</string>
+    <string name="problem_not_json">no es JSON válido</string>
+    <string name="problem_not_an_object">tiene que ser un objeto, entre { }</string>
+    <string name="problem_not_a_list">tiene que ser una lista, entre [ ]</string>
+    <string name="shape_object">Objeto</string>
+    <string name="shape_number">Número</string>
+    <string name="shape_text">Texto</string>
+    <string name="shape_flag">Sí o no</string>
+    <string name="not_in_the_catalog">El catálogo no tiene ninguna versión de %1$s</string>
+    <string name="not_supported_here">Esta versión de TrueNAS no admite %1$s %2$s</string>
+    <string name="no_longer_installed">%1$s ya no está instalada</string>
+
+    <!-- Amounts -->
+    <plurals name="servers_imported">
+        <item quantity="one">%1$s NAS importado</item>
+        <item quantity="many">%1$s NAS importados</item>
+        <item quantity="other">%1$s NAS importados</item>
+    </plurals>
+    <plurals name="files">
+        <item quantity="one">%1$s fichero</item>
+        <item quantity="many">%1$s ficheros</item>
+        <item quantity="other">%1$s ficheros</item>
+    </plurals>
+    <plurals name="files_to_upload">
+        <item quantity="one">%1$s fichero para subir</item>
+        <item quantity="many">%1$s ficheros para subir</item>
+        <item quantity="other">%1$s ficheros para subir</item>
+    </plurals>
+    <plurals name="will_be_uploaded">
+        <item quantity="one">Se subirá a %1$s</item>
+        <item quantity="many">Se subirán a %1$s</item>
+        <item quantity="other">Se subirán a %1$s</item>
+    </plurals>
+    <plurals name="choose_where_to_leave">
+        <item quantity="one">Entra en la carpeta donde quieres dejarlo</item>
+        <item quantity="many">Entra en la carpeta donde quieres dejarlos</item>
+        <item quantity="other">Entra en la carpeta donde quieres dejarlos</item>
+    </plurals>
+    <plurals name="errors">
+        <item quantity="one">%1$s error</item>
+        <item quantity="many">%1$s errores</item>
+        <item quantity="other">%1$s errores</item>
+    </plurals>
+    <plurals name="alerts">
+        <item quantity="one">%1$s alerta</item>
+        <item quantity="many">%1$s alertas</item>
+        <item quantity="other">%1$s alertas</item>
+    </plurals>
+    <plurals name="newer_snapshots_too">
+        <item quantity="one">También se borrará %1$s snapshot más reciente.</item>
+        <item quantity="many">También se borrarán %1$s snapshots más recientes.</item>
+        <item quantity="other">También se borrarán %1$s snapshots más recientes.</item>
+    </plurals>
+    <plurals name="every_minutes">
+        <item quantity="one">cada minuto</item>
+        <item quantity="many">cada %1$s minutos</item>
+        <item quantity="other">cada %1$s minutos</item>
+    </plurals>
+    <plurals name="every_hours">
+        <item quantity="one">cada hora</item>
+        <item quantity="many">cada %1$s horas</item>
+        <item quantity="other">cada %1$s horas</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="one">%1$s hora</item>
+        <item quantity="many">%1$s horas</item>
+        <item quantity="other">%1$s horas</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%1$s día</item>
+        <item quantity="many">%1$s días</item>
+        <item quantity="other">%1$s días</item>
+    </plurals>
+    <plurals name="weeks">
+        <item quantity="one">%1$s semana</item>
+        <item quantity="many">%1$s semanas</item>
+        <item quantity="other">%1$s semanas</item>
+    </plurals>
+    <plurals name="months">
+        <item quantity="one">%1$s mes</item>
+        <item quantity="many">%1$s meses</item>
+        <item quantity="other">%1$s meses</item>
+    </plurals>
+    <plurals name="years">
+        <item quantity="one">%1$s año</item>
+        <item quantity="many">%1$s años</item>
+        <item quantity="other">%1$s años</item>
+    </plurals>
+    <plurals name="at_least_characters">
+        <item quantity="one">al menos %1$s carácter</item>
+        <item quantity="many">al menos %1$s caracteres</item>
+        <item quantity="other">al menos %1$s caracteres</item>
+    </plurals>
+    <plurals name="at_most_characters">
+        <item quantity="one">como mucho %1$s carácter</item>
+        <item quantity="many">como mucho %1$s caracteres</item>
+        <item quantity="other">como mucho %1$s caracteres</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">… y %1$s más</item>
+        <item quantity="many">… y %1$s más</item>
+        <item quantity="other">… y %1$s más</item>
+    </plurals>
+    <plurals name="apps_to_update">
+        <item quantity="one">%1$s app por actualizar</item>
+        <item quantity="many">%1$s apps por actualizar</item>
+        <item quantity="other">%1$s apps por actualizar</item>
+    </plurals>
+    <plurals name="update_apps">
+        <item quantity="one">Actualizar %1$s</item>
+        <item quantity="many">Actualizar %1$s</item>
+        <item quantity="other">Actualizar %1$s</item>
+    </plurals>
+    <plurals name="apps_updated">
+        <item quantity="one">%1$s app actualizada</item>
+        <item quantity="many">%1$s apps actualizadas</item>
+        <item quantity="other">%1$s apps actualizadas</item>
+    </plurals>
+</resources>

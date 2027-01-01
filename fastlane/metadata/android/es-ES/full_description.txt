@@ -2,13 +2,15 @@ NAS Manager gestiona un NAS con TrueNAS desde el móvil. Habla directamente con 
 
 Necesita TrueNAS 25.04 o posterior y una clave API. Para la consola y los archivos hace falta activar el servicio SSH.
 
+Disponible en español y en inglés.
+
 <b>Ver cómo está</b>
 * CPU, memoria, red, discos y temperaturas en directo, y gráficas de hasta un mes
 * Pools, discos y alertas, con avisos en el móvil
 * Widget para la pantalla de inicio
 
 <b>Gestionar</b>
-* Apps, máquinas virtuales y contenedores
+* Apps, actualizando varias a la vez, máquinas virtuales y contenedores
 * Datasets, snapshots, carpetas compartidas y copias
 * Usuarios, red y servicios
 * Cambiar un disco averiado

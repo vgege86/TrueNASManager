@@ -7,12 +7,14 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 
 ## Qué hace
 
+- En español y en inglés. Usa el idioma del móvil, o el que elijas en los ajustes de la app.
 - Varios NAS, con modo de solo lectura por cada uno.
 - Panel en directo: CPU, temperatura, memoria, red y discos.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
 - Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
-  catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas.
+  catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
+  las que elijas.
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
@@ -37,6 +39,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Modo avanzado: todo lo demás que ofrece la API de tu TrueNAS, con formularios hechos a partir de su propia
   descripción, en inglés. Solo queda fuera lo que necesita enviar o recibir ficheros.
 - Exportar los NAS guardados a un fichero cifrado con contraseña, e importarlo en otro móvil.
+- Ajustes: idioma, tema, grados Celsius o Fahrenheit, tamaño del texto de la consola, bloqueo con huella y ocultar el
+  contenido en las apps recientes.
 - Widget para la pantalla de inicio: estado, espacio y alertas, cada 15 minutos.
 
 ## Instalar
@@ -111,11 +115,17 @@ Con `FORMS_DIR` apuntando a una carpeta con esquemas de métodos y de apps, `Swe
 
 Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` y clave API `1-demo`.
 
+### Traducir
+
+Los textos están en `app/src/main/res/values/strings.xml` (inglés) y `values-es/strings.xml`. Para añadir un idioma, copia
+el primero en `values-<código>/`, tradúcelo y añade el código a `res/xml/languages.xml` y a `LANGUAGES`, en `Texts.kt`. Una
+prueba comprueba que no falte ningún texto.
+
 ### Publicar una versión
 
-1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.7.1 es 701).
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.8.0 es 800).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
-3. Crea la etiqueta: `git tag v0.7.1 && git push origin v0.7.1`. GitHub publica el APK firmado; hace falta haber
+3. Crea la etiqueta: `git tag v0.8.0 && git push origin v0.8.0`. GitHub publica el APK firmado; hace falta haber
    configurado la firma.
 
 Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).

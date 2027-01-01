@@ -6,10 +6,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -85,7 +87,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Renders each screen with sample data and leaves the pictures in app/build/screenshots. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "es-w411dp-h891dp-xhdpi", application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "es-w411dp-h891dp-xhdpi", application = TestApp::class)
 class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
@@ -109,7 +111,7 @@ class ScreenshotTest {
 
     @Composable
     private fun Main(tab: Tab, state: NasState = NasState.Ready(DATA)) = MainScaffold(
-        AppState(listOf(server)), server, state, tab, SnackbarHostState(), {}, {}, {}, {}, {}, { reboots++ }, {},
+        AppState(listOf(server)), server, state, tab, SnackbarHostState(), {}, {}, {}, {}, { reboots++ }, {},
     ) {
         ConnectedContent(state, {}, {}, {}) {
             when (tab) {
@@ -136,8 +138,8 @@ class ScreenshotTest {
     fun more() = shoot("mas") { Main(Tab.More) }
 
     @Composable
-    private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet()) = AppsScreen(
-        Section(APPS), busy, readOnly,
+    private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet(), apps: List<NasApp> = APPS) = AppsScreen(
+        Section(apps), busy, readOnly,
         logs = { _, _ -> flowOf(Section(listOf("[INFO] Starting server", "[INFO] Listening on port 8096"))) },
         upgradeSummary = { flowOf(Section(UpgradeSummary("10.9.12", "Corrige la reproducción."))) },
         onAction = { app, action -> done += "${app.name} $action" },
@@ -145,6 +147,7 @@ class ScreenshotTest {
         onShell = { app, container -> done += "${app.name} ${container.id}" },
         onConfigure = { done += "${it.name} configure" },
         onDelete = { app, withData -> done += "${app.name} delete $withData" },
+        onUpgradeAll = { chosen -> done += "upgrade ${chosen.joinToString { it.name }}" },
     )
 
     private fun question(text: String) = questionField(kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
@@ -247,6 +250,30 @@ class ScreenshotTest {
         compose.onAllNodesWithText("Actualizar")[1].performClick()
         compose.onNodeWithText("Iniciar").performClick()
         assertEquals(listOf("jellyfin c1", "jellyfin Stop", "jellyfin Upgrade", "mi-web Start"), done)
+    }
+
+    @Test
+    fun updatesSeveralApps() {
+        // One is stopped, and so cannot be updated.
+        val more = APPS.map { if (it.name == "jellyfin") it else NasApp(it.name, it.state, upgradeAvailable = true, version = it.version) } +
+            NasApp("immich", "RUNNING", upgradeAvailable = true, version = "2.0.0")
+        compose.setContent { NasTheme { Apps(apps = more) } }
+        save("actualizar-apps")
+        compose.onNodeWithText("3 apps por actualizar").assertExists()
+        compose.onNodeWithText("Actualizar todas").performClick()
+        compose.onNodeWithText("Actualizar 3").performClick()
+        compose.onNodeWithText("Elegir cuáles").performClick()
+        compose.onNodeWithText("Actualizar 0").assertIsNotEnabled()
+        compose.onNodeWithText("Todas").performClick()
+        compose.onAllNodesWithText("nextcloud").onLast().performClick()
+        compose.onNodeWithText("Actualizar 2").performClick()
+        assertEquals(listOf("upgrade jellyfin, nextcloud, immich", "upgrade jellyfin, immich"), done)
+    }
+
+    @Test
+    fun aSingleUpdateNeedsNoList() {
+        compose.setContent { NasTheme { Apps() } }
+        compose.onNodeWithText("Actualizar todas").assertDoesNotExist()
     }
 
     @Test

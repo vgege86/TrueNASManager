@@ -23,18 +23,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.data.NasData
+import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.util.Locale
 
 private val ScreenPadding = PaddingValues(16.dp)
 private val Gap = Arrangement.spacedBy(12.dp)
 
-private fun celsius(value: Double) = "%.0f °C".format(Locale.getDefault(), value)
 
 @Composable
 fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
@@ -51,7 +53,7 @@ fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                         )
-                        TextButton(onOpenAlerts) { Text(if (active.size > 1) "Ver ${active.size}" else "Ver") }
+                        TextButton(onOpenAlerts) { Text(if (active.size > 1) tr(R.string.view_x, active.size) else tr(R.string.view)) }
                     }
                 }
             }
@@ -59,51 +61,51 @@ fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
         item {
             Panel(title = "CPU") {
                 val now = data.realtime
-                Labelled("Uso", now?.let { "%.0f %%".format(Locale.getDefault(), it.cpuPercent) } ?: "—")
+                Labelled(tr(R.string.usage), now?.let { "%.0f %%".format(Locale.getDefault(), it.cpuPercent) } ?: "—")
                 Sparkline(data.cpuHistory, slots = 60, max = 100f)
                 now?.cpuTemperature?.let {
-                    Labelled("Temperatura", celsius(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurface)
+                    Labelled(tr(R.string.temperature), temperature(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
         item {
-            Panel(title = "Memoria") {
+            Panel(title = tr(R.string.memory)) {
                 val now = data.realtime
                 if (now == null || now.memoryTotal == 0L) {
                     Text("—")
                 } else {
-                    Labelled("En uso", "${bytes(now.memoryUsed)} de ${bytes(now.memoryTotal)}")
+                    Labelled(tr(R.string.in_use), tr(R.string.x_of_x, bytes(now.memoryUsed), bytes(now.memoryTotal)))
                     // Plain colour: memory filled by the ZFS cache is normal, not a warning.
                     Progress(now.memoryUsed.toFloat() / now.memoryTotal)
-                    Labelled("De ello, caché ZFS", bytes(now.arcSize))
+                    Labelled(tr(R.string.of_which_zfs_cache), bytes(now.arcSize))
                 }
             }
         }
         item {
-            Panel(title = "Red y discos") {
+            Panel(title = tr(R.string.network_and_disks)) {
                 val now = data.realtime
-                Labelled("Recibiendo", now?.let { bytes(it.receivedPerSecond) + "/s" } ?: "—")
+                Labelled(tr(R.string.receiving), now?.let { bytes(it.receivedPerSecond) + "/s" } ?: "—")
                 Sparkline(data.networkHistory, slots = 60, max = null)
-                Labelled("Enviando", now?.let { bytes(it.sentPerSecond) + "/s" } ?: "—")
-                Labelled("Lectura de disco", now?.let { bytes(it.diskReadPerSecond) + "/s" } ?: "—")
-                Labelled("Escritura en disco", now?.let { bytes(it.diskWritePerSecond) + "/s" } ?: "—")
+                Labelled(tr(R.string.sending_enviando), now?.let { bytes(it.sentPerSecond) + "/s" } ?: "—")
+                Labelled(tr(R.string.disk_reads), now?.let { bytes(it.diskReadPerSecond) + "/s" } ?: "—")
+                Labelled(tr(R.string.disk_writes), now?.let { bytes(it.diskWritePerSecond) + "/s" } ?: "—")
             }
         }
         item {
-            Panel(title = "Almacenamiento") {
+            Panel(title = tr(R.string.storage)) {
                 SectionContent(data.pools) { pools ->
                     Column(verticalArrangement = Gap) { pools.forEach { PoolSummary(it) } }
                 }
             }
         }
         item {
-            Panel(title = "Sistema") {
+            Panel(title = tr(R.string.system)) {
                 SectionContent(data.info) { info ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Labelled("Nombre", info.hostname)
+                        Labelled(tr(R.string.name), info.hostname)
                         Labelled("TrueNAS", info.version)
-                        Labelled("Encendido hace", duration(info.uptimeSeconds.toLong()))
-                        Labelled("Procesador", "${info.model} (${info.cores} hilos)")
+                        Labelled(tr(R.string.up_for), duration(info.uptimeSeconds.toLong()))
+                        Labelled(tr(R.string.processor), tr(R.string.x_x_threads, info.model, info.cores))
                     }
                 }
             }
@@ -124,7 +126,7 @@ private fun PoolSummary(status: PoolStatus) {
         if (space != null) {
             Usage(space.fraction)
             Text(
-                "${bytes(space.used)} usados · ${bytes(space.available)} libres",
+                tr(R.string.x_used_x_free, bytes(space.used), bytes(space.available)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -140,12 +142,12 @@ private fun poolColor(status: PoolStatus) = when {
 }
 
 private fun poolStatus(status: String) = when (status) {
-    "ONLINE" -> "Correcto"
-    "DEGRADED" -> "Degradado"
-    "FAULTED" -> "Averiado"
-    "OFFLINE" -> "Desconectado"
-    "UNAVAIL" -> "No disponible"
-    "REMOVED" -> "Retirado"
+    "ONLINE" -> tr(R.string.healthy)
+    "DEGRADED" -> tr(R.string.degraded)
+    "FAULTED" -> tr(R.string.faulted)
+    "OFFLINE" -> tr(R.string.offline)
+    "UNAVAIL" -> tr(R.string.unavailable)
+    "REMOVED" -> tr(R.string.removed)
     else -> status
 }
 
@@ -157,9 +159,9 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
     LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
         val pools = data.pools.value
         if (pools == null) {
-            item { Panel(title = "Pools") { SectionContent(data.pools) {} } }
+            item { Panel(title = tr(R.string.pools)) { SectionContent(data.pools) {} } }
         } else if (pools.isEmpty()) {
-            item { Panel(title = "Pools") { Text("No hay ningún pool") } }
+            item { Panel(title = tr(R.string.pools)) { Text(tr(R.string.there_are_no_pools)) } }
         } else {
             items(pools, key = { it.pool.id }) { status ->
                 // While it is copying data to one, moving another would be too much.
@@ -169,7 +171,7 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
             }
         }
         item {
-            Panel(title = "Discos") {
+            Panel(title = tr(R.string.disks)) {
                 SectionContent(data.disks) { disks ->
                     Column(verticalArrangement = Gap) {
                         disks.forEachIndexed { index, disk ->
@@ -187,13 +189,13 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
     }
     confirm?.let { (pool, start) ->
         Confirm(
-            title = if (start) "Verificar $pool" else "Detener la verificación",
+            title = if (start) tr(R.string.check_x, pool) else tr(R.string.stop_the_check),
             text = if (start) {
-                "El scrub lee todo el pool para detectar y reparar errores. Puede tardar horas y el NAS irá más lento."
+                tr(R.string.the_scrub_reads_the_whole_pool)
             } else {
-                "Se cancelará el scrub de $pool. La próxima vez empezará desde el principio."
+                tr(R.string.the_scrub_of_x_will_be, pool)
             },
-            action = if (start) "Iniciar" else "Detener",
+            action = if (start) tr(R.string.start) else tr(R.string.stop),
             onDismiss = { confirm = null },
             onConfirm = { onScrub(pool, start) },
         )
@@ -209,35 +211,35 @@ private fun PoolCard(status: PoolStatus, readOnly: Boolean, busy: Boolean, onSte
         pool.statusDetail?.takeIf { !pool.healthy || pool.warning }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = poolColor(status))
         }
-        pool.fragmentation?.let { Labelled("Fragmentación", "$it %") }
+        pool.fragmentation?.let { Labelled(tr(R.string.fragmentation), "$it %") }
         pool.scan?.let { scan ->
-            val name = if (scan.function == "RESILVER") "Reconstrucción" else "Verificación"
+            val resilver = scan.function == "RESILVER"
             if (scan.running) {
-                val left = scan.secondsLeft?.let { " · quedan ${duration(it)}" }.orEmpty()
-                Labelled(name, "%.1f %%".format(Locale.getDefault(), scan.percentage ?: 0.0) + left)
+                val left = scan.secondsLeft?.let { " " + tr(R.string.x_left, duration(it)) }.orEmpty()
+                Labelled(if (resilver) tr(R.string.resilver) else tr(R.string.check), "%.1f %%".format(Locale.getDefault(), scan.percentage ?: 0.0) + left)
                 Progress(((scan.percentage ?: 0.0) / 100).toFloat())
             } else if (scan.endTime > 0) {
                 val errors = scan.errors ?: 0
                 Labelled(
-                    "Última ${name.lowercase()}",
-                    date(scan.endTime) + if (errors > 0) " · $errors errores" else "",
+                    if (resilver) tr(R.string.last_resilver) else tr(R.string.last_check),
+                    date(scan.endTime) + if (errors > 0) " · " + trn(R.plurals.errors, errors.toInt(), errors) else "",
                     if (errors > 0) Status.bad else MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
         pool.topology?.let { topology ->
             HorizontalDivider()
-            VdevGroup("Datos", topology.data, onStep)
-            VdevGroup("Metadatos", topology.special, onStep)
-            VdevGroup("Deduplicación", topology.dedup, onStep)
-            VdevGroup("Registro", topology.log, onStep)
-            VdevGroup("Caché", topology.cache, null)
-            VdevGroup("Reserva", topology.spare, null)
+            VdevGroup(tr(R.string.data), topology.data, onStep)
+            VdevGroup(tr(R.string.metadata), topology.special, onStep)
+            VdevGroup(tr(R.string.deduplication), topology.dedup, onStep)
+            VdevGroup(tr(R.string.log), topology.log, onStep)
+            VdevGroup(tr(R.string.cache), topology.cache, null)
+            VdevGroup(tr(R.string.spare), topology.spare, null)
         }
         val scrubbing = pool.scan?.running == true && pool.scan?.function != "RESILVER"
         if (!readOnly && !pool.resilvering) {
             OutlinedButton(onClick = { onScrub(!scrubbing) }) {
-                Text(if (scrubbing) "Detener verificación" else "Verificar ahora")
+                Text(if (scrubbing) tr(R.string.stop_check) else tr(R.string.check_now))
             }
         }
     }
@@ -268,21 +270,21 @@ private fun VdevRow(vdev: Vdev, parent: Vdev?, depth: Int, onStep: ((Vdev, DiskS
             when {
                 vdev.type != "DISK" -> vdev.name
                 vdev.disk != null -> vdev.disk.orEmpty()
-                else -> "Disco ausente" + vdev.missing?.serial?.ifEmpty { null }?.let { " · $it" }.orEmpty()
+                else -> tr(R.string.missing_disk) + vdev.missing?.serial?.ifEmpty { null }?.let { " · $it" }.orEmpty()
             },
             Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
         val detail = listOfNotNull(
             poolStatus(vdev.status).takeIf { vdev.status !in listOf("ONLINE", "AVAIL", "") },
-            "$errors errores".takeIf { errors > 0 },
+            trn(R.plurals.errors, errors.toInt(), errors).takeIf { errors > 0 },
         )
         if (detail.isNotEmpty()) {
             Text(detail.joinToString(" · "), color = color, style = MaterialTheme.typography.bodySmall)
         }
         val steps = if (onStep != null) diskSteps(vdev, parent) else emptyList()
         if (onStep != null && steps.isNotEmpty()) {
-            OptionsMenu("Opciones de ${vdev.disk ?: "disco ausente"}", steps.map { MenuItem(it.label) { onStep(vdev, it) } })
+            OptionsMenu(tr(R.string.options_for_x, vdev.disk ?: tr(R.string.missing_disk_disco_ausente)), steps.map { MenuItem(it.label) { onStep(vdev, it) } })
         }
     }
     vdev.children.forEach { VdevRow(it, vdev, depth + 1, onStep) }
@@ -300,7 +302,7 @@ private fun DiskRow(status: DiskStatus) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "N.º de serie ${disk.serial}",
+                tr(R.string.serial_no_x, disk.serial),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -313,7 +315,7 @@ private fun DiskRow(status: DiskStatus) {
                 it >= warm -> Status.warning
                 else -> Status.good
             }
-            Text(celsius(it), color = color, style = MaterialTheme.typography.titleMedium)
+            Text(temperature(it), color = color, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -327,13 +329,13 @@ private fun alertColor(alert: Alert) = when {
 }
 
 private fun alertLevel(level: String) = when (level) {
-    "INFO" -> "Información"
-    "NOTICE" -> "Aviso"
-    "WARNING" -> "Advertencia"
-    "ERROR" -> "Error"
-    "CRITICAL" -> "Crítica"
-    "ALERT" -> "Urgente"
-    "EMERGENCY" -> "Emergencia"
+    "INFO" -> tr(R.string.information)
+    "NOTICE" -> tr(R.string.notice)
+    "WARNING" -> tr(R.string.warning)
+    "ERROR" -> tr(R.string.error)
+    "CRITICAL" -> tr(R.string.critical)
+    "ALERT" -> tr(R.string.alert)
+    "EMERGENCY" -> tr(R.string.emergency)
     else -> level
 }
 
@@ -350,19 +352,18 @@ fun AlertsScreen(
         item(key = "notify") {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Avisarme en el móvil", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(tr(R.string.alert_me_on_the_phone), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Switch(notify, onNotify)
                 }
                 Text(
-                    "De las alertas nuevas que no sean solo informativas, y de si el NAS deja de responder mientras estás en la red " +
-                        "desde la que lo usas. Se comprueba cada 15 minutos más o menos; con el móvil en reposo, menos.",
+                    tr(R.string.of_new_alerts_that_are_more),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         val alerts = data.alerts.value.orEmpty()
-        if (alerts.isEmpty()) item(key = "none") { Panel { SectionContent(data.alerts) { Text("No hay alertas. Todo en orden.") } } }
+        if (alerts.isEmpty()) item(key = "none") { Panel { SectionContent(data.alerts) { Text(tr(R.string.there_are_no_alerts_all_in)) } } }
         items(alerts, key = { it.uuid }) { alert ->
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -378,7 +379,7 @@ fun AlertsScreen(
                 Text(plainText(alert.message), style = MaterialTheme.typography.bodyMedium)
                 if (!readOnly) {
                     TextButton(onClick = { if (alert.dismissed) onRestore(alert) else onDismissAlert(alert) }) {
-                        Text(if (alert.dismissed) "Recuperar" else "Descartar")
+                        Text(if (alert.dismissed) tr(R.string.restore_recuperar) else tr(R.string.discard))
                     }
                 }
             }

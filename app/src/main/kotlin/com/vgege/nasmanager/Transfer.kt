@@ -70,7 +70,7 @@ class Transfer(private val activity: FragmentActivity, private val store: () -> 
             // Half a backup would pass for a good one.
             withContext(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(activity.contentResolver, uri) } }
         }
-        tell(if (done) "Copia guardada" else "No se ha podido guardar la copia. Inténtalo otra vez")
+        tell(if (done) tr(R.string.backup_saved) else tr(R.string.the_backup_could_not_be_saved))
     }
 
     private suspend fun read(uri: Uri) {
@@ -91,7 +91,7 @@ class Transfer(private val activity: FragmentActivity, private val store: () -> 
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            tell("No se ha podido leer el fichero")
+            tell(tr(R.string.the_file_could_not_be_read))
         }
     }
 
@@ -103,7 +103,7 @@ class Transfer(private val activity: FragmentActivity, private val store: () -> 
                 store().update { it.restore(backup) }
                 file = null
                 val count = backup.servers.size
-                tell(if (count == 1) "${backup.servers.single().name} importado" else "$count NAS importados")
+                tell(if (count == 1) tr(R.string.x_imported, backup.servers.single().name) else trn(R.plurals.servers_imported, count, count))
             } catch (e: BackupException) {
                 error = e.message
             } finally {

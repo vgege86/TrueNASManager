@@ -40,6 +40,7 @@ sealed interface FieldType {
         val length: IntRange = 0..Int.MAX_VALUE,
         val pattern: Regex? = null,
         val patternHelp: String? = null,
+        val format: Format? = null,
         val multiline: Boolean = false,
         /** A folder or file of the NAS. */
         val path: Boolean = false,
@@ -52,7 +53,7 @@ sealed interface FieldType {
     class Group(val fields: List<Field>) : FieldType
     class Items(val item: Field, val size: IntRange = 0..Int.MAX_VALUE) : FieldType
 
-    /** One of several shapes. */
+    /** One of several shapes. Those with no name of their own have no label. */
     class OneOf(val variants: List<Field>) : FieldType
     class Fixed(val value: JsonElement) : FieldType
 
@@ -63,7 +64,39 @@ sealed interface FieldType {
 }
 
 /** @param path of the field, such as `storage.data.type`. */
-class Problem(val path: String, val message: String)
+class Problem(val path: String, val field: Field, val reason: Reason)
+
+/** What is wrong, for the app to say it in the language of the user. */
+sealed interface Reason {
+    data object Missing : Reason
+    data object NotAnOption : Reason
+    data object NotAVariant : Reason
+
+    /** TrueNAS hides what it holds, so that it cannot be sent back. */
+    data object Hidden : Reason
+    data object Unclear : Reason
+    class TooShort(val least: Int) : Reason
+    class TooLong(val most: Int) : Reason
+
+    /** @param help what it should be like, in the words of whoever made the field. */
+    class Malformed(val format: Format?, val help: String?) : Reason
+    data object NotANumber : Reason
+    data object NotWhole : Reason
+    class TooLow(val least: String) : Reason
+    class TooHigh(val most: String) : Reason
+    class TooFew(val least: Int) : Reason
+    class TooMany(val most: Int) : Reason
+    data object NotJson : Reason
+    data object NotAnObject : Reason
+    data object NotAList : Reason
+}
+
+/** What is known by name of how a text has to be. */
+enum class Format(val pattern: Regex) {
+    Address(Regex("^[A-Za-z][A-Za-z0-9+.-]*://\\S+$")),
+    Ip(Regex("^[0-9A-Fa-f.:]+(/\\d{1,3})?$")),
+    AbsolutePath(Regex("^/")),
+}
 
 private val pretty = kotlinx.serialization.json.Json { prettyPrint = true }
 
@@ -194,55 +227,55 @@ private fun number(value: JsonElement): JsonPrimitive? {
 
 /** What must be put right before sending it. */
 fun Field.problems(value: JsonElement?, path: String = name): List<Problem> {
-    fun problem(message: String) = listOf(Problem(path, message))
+    fun problem(reason: Reason) = listOf(Problem(path, this, reason))
     if (value == null || value == JsonNull) {
-        return if (required && !nullable && default == null && type !is FieldType.Fixed) problem("Falta «$label»") else emptyList()
+        return if (required && !nullable && default == null && type !is FieldType.Fixed) problem(Reason.Missing) else emptyList()
     }
     return when (type) {
         is FieldType.Text -> {
             val text = (value as? JsonPrimitive)?.content.orEmpty()
             when {
-                type.options.isNotEmpty() -> if (type.options.any { it.value == value }) emptyList() else problem("«$label»: elige una de las opciones")
-                text == REDACTED -> problem("«$label»: vuelve a escribirlo, TrueNAS no lo muestra")
-                text.isEmpty() && required && (default as? JsonPrimitive)?.content.isNullOrEmpty() -> problem("Falta «$label»")
+                type.options.isNotEmpty() -> if (type.options.any { it.value == value }) emptyList() else problem(Reason.NotAnOption)
+                text == REDACTED -> problem(Reason.Hidden)
+                text.isEmpty() && required && (default as? JsonPrimitive)?.content.isNullOrEmpty() -> problem(Reason.Missing)
                 text.isEmpty() && !required -> emptyList()
-                text.length < type.length.first -> problem("«$label»: al menos ${type.length.first} caracteres")
-                text.length > type.length.last -> problem("«$label»: como mucho ${type.length.last} caracteres")
-                type.pattern?.containsMatchIn(text) == false -> problem("«$label»: ${type.patternHelp ?: "no tiene el formato esperado"}")
+                text.length < type.length.first -> problem(Reason.TooShort(type.length.first))
+                text.length > type.length.last -> problem(Reason.TooLong(type.length.last))
+                (type.pattern ?: type.format?.pattern)?.containsMatchIn(text) == false -> problem(Reason.Malformed(type.format, type.patternHelp))
                 else -> emptyList()
             }
         }
         is FieldType.Number -> {
             val number = number(value)
             when {
-                type.options.isNotEmpty() -> if (type.options.any { it.value == value }) emptyList() else problem("«$label»: elige una de las opciones")
-                number == null || type.whole && number.content.toLongOrNull() == null -> problem("«$label»: tiene que ser un número${if (type.whole) " entero" else ""}")
-                type.min != null && number.content.toDouble() < type.min -> problem("«$label»: el mínimo es ${plain(type.min)}")
-                type.max != null && number.content.toDouble() > type.max -> problem("«$label»: el máximo es ${plain(type.max)}")
+                type.options.isNotEmpty() -> if (type.options.any { it.value == value }) emptyList() else problem(Reason.NotAnOption)
+                number == null || type.whole && number.content.toLongOrNull() == null -> problem(if (type.whole) Reason.NotWhole else Reason.NotANumber)
+                type.min != null && number.content.toDouble() < type.min -> problem(Reason.TooLow(plain(type.min)))
+                type.max != null && number.content.toDouble() > type.max -> problem(Reason.TooHigh(plain(type.max)))
                 else -> emptyList()
             }
         }
         is FieldType.Group -> {
-            val group = value as? JsonObject ?: return problem("«$label» no se entiende")
+            val group = value as? JsonObject ?: return problem(Reason.Unclear)
             type.fields.filter { it.visible(group) }.flatMap { it.problems(group[it.name], "$path.${it.name}") }
         }
         is FieldType.Items -> {
-            val list = value as? JsonArray ?: return problem("«$label» no se entiende")
+            val list = value as? JsonArray ?: return problem(Reason.Unclear)
             val size = when {
-                list.size < type.size.first -> problem("«$label»: al menos ${type.size.first}")
-                list.size > type.size.last -> problem("«$label»: como mucho ${type.size.last}")
+                list.size < type.size.first -> problem(Reason.TooFew(type.size.first))
+                list.size > type.size.last -> problem(Reason.TooMany(type.size.last))
                 else -> emptyList()
             }
             size + list.flatMapIndexed { index, item -> type.item.problems(item, "$path.$index") }
         }
-        is FieldType.OneOf -> type.variants.getOrNull(type.variantOf(value))?.problems(value, path) ?: problem("«$label»: elige una de las formas")
+        is FieldType.OneOf -> type.variants.getOrNull(type.variantOf(value))?.problems(value, path) ?: problem(Reason.NotAVariant)
         is FieldType.Fixed, FieldType.Flag -> emptyList()
         is FieldType.Json -> {
             val parsed = parseJson(value)
             when {
-                parsed == null -> problem("«$label»: no es JSON válido")
-                type.shape == FieldType.Json.Shape.Object && parsed !is JsonObject -> problem("«$label»: tiene que ser un objeto, entre { }")
-                type.shape == FieldType.Json.Shape.List && parsed !is JsonArray -> problem("«$label»: tiene que ser una lista, entre [ ]")
+                parsed == null -> problem(Reason.NotJson)
+                type.shape == FieldType.Json.Shape.Object && parsed !is JsonObject -> problem(Reason.NotAnObject)
+                type.shape == FieldType.Json.Shape.List && parsed !is JsonArray -> problem(Reason.NotAList)
                 else -> emptyList()
             }
         }
