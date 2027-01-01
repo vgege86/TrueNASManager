@@ -19,7 +19,7 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 
 <b>Console and files</b>
 * SSH console with several sessions, and the console of each app or machine
-* Open, upload, download, rename and delete files over SFTP
+* Open, upload, download, copy, move, rename and delete files over SSH
 * Upload to the NAS from the share menu of other apps
 
 <b>Security</b>

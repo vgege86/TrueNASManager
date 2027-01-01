@@ -15,6 +15,11 @@ fun writable(folder: String) = folder.startsWith("$ROOT/")
 
 fun validName(name: String) = name.isNotBlank() && '/' !in name && '\u0000' !in name && name != "." && name != ".." && name.encodeToByteArray().size <= 255
 
+/** Nothing can be left inside itself, nor moved to where it already is. */
+fun fits(carried: Carried, folder: String) = writable(folder) && carried.files.none {
+    folder == it.path || folder.startsWith("${it.path}/") || carried.move && parent(it.path) == folder
+}
+
 /** [name], or the same with a number if it is taken. */
 fun freeName(name: String, taken: Set<String>): String {
     if (name !in taken) return name

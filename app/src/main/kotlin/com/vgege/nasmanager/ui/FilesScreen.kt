@@ -3,14 +3,17 @@ package com.vgege.nasmanager.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,13 +46,16 @@ import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.files.Carried
 import com.vgege.nasmanager.files.DatasetTie
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.FileTransfer
 import com.vgege.nasmanager.files.ROOT
+import com.vgege.nasmanager.files.TransferKind
 import com.vgege.nasmanager.files.datasetTie
 import com.vgege.nasmanager.files.fileProblem
+import com.vgege.nasmanager.files.fits
 import com.vgege.nasmanager.files.parent
 import com.vgege.nasmanager.files.sorted
 import com.vgege.nasmanager.files.validName
@@ -76,7 +82,12 @@ interface FileActions {
     fun upload()
     fun createFolder(name: String)
     fun rename(file: NasFile, name: String)
-    fun delete(file: NasFile)
+    fun delete(files: List<NasFile>)
+    /** Takes them, to leave them in another folder. */
+    fun carry(files: List<NasFile>, move: Boolean)
+    /** Leaves here those taken. */
+    fun leave()
+    fun drop()
     /** Leaves here what another app shared, or nowhere. */
     fun place()
     fun forget()
@@ -111,6 +122,7 @@ fun FilesTab(
     var changing by remember { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
     val transfer by manager.transfer.collectAsStateWithLifecycle()
+    val carried by manager.carried.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val shown = transfer?.takeIf { it.serverId == server.id }
 
@@ -179,7 +191,10 @@ fun FilesTab(
         }
 
         override fun rename(file: NasFile, name: String) = change { it.rename(file.path, "${parent(file.path)}/$name") }
-        override fun delete(file: NasFile) = change { it.delete(file) }
+        override fun delete(files: List<NasFile>) = change { nas -> files.forEach { nas.delete(it) } }
+        override fun carry(files: List<NasFile>, move: Boolean) = manager.carry(Carried(server.id, files, move))
+        override fun leave() = manager.place(server, folder)
+        override fun drop() = manager.carry(null)
         override fun place() {
             manager.upload(server, folder, incoming)
             onPlaced()
@@ -190,7 +205,7 @@ fun FilesTab(
         override fun dismiss() = manager.dismiss()
         override fun view(transfer: FileTransfer) = onView(transfer)
     }
-    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size)
+    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size, carried?.takeIf { it.serverId == server.id && !server.readOnly })
     problem?.let { Notice(tr(R.string.it_could_not_be_done), it) { problem = null } }
 }
 
@@ -206,15 +221,29 @@ fun FilesScreen(
     readOnly: Boolean,
     actions: FileActions,
     incoming: Int = 0,
+    carried: Carried? = null,
 ) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<NasFile?>(null) }
-    var deleting by remember { mutableStateOf<NasFile?>(null) }
+    var deleting by remember { mutableStateOf(emptyList<NasFile>()) }
+    // By path, since the list is loaded again now and then.
+    var chosen by remember(folder) { mutableStateOf(emptySet<String>()) }
+    val some = (listing as? Listing.Ready)?.files.orEmpty().filter { it.path in chosen }
+    BackHandler(some.isNotEmpty()) { chosen = emptySet() }
     val changeable = !readOnly && writable(folder)
     Column {
         Text(folder, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (some.isNotEmpty()) {
+            Panel(Modifier.padding(16.dp), title = trn(R.plurals.chosen, some.size, some.size)) {
+                FlowRow {
+                    TextButton({ actions.carry(some, false); chosen = emptySet() }) { Text(tr(R.string.copy)) }
+                    TextButton({ actions.carry(some, true); chosen = emptySet() }) { Text(tr(R.string.move)) }
+                    TextButton({ deleting = some }, enabled = !changing) { Text(tr(R.string.delete), color = Status.bad) }
+                    TextButton({ chosen = emptySet() }) { Text(tr(R.string.cancel)) }
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(hidden, { hidden = !hidden }, { Text(tr(R.string.hidden)) })
             Box(Modifier.weight(1f))
             if (changeable && listing is Listing.Ready) {
@@ -234,6 +263,19 @@ fun FilesScreen(
                 Row {
                     TextButton(actions::place, enabled = changeable && !copying && listing is Listing.Ready) { Text(tr(R.string.upload_here)) }
                     TextButton(actions::forget) { Text(tr(R.string.cancel)) }
+                }
+            }
+        }
+        if (carried != null && incoming == 0 && some.isEmpty()) {
+            val what = carried.files.singleOrNull()?.name ?: trn(R.plurals.items, carried.files.size, carried.files.size)
+            Panel(Modifier.padding(16.dp), title = tr(if (carried.move) R.string.move_x else R.string.copy_x, what)) {
+                val fits = fits(carried, folder)
+                Text(if (fits) tr(R.string.it_will_go_to_x, folder) else tr(R.string.open_the_folder_to_leave_it_in))
+                Row {
+                    TextButton(actions::leave, enabled = fits && !copying && !changing && listing is Listing.Ready) {
+                        Text(tr(if (carried.move) R.string.move_here else R.string.copy_here))
+                    }
+                    TextButton(actions::drop) { Text(tr(R.string.cancel)) }
                 }
             }
         }
@@ -261,25 +303,33 @@ fun FilesScreen(
                     }
                     items(files, { it.path }) { file ->
                         val tie = datasetTie(file, datasets)
+                        // The same for all that can be done to it.
+                        val own = changeable && tie == null
+                        val toggle = { chosen = if (file.path in chosen) chosen - file.path else chosen + file.path }
                         FileRow(
-                            file, tie,
-                            onClick = { if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.preview(file) },
+                            file, tie, chosen = if (some.isEmpty() || !own) null else file.path in chosen,
+                            onLongClick = if (own) toggle else null,
+                            onClick = { if (some.isNotEmpty()) { if (own) toggle() } else if (file.folder || file.link) actions.open(file.path) else if (!copying) actions.preview(file) },
                             menu = buildList {
                                 if (!file.folder && !copying) {
                                     add(MenuItem(tr(R.string.open)) { actions.preview(file) })
                                     add(MenuItem(tr(R.string.save_to_the_phone)) { actions.download(file) })
                                 }
-                                if (changeable && tie == null && !changing) {
-                                    add(MenuItem(tr(R.string.rename)) { renaming = file })
-                                    add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = file })
+                                if (own) {
+                                    add(MenuItem(tr(R.string.choose_it)) { toggle() })
+                                    add(MenuItem(tr(R.string.copy)) { actions.carry(listOf(file), false) })
+                                    add(MenuItem(tr(R.string.move)) { actions.carry(listOf(file), true) })
                                 }
-                            },
+                                if (own && !changing) {
+                                    add(MenuItem(tr(R.string.rename)) { renaming = file })
+                                    add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = listOf(file) })
+                                }
+                            }.takeIf { some.isEmpty() }.orEmpty(),
                         )
                     }
                     if (files.isEmpty()) {
                         item {
-                            val some = listing.files.isNotEmpty()
-                            Text(if (some) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
+                            Text(if (listing.files.isNotEmpty()) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
                         }
                     }
                 }
@@ -289,17 +339,19 @@ fun FilesScreen(
     val taken = (listing as? Listing.Ready)?.files.orEmpty().map { it.name }.toSet()
     if (creating) NameDialog(tr(R.string.new_folder), tr(R.string.create), "", taken, { creating = false }, actions::createFolder)
     renaming?.let { file -> NameDialog(tr(R.string.rename), tr(R.string.rename_cambiar), file.name, taken, { renaming = null }) { actions.rename(file, it) } }
-    deleting?.let { file ->
-        val content = if (file.folder && !file.link) tr(R.string.the_folder_will_be_deleted_with) else tr(R.string.it_will_be_deleted_from_the)
+    if (deleting.isNotEmpty()) {
+        val files = deleting
+        val content = if (files.size > 1) tr(R.string.they_will_be_deleted_from_the) else if (files[0].folder && !files[0].link) tr(R.string.the_folder_will_be_deleted_with) else tr(R.string.it_will_be_deleted_from_the)
         Confirm(
-            tr(R.string.delete_x_borrar_x, file.name), tr(R.string.x_it_does_not_go_to, content),
-            tr(R.string.delete), dangerous = true, onDismiss = { deleting = null }, onConfirm = { actions.delete(file) },
+            tr(R.string.delete_x_borrar_x, files.singleOrNull()?.name ?: trn(R.plurals.items, files.size, files.size)), tr(R.string.x_it_does_not_go_to, content),
+            tr(R.string.delete), dangerous = true, onDismiss = { deleting = emptyList() }, onConfirm = { chosen = emptySet(); actions.delete(files) },
         )
     }
 }
 
+/** @param chosen null when it cannot be, or none is. */
 @Composable
-private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: List<MenuItem>) {
+private fun FileRow(file: NasFile, tie: DatasetTie?, chosen: Boolean?, onLongClick: (() -> Unit)?, onClick: () -> Unit, menu: List<MenuItem>) {
     val details = listOfNotNull(
         when {
             file.link -> tr(R.string.link)
@@ -312,6 +364,7 @@ private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: 
         headlineContent = { Text(file.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         leadingContent = {
+            if (chosen != null) return@ListItem Checkbox(chosen, null)
             val icon = if (file.folder) R.drawable.ic_folder else R.drawable.ic_file
             Icon(painterResource(icon), if (file.folder) tr(R.string.folder) else tr(R.string.file_fichero), tint = if (file.folder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         },
@@ -320,7 +373,7 @@ private fun FileRow(file: NasFile, tie: DatasetTie?, onClick: () -> Unit, menu: 
                 OptionsMenu(tr(R.string.options_for_x, file.name), menu)
             }
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = tr(R.string.choose_it)),
     )
 }
 
@@ -337,7 +390,12 @@ private fun TransferCard(transfer: FileTransfer, actions: FileActions) {
         } else {
             val total = transfer.total
             if (total != null && total > 0) Progress((transfer.done.toFloat() / total).coerceIn(0f, 1f)) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            val verb = if (transfer.upload) tr(R.string.uploading) else tr(R.string.downloading)
+            val verb = when (transfer.kind) {
+                TransferKind.Download -> tr(R.string.downloading)
+                TransferKind.Upload -> tr(R.string.uploading)
+                TransferKind.Copy -> tr(R.string.copying)
+                TransferKind.Move -> tr(R.string.moving)
+            }
             Text("$verb · " + if (total == null) bytes(transfer.done) else tr(R.string.x_of_x, bytes(transfer.done), bytes(total)))
             TextButton(actions::cancel) { Text(tr(R.string.cancel)) }
         }

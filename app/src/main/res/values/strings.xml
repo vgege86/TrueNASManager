@@ -376,6 +376,21 @@
     <string name="folder">Folder</string>
     <string name="file_fichero">File</string>
     <string name="close">Close</string>
+    <string name="choose_it">Select</string>
+    <string name="move">Move</string>
+    <string name="copying">Copying</string>
+    <string name="moving">Moving</string>
+    <string name="moved_to_x">Moved to %1$s</string>
+    <string name="copy_x">Copy: %1$s</string>
+    <string name="move_x">Move: %1$s</string>
+    <string name="copy_here">Copy here</string>
+    <string name="move_here">Move here</string>
+    <string name="it_will_go_to_x">It will go to %1$s</string>
+    <string name="open_the_folder_to_leave_it_in">Open the folder to leave it in.</string>
+    <string name="they_will_be_deleted_from_the">They will be deleted from the NAS, and the folders with everything inside them.</string>
+    <string name="the_ssh_shell_runs_no_commands">To copy, the NAS has to run a command, and the shell of the user %1$s does not allow it. In TrueNAS, under Credentials → Users, choose bash as its shell.</string>
+    <string name="copied_but_not_deleted">It was copied, but the original could not be deleted: %1$s</string>
+    <string name="the_nas_goes_on_copying">The connection was lost. The NAS finishes by itself what it was copying: look in the folder later.</string>
     <string name="uploading">Uploading</string>
     <string name="downloading">Downloading</string>
     <string name="x_of_x">%1$s of %2$s</string>
@@ -934,5 +949,13 @@
     <plurals name="apps_updated">
         <item quantity="one">%1$s app updated</item>
         <item quantity="other">%1$s apps updated</item>
+    </plurals>
+    <plurals name="items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <plurals name="chosen">
+        <item quantity="one">%1$s selected</item>
+        <item quantity="other">%1$s selected</item>
     </plurals>
 </resources>

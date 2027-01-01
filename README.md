@@ -19,7 +19,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
-- Archivos: abrir, descargar, subir, crear carpetas, renombrar y borrar, por SSH. También se pueden subir desde otra
+- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar y borrar, uno o varios, por SSH. También se pueden subir desde otra
   app del móvil con *Compartir*.
 - Encender el NAS por la red (Wake-on-LAN).
 - Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
@@ -73,6 +73,9 @@ un lugar seguro y no lo subas al repositorio.
 - **Shell de TrueNAS y de las apps:** usa la clave API. El usuario necesita un privilegio con *Web Shell* activado
   (*Credentials → Groups → Privileges*); el administrador ya lo tiene. La consola de una máquina virtual muestra su
   puerto serie, así que el sistema invitado tiene que usarlo.
+- **Copiar y mover archivos:** lo hace el propio NAS, sin pasar por el móvil, y termina lo empezado aunque se pierda la
+  conexión. Mover dentro de un dataset es inmediato; a otro, se copia y luego se borra el original. La shell del usuario
+  SSH tiene que permitir comandos (bash, por ejemplo). Lo copiado toma los permisos de la carpeta de destino.
 - **Archivos:** usan el mismo acceso SSH que la consola, con los permisos de ese usuario. Lo que se copia sigue aunque
   salgas de la app. Los datasets no se pueden borrar ni renombrar desde ahí, tampoco las carpetas que los contienen.
 - **Cambiar un disco:** en Discos, el menú ⋮ de cada disco del pool. Comprueba el número de serie antes de sacar nada.
@@ -123,9 +126,9 @@ prueba comprueba que no falte ningún texto.
 
 ### Publicar una versión
 
-1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.8.1 es 801).
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.9.0 es 900).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
-3. Crea la etiqueta: `git tag v0.8.1 && git push origin v0.8.1`. GitHub publica el APK firmado; hace falta haber
+3. Crea la etiqueta: `git tag v0.9.0 && git push origin v0.9.0`. GitHub publica el APK firmado; hace falta haber
    configurado la firma.
 
 Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).

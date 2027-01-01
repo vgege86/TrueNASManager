@@ -44,6 +44,9 @@ object SshKeys {
         .encodeToString(MessageDigest.getInstance("SHA-256").digest(blob))
 }
 
+/** For what the library writes with one byte for each character, which breaks any that is not in English. */
+internal fun String.oneByteEach() = String(encodeToByteArray(), Charsets.ISO_8859_1)
+
 /** An interactive shell on another machine. No method blocks, so all may be called from the UI thread. */
 interface RemoteShell {
     /** Starts delivering output. [onClosed] is called once, after the last output. */
@@ -164,7 +167,7 @@ private fun authenticate(connection: Connection, username: String, auth: SshAuth
             connection.authenticateWithKeyboardInteractive(
                 username,
                 InteractiveCallback { _, _, count, _, echo ->
-                    Array(count) { if (echo[it]) "" else auth.password }
+                    Array(count) { if (echo[it]) "" else auth.password.oneByteEach() }
                 },
             )
 

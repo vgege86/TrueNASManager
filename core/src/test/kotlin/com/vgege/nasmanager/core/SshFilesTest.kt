@@ -5,6 +5,7 @@ import com.vgege.nasmanager.core.rpc.magicPacket
 import com.vgege.nasmanager.core.ssh.FileException
 import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.NoCommandsException
 import com.vgege.nasmanager.core.ssh.SshAuth
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.mock.MockNas
@@ -99,6 +100,63 @@ class SshFilesTest {
         files.delete(files.list(photos).single { it.name == "otra" })
         assertEquals(listOf(".oculto", "2024", "notas.txt"), names())
         assertEquals(listOf("playa.jpg"), names("$photos/2024"))
+    }
+
+    private fun file(name: String) = files.list(photos).single { it.name == name }
+
+    @Test
+    fun `the NAS copies and moves by itself`() {
+        // Whatever the names are.
+        val odd = "-it's \"año\" \$HOME `id`;\n* \\"
+        Files.createDirectories(real("$photos/$odd/dentro"))
+        Files.writeString(real("$photos/$odd/dentro/uno"), "1")
+        Files.createSymbolicLink(real("$photos/$odd/enlace"), java.nio.file.Path.of("nada"))
+        files.copy(file(odd), "/mnt/backup/$odd") { _, _ -> }
+        assertEquals("1", Files.readString(real("/mnt/backup/$odd/dentro/uno")))
+        assertTrue(Files.isSymbolicLink(real("/mnt/backup/$odd/enlace")))
+        assertTrue(odd in names())
+
+        files.move(file(odd), "$photos/2024/otro") { _, _ -> }
+        assertFalse(odd in names())
+        // As to another dataset.
+        files.copy(files.list("$photos/2024").single { it.name == "otro" }, "$photos/vuelta", move = true) { _, _ -> }
+        assertEquals(listOf("playa.jpg"), names("$photos/2024"))
+        assertEquals("1", Files.readString(real("$photos/vuelta/dentro/uno")))
+        assertEquals(listOf(odd), names("/mnt/backup"))
+    }
+
+    @Test
+    fun `a copy that fails leaves nothing and one never replaces another`() {
+        val before = names()
+        val note = file("notas.txt")
+        for (work in listOf<() -> Unit>({ files.copy(note, "$photos/2024") { _, _ -> } }, { files.move(note, "$photos/2024") { _, _ -> } })) {
+            assertEquals("File exists", assertThrows(FileException::class.java) { work() }.message)
+        }
+        val gone = NasFile("$photos/nada", false, false, 1, 1)
+        assertEquals(FileException.Reason.Missing, assertThrows(FileException::class.java) { files.copy(gone, "$photos/b") { _, _ -> } }.reason)
+        assertThrows(FileException::class.java) { files.copy(file("2024"), "$photos/2024/dentro") { _, _ -> } }
+        nas.refuseCommands = true
+        assertThrows(NoCommandsException::class.java) { files.copy(note, "$photos/b") { _, _ -> } }
+        assertEquals(before, names())
+        assertEquals(listOf("playa.jpg"), names("$photos/2024"))
+    }
+
+    @Test
+    fun `a copy tells how it goes and can be cancelled`() {
+        // Big enough to be caught halfway.
+        ProcessBuilder("dd", "if=/dev/zero", "of=${real("$photos/grande")}", "bs=1M", "count=1500", "status=none").start().waitFor()
+        val before = names()
+        var total: Long? = null
+        assertThrows(CancellationException::class.java) {
+            files.copy(file("grande"), "$photos/copia") { _, all ->
+                total = all
+                if (all != null) throw CancellationException()
+            }
+        }
+        assertEquals(1500L * 1024 * 1024, total)
+        assertEquals(before, names())
+        // The connection is still good.
+        files.createFolder("$photos/otra")
     }
 
     @Test

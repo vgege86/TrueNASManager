@@ -7,7 +7,10 @@ import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.ssh.FileException
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.NoCommandsException
+import com.vgege.nasmanager.core.ssh.OriginalLeftException
 import com.vgege.nasmanager.core.ssh.SshFiles
+import com.vgege.nasmanager.core.ssh.UnattendedCopyException
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ssh.SshService
 import com.vgege.nasmanager.ssh.auth
@@ -33,6 +36,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+enum class TransferKind { Download, Upload, Copy, Move }
+
+/** Files chosen to be left somewhere else of the same NAS. */
+data class Carried(val serverId: String, val files: List<NasFile>, val move: Boolean)
+
 /**
  * Something that is being copied, or that was.
  *
@@ -43,7 +51,7 @@ import kotlinx.coroutines.withContext
 data class FileTransfer(
     val serverId: String,
     val name: String,
-    val upload: Boolean,
+    val kind: TransferKind,
     val done: Long = 0,
     val total: Long? = null,
     val result: String? = null,
@@ -59,6 +67,13 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     val transfer: StateFlow<FileTransfer?> = _transfer.asStateFlow()
     val copying get() = _transfer.value?.let { it.result == null } == true
     private var job: Job? = null
+
+    private val _carried = MutableStateFlow<Carried?>(null)
+    val carried: StateFlow<Carried?> = _carried.asStateFlow()
+
+    fun carry(files: Carried?) {
+        _carried.value = files
+    }
 
     /** The connection to look around with, kept since each one takes a while. */
     private var looking: Pair<Server, SshFiles>? = null
@@ -107,7 +122,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         use(server, block)
     }
 
-    fun download(server: Server, file: NasFile, target: Uri) = transfer(server, FileTransfer(server.id, file.name, false, total = file.size)) { files, progress ->
+    fun download(server: Server, file: NasFile, target: Uri) = transfer(server, FileTransfer(server.id, file.name, TransferKind.Download, total = file.size)) { files, progress ->
         try {
             val output = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException()
             output.use { files.download(file.path, it, progress) }
@@ -120,7 +135,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     }
 
     /** Downloads it to where Android may delete it, to open it with another app. */
-    fun preview(server: Server, file: NasFile) = transfer(server, FileTransfer(server.id, file.name, false, total = file.size, preview = true)) { files, progress ->
+    fun preview(server: Server, file: NasFile) = transfer(server, FileTransfer(server.id, file.name, TransferKind.Download, total = file.size, preview = true)) { files, progress ->
         val place = File(context.cacheDir, "opened")
         // The last one is not needed any more.
         place.deleteRecursively()
@@ -138,7 +153,7 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
 
     fun upload(server: Server, folder: String, sources: List<Uri>) {
         if (server.readOnly) return
-        transfer(server, FileTransfer(server.id, context.describe(sources.first()).first, true)) { files, progress ->
+        transfer(server, FileTransfer(server.id, context.describe(sources.first()).first, TransferKind.Upload)) { files, progress ->
             sources.forEachIndexed { index, source ->
                 val (name, size) = context.describe(source)
                 val label = if (sources.size > 1) tr(R.string.x_x_of_x, name, index + 1, sources.size) else name
@@ -156,6 +171,27 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
             }
             if (sources.size > 1) _transfer.update { it?.copy(name = trn(R.plurals.files, sources.size, sources.size)) }
             tr(R.string.uploaded_to_x, folder)
+        }
+    }
+
+    /** Leaves in [folder] what was being carried. */
+    fun place(server: Server, folder: String) {
+        val (_, moved, move) = _carried.value?.takeIf { it.serverId == server.id && fits(it, folder) } ?: return
+        if (server.readOnly || copying) return
+        _carried.value = null
+        transfer(server, FileTransfer(server.id, moved.first().name, if (move) TransferKind.Move else TransferKind.Copy)) { files, progress ->
+            moved.forEachIndexed { index, file ->
+                val label = if (moved.size > 1) tr(R.string.x_x_of_x, file.name, index + 1, moved.size) else file.name
+                _transfer.update { it?.copy(name = label, done = 0, total = null) }
+                val target = "$folder/" + freeName(file.name, files.list(folder).map { it.name }.toSet())
+                val step = { done: Long, total: Long? ->
+                    progress(done)
+                    _transfer.update { it?.copy(total = total) }
+                }
+                if (move) files.move(file, target, step) else files.copy(file, target, progress = step)
+            }
+            if (moved.size > 1) _transfer.update { it?.copy(name = trn(R.plurals.items, moved.size, moved.size)) }
+            tr(if (move) R.string.moved_to_x else R.string.copied_to_x, folder)
         }
     }
 
@@ -212,6 +248,9 @@ class UnreadableException : IOException("Not readable")
 fun fileProblem(server: Server, e: Exception): String = when {
     e is PhoneFullException -> tr(R.string.it_doesnt_fit_on_the_phone)
     e is UnreadableException -> tr(R.string.the_phone_wont_let_this_file)
+    e is NoCommandsException -> tr(R.string.the_ssh_shell_runs_no_commands, server.ssh.username)
+    e is OriginalLeftException -> tr(R.string.copied_but_not_deleted, e.message)
+    e is UnattendedCopyException -> tr(R.string.the_nas_goes_on_copying)
     e is FileException && e.reason == FileException.Reason.Denied -> tr(R.string.your_ssh_user_x_is_not, server.ssh.username)
     e is FileException && e.reason == FileException.Reason.Missing -> tr(R.string.it_no_longer_exists)
     e is FileException -> tr(R.string.the_nas_did_not_allow_it, e.message)

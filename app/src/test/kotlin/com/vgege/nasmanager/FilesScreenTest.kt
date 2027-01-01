@@ -4,12 +4,16 @@ import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -17,12 +21,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.NasFile
-import com.vgege.nasmanager.files.FileTransfer
-import com.vgege.nasmanager.files.freeName
+import com.vgege.nasmanager.data.NasState
+import com.vgege.nasmanager.files.Carried
 import com.vgege.nasmanager.files.DatasetTie
+import com.vgege.nasmanager.files.FileTransfer
+import com.vgege.nasmanager.files.TransferKind
 import com.vgege.nasmanager.files.datasetTie
+import com.vgege.nasmanager.files.fits
+import com.vgege.nasmanager.files.freeName
 import com.vgege.nasmanager.files.parent
 import com.vgege.nasmanager.files.validName
 import com.vgege.nasmanager.files.writable
@@ -33,7 +42,6 @@ import com.vgege.nasmanager.ui.FilesScreen
 import com.vgege.nasmanager.ui.Listing
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.configFileName
-import com.vgege.nasmanager.data.NasState
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -66,7 +74,10 @@ class FilesScreenTest {
         override fun upload() { done += "upload" }
         override fun createFolder(name: String) { done += "create $name" }
         override fun rename(file: NasFile, name: String) { done += "rename ${file.name} $name" }
-        override fun delete(file: NasFile) { done += "delete ${file.name}" }
+        override fun delete(files: List<NasFile>) { done += "delete ${files.joinToString { it.name }}" }
+        override fun carry(files: List<NasFile>, move: Boolean) { done += "carry ${files.joinToString { it.name }} $move" }
+        override fun leave() { done += "leave" }
+        override fun drop() { done += "drop" }
         override fun cancel() { done += "cancel" }
         override fun dismiss() { done += "dismiss" }
         override fun view(transfer: FileTransfer) { done += "view" }
@@ -99,7 +110,7 @@ class FilesScreenTest {
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
     fun picture() {
-        showFiles(transfer = FileTransfer("1", "vídeo.mp4", false, 620_000_000, 1_500_000_000))
+        showFiles(transfer = FileTransfer("1", "vídeo.mp4", TransferKind.Download, 620_000_000, 1_500_000_000))
         save("archivos")
     }
 
@@ -172,11 +183,54 @@ class FilesScreenTest {
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
     fun oneCopyAtATime() {
-        showFiles(transfer = FileTransfer("1", "a", true, 1, null))
+        showFiles(transfer = FileTransfer("1", "a", TransferKind.Upload, 1, null))
         compose.onNodeWithText("Subir").assertIsNotEnabled()
         tap("vídeo.mp4")
         tap("Cancelar")
         assertEquals(listOf("cancel"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun choosingSeveral() {
+        showFiles()
+        menu("Apuntes")
+        tap("Mover")
+        compose.onNodeWithText("vídeo.mp4").performTouchInput { longClick() }
+        tap("Apuntes")
+        // With a dataset inside.
+        tap("fotos")
+        compose.onNodeWithText("2 seleccionados").assertExists()
+        save("elegir-archivos")
+        tap("Copiar")
+        compose.onNodeWithText("2 seleccionados").assertDoesNotExist()
+        menu("Apuntes")
+        tap("Seleccionar")
+        tap("vídeo.mp4")
+        tap("Borrar")
+        compose.onNodeWithText("2 elementos", substring = true).assertExists()
+        tap("Borrar")
+        assertEquals(listOf("carry Apuntes true", "carry vídeo.mp4, Apuntes false", "delete vídeo.mp4, Apuntes"), done)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun leavingThemElsewhere() {
+        var where by mutableStateOf("$folder/Apuntes")
+        val carried = Carried("1", files.take(1), true)
+        show { FilesScreen(where, Listing.Ready(emptyList()), null, false, false, datasets, false, actions, carried = carried) }
+        compose.onNodeWithText("Mover: vídeo.mp4").assertExists()
+        save("mover-archivos")
+        tap("Mover aquí")
+        tap("Cancelar")
+        where = folder
+        compose.onNodeWithText("Mover aquí").assertIsNotEnabled()
+        assertEquals(listOf("leave", "drop"), done)
+
+        val notes = Carried("1", listOf(files[2]), false)
+        assertTrue(fits(notes, folder))
+        assertTrue(fits(notes, "$folder/Apuntes 2"))
+        for (bad in listOf("$folder/Apuntes", "$folder/Apuntes/a", "/mnt")) assertFalse(bad, fits(notes, bad))
     }
 
     @Test

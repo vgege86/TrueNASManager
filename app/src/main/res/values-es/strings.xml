@@ -374,6 +374,21 @@
     <string name="folder">Carpeta</string>
     <string name="file_fichero">Fichero</string>
     <string name="close">Cerrar</string>
+    <string name="choose_it">Seleccionar</string>
+    <string name="move">Mover</string>
+    <string name="copying">Copiando</string>
+    <string name="moving">Moviendo</string>
+    <string name="moved_to_x">Movido a %1$s</string>
+    <string name="copy_x">Copiar: %1$s</string>
+    <string name="move_x">Mover: %1$s</string>
+    <string name="copy_here">Copiar aquí</string>
+    <string name="move_here">Mover aquí</string>
+    <string name="it_will_go_to_x">Irá a %1$s</string>
+    <string name="open_the_folder_to_leave_it_in">Abre la carpeta donde quieras dejarlo.</string>
+    <string name="they_will_be_deleted_from_the">Se borrarán del NAS, y las carpetas con todo lo que tienen dentro.</string>
+    <string name="the_ssh_shell_runs_no_commands">Para copiar, el NAS tiene que ejecutar un comando, y la shell del usuario %1$s no lo permite. En TrueNAS, en Credentials → Users, elige bash como su shell.</string>
+    <string name="copied_but_not_deleted">Se ha copiado, pero no se ha podido borrar el original: %1$s</string>
+    <string name="the_nas_goes_on_copying">Se ha perdido la conexión. El NAS termina por su cuenta lo que estaba copiando: mira la carpeta más tarde.</string>
     <string name="uploading">Subiendo</string>
     <string name="downloading">Descargando</string>
     <string name="x_of_x">%1$s de %2$s</string>
@@ -953,5 +968,15 @@
         <item quantity="one">%1$s app actualizada</item>
         <item quantity="many">%1$s apps actualizadas</item>
         <item quantity="other">%1$s apps actualizadas</item>
+    </plurals>
+    <plurals name="items">
+        <item quantity="one">%1$s elemento</item>
+        <item quantity="many">%1$s elementos</item>
+        <item quantity="other">%1$s elementos</item>
+    </plurals>
+    <plurals name="chosen">
+        <item quantity="one">%1$s seleccionado</item>
+        <item quantity="many">%1$s seleccionados</item>
+        <item quantity="other">%1$s seleccionados</item>
     </plurals>
 </resources>

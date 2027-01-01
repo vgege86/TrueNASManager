@@ -19,7 +19,7 @@ Disponible en español y en inglés.
 
 <b>Consola y archivos</b>
 * Consola SSH con varias sesiones, y consola de cada app o máquina
-* Abrir, subir, descargar, renombrar y borrar archivos por SFTP
+* Abrir, subir, descargar, copiar, mover, renombrar y borrar archivos por SSH
 * Subir al NAS desde el menú Compartir de otras apps
 
 <b>Seguridad</b>

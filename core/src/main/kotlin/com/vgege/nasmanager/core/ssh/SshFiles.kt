@@ -1,12 +1,16 @@
 package com.vgege.nasmanager.core.ssh
 
+import com.trilead.ssh2.ChannelCondition
 import com.trilead.ssh2.Connection
 import com.trilead.ssh2.SFTPException
 import com.trilead.ssh2.SFTPv3Client
 import com.trilead.ssh2.SFTPv3FileHandle
+import com.trilead.ssh2.Session
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
@@ -24,6 +28,15 @@ data class NasFile(val path: String, val folder: Boolean, val link: Boolean, val
 class FileException(val reason: Reason, message: String) : IOException(message) {
     enum class Reason { Denied, Missing, Other }
 }
+
+/** The shell of the SSH user does not run what it is asked to. */
+class NoCommandsException : IOException("The shell runs no commands")
+
+/** It was copied, but what was to be moved is still where it was. */
+class OriginalLeftException(message: String) : IOException(message)
+
+/** The connection was lost, and the NAS goes on copying. */
+class UnattendedCopyException : IOException("Connection lost")
 
 /** The files of the NAS, as the SSH user sees them. Every method blocks, and only one may be used at a time. */
 class SshFiles private constructor(private val connection: Connection) : AutoCloseable {
@@ -43,6 +56,99 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
 
     /** Fails if there is something at [to]. */
     fun rename(from: String, to: String) = answered { sftp.mv(from, to) }
+
+    /**
+     * To [to], where there must be nothing. Within a dataset it is immediate, and to another one it has to be copied.
+     *
+     * @param progress as in [copy].
+     */
+    fun move(file: NasFile, to: String, progress: (Long, Long?) -> Unit) {
+        try {
+            rename(file.path, to)
+        } catch (e: FileException) {
+            // It does not say that it is because of the dataset.
+            if (e.reason != FileException.Reason.Other) throw e
+            copy(file, to, move = true, progress)
+        }
+    }
+
+    /**
+     * To [to], where there must be nothing. The NAS itself does it, so that nothing comes through the phone, and it ends it
+     * even if the connection is lost. The copy gets the permissions that belong to where it goes.
+     *
+     * @param move whether to delete the original once it is copied.
+     * @param progress gets the bytes that are done and how many there are, if known, and cancels by throwing.
+     */
+    fun copy(file: NasFile, to: String, move: Boolean = false, progress: (Long, Long?) -> Unit) {
+        // Until it is whole it has another name.
+        val partial = "${to.substringBeforeLast('/')}/.nas-manager-${UUID.randomUUID()}.part"
+        val values = listOf(COPY, "sh", file.path, partial, to, if (move) "move" else "copy")
+        val session = connection.openSession()
+        var process: String? = null
+        try {
+            val command = "sh -c " + values.joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" }
+            session.execCommand(command.oneByteEach())
+            val output = session.stdout
+            val line = ByteArrayOutputStream()
+            var problem = ""
+            var total: Long? = null
+            var done = 0L
+            while (true) {
+                val state = session.waitForCondition(ChannelCondition.STDOUT_DATA or ChannelCondition.EOF, 500)
+                while (output.available() > 0) {
+                    val byte = output.read()
+                    if (byte != '\n'.code) {
+                        line.write(byte)
+                        continue
+                    }
+                    val text = line.toString("UTF-8")
+                    line.reset()
+                    val value = text.substringAfter(' ')
+                    when {
+                        // Before this, the shell may have greeted.
+                        process == null -> if (text.startsWith("nas-manager ")) process = value
+                        text.startsWith("total ") -> total = value.toLongOrNull()
+                        text.startsWith("done ") -> done = value.toLongOrNull() ?: done
+                        text.startsWith("end ") -> return ended(value, problem)
+                        problem.isEmpty() -> problem = text
+                    }
+                }
+                if (state and ChannelCondition.EOF != 0 && output.available() == 0) break
+                // There is no way to stop it before.
+                if (process != null) progress(done, total)
+            }
+            throw if (process == null) NoCommandsException() else UnattendedCopyException()
+        } catch (e: CancellationException) {
+            process?.let { id -> runCatching { stop(id, session) } }
+            throw e
+        } finally {
+            session.close()
+        }
+    }
+
+    private fun ended(code: String, problem: String) {
+        if (code == "0") return
+        if (code == "3") throw OriginalLeftException(problem)
+        val reason = when {
+            "Permission denied" in problem || "Operation not permitted" in problem -> FileException.Reason.Denied
+            "No such file" in problem -> FileException.Reason.Missing
+            else -> FileException.Reason.Other
+        }
+        throw FileException(reason, problem)
+    }
+
+    /** Closing the connection would not do it. */
+    private fun stop(process: String, copying: Session) {
+        val session = connection.openSession()
+        try {
+            session.execCommand("kill $process")
+            session.waitForCondition(ChannelCondition.EOF, 3_000)
+        } finally {
+            session.close()
+        }
+        // Until it has cleaned up.
+        copying.waitForCondition(ChannelCondition.EOF, 3_000)
+    }
 
     /** With all it has inside. [cancelled] is asked before each one. */
     fun delete(file: NasFile, cancelled: () -> Boolean = { false }) {
@@ -157,6 +263,36 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
 
         /** The most that every server takes in a message. */
         private const val MESSAGE = 32_000
+
+        /**
+         * Gets the original, the name until it is whole, the final one, and "move" or "copy". It tells its process, how much
+         * there is, how much is done, and how it ended. What else it writes are problems.
+         *
+         * Nothing of another dataset is deleted, even if it is inside.
+         */
+        private val COPY = """
+            exec 2>&1
+            export LC_ALL=C
+            trap '' HUP PIPE
+            c=
+            end() { echo "end $1"; exit; }
+            trap 'kill ${'$'}c 2>/dev/null; wait ${'$'}c; rm -rf -- "$2"; end 4' TERM
+            echo "nas-manager $$"
+            du -sb -- "$1" 2>/dev/null | sed 's/^\([0-9]*\).*/total \1/;q' &
+            cp -RP --preserve=timestamps -- "$1" "$2" &
+            c=$!
+            s=0.2
+            while sleep ${'$'}s; kill -0 ${'$'}c 2>/dev/null; do
+                s=1
+                du -sb -- "$2" 2>/dev/null | sed 's/^\([0-9]*\).*/done \1/;q'
+            done
+            wait ${'$'}c || { rm -rf -- "$2"; end 1; }
+            trap '' TERM
+            if [ -e "$3" ] || [ -L "$3" ]; then rm -rf -- "$2"; echo "File exists"; end 2; fi
+            mv -T -- "$2" "$3" || { rm -rf -- "$2"; end 1; }
+            if [ "$4" = move ]; then rm -rf --one-file-system -- "$1" || end 3; fi
+            end 0
+        """.trimIndent()
 
         /** Blocks. Same parameters as [SshShell.connect]. */
         fun connect(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?): SshFiles =

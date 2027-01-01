@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.8.1 publishes that version, signed.
+# A tag such as v0.9.0 publishes that version, signed.
 on:
   push:
     tags: ["v*"]
