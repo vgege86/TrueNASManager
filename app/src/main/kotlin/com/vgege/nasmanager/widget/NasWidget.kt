@@ -18,6 +18,7 @@ import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import com.vgege.nasmanager.ui.bytes
+import com.vgege.nasmanager.ui.shortDate
 import com.vgege.nasmanager.watch.Watch
 
 /** The state of a NAS on the home screen, brought up to date every quarter of an hour, the least Android allows. */
@@ -103,8 +104,7 @@ class NasWidget : AppWidgetProvider() {
 
                 val known = data?.at?.takeIf { it > 0 }?.let { at ->
                     // An old datum must not pass for one of today.
-                    val flags = if (DateUtils.isToday(at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-                    val time = DateUtils.formatDateTime(context, at, flags)
+                    val time = shortDate(context, at, day = !DateUtils.isToday(at), time = true)
                     if (data.failure != null) tr(R.string.offline_data_from_x, time) else tr(R.string.updated_x, time)
                 }
                 setContentDescription(R.id.refresh, tr(R.string.widget_refresh))

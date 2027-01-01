@@ -1,16 +1,19 @@
 package com.vgege.nasmanager.ui
 
+import android.content.Context
+import android.text.format.DateFormat as AndroidDateFormat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.Retention
 import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 private val UNITS = listOf("B", "KiB", "MiB", "GiB", "TiB", "PiB")
 
@@ -22,7 +25,7 @@ fun bytes(value: Number): String {
         unit++
     }
     val format = if (unit == 0 || amount >= 100) "%.0f %s" else "%.1f %s"
-    return format.format(Locale.getDefault(), amount, UNITS[unit])
+    return format.format(Texts.locale, amount, UNITS[unit])
 }
 
 fun duration(seconds: Long): String {
@@ -41,10 +44,16 @@ var fahrenheit by mutableStateOf(false)
 
 /** Every temperature arrives in degrees Celsius. */
 fun temperature(celsius: Double): String =
-    if (fahrenheit) "%.0f °F".format(Locale.getDefault(), celsius * 9 / 5 + 32) else "%.0f °C".format(Locale.getDefault(), celsius)
+    if (fahrenheit) "%.0f °F".format(Texts.locale, celsius * 9 / 5 + 32) else "%.0f °C".format(Texts.locale, celsius)
 
 fun date(millis: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Texts.locale).format(Date(millis))
+
+/** Only the day, the time or both, as short as they can be. */
+fun shortDate(context: Context, millis: Long, day: Boolean, time: Boolean): String {
+    val fields = (if (day) "dMMM" else "") + if (!time) "" else if (AndroidDateFormat.is24HourFormat(context)) "Hmm" else "hmma"
+    return SimpleDateFormat(AndroidDateFormat.getBestDateTimePattern(Texts.locale, fields), Texts.locale).format(Date(millis))
+}
 
 /** Alerts arrive as HTML fragments. */
 fun plainText(html: String): String =

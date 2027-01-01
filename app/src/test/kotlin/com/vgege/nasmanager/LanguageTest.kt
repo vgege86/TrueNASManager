@@ -19,10 +19,13 @@ import com.vgege.nasmanager.ui.MoreScreen
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.SettingsActions
 import com.vgege.nasmanager.ui.SettingsScreen
-import com.vgege.nasmanager.ui.message
+import com.vgege.nasmanager.ui.bytes
+import com.vgege.nasmanager.ui.date
 import com.vgege.nasmanager.ui.fahrenheit
+import com.vgege.nasmanager.ui.message
 import com.vgege.nasmanager.ui.retention
 import com.vgege.nasmanager.ui.schedule
+import com.vgege.nasmanager.ui.shortDate
 import com.vgege.nasmanager.ui.temperature
 import java.io.File
 import java.util.Locale
@@ -137,6 +140,11 @@ class LanguageTest {
         assertEquals("Ajustes", tr(R.string.settings))
         assertEquals("es", Locale.getDefault().language)
         assertEquals("Ajustes", Robolectric.buildActivity(Screen::class.java).create().get().getString(R.string.settings))
+        // As Android does once the app has started.
+        Locale.setDefault(Locale.ENGLISH)
+        assertEquals("1,5 KiB", bytes(1536))
+        assertTrue(date(1767200000000).contains("dic"))
+        assertTrue(shortDate(app, 1767200000000, day = true, time = false).contains("dic"))
         // As when the phone turns, or changes its own language.
         Texts.start(app)
         assertEquals("Ajustes", tr(R.string.settings))

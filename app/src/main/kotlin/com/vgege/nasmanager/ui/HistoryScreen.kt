@@ -1,6 +1,5 @@
 package com.vgege.nasmanager.ui
 
-import android.text.format.DateUtils
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -38,13 +37,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.Period
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log
@@ -85,7 +84,7 @@ private fun GraphKind.series() = when (this) {
 }
 
 private fun GraphKind.text(value: Double) = when (this) {
-    GraphKind.CPU -> "%.0f %%".format(Locale.getDefault(), value)
+    GraphKind.CPU -> "%.0f %%".format(Texts.locale, value)
     GraphKind.CPU_TEMPERATURE, GraphKind.DISK_TEMPERATURE -> temperature(value)
     GraphKind.MEMORY, GraphKind.ARC -> bytes(value)
     GraphKind.NETWORK, GraphKind.DISK -> bytes(value) + "/s"
@@ -146,13 +145,10 @@ fun HistoryScreen(disks: List<Disk>, history: (GraphKind, Period) -> Flow<Sectio
 @Composable
 private fun Graph(kind: GraphKind, period: Period, name: String?, history: History) {
     val context = LocalContext.current
-    fun time(millis: Long, long: Boolean) = DateUtils.formatDateTime(
+    fun time(millis: Long, long: Boolean) = shortDate(
         context, millis,
-        when {
-            period == Period.HOUR || period == Period.DAY && !long -> DateUtils.FORMAT_SHOW_TIME
-            long -> DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-            else -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-        },
+        day = period != Period.HOUR && (period != Period.DAY || long),
+        time = period == Period.HOUR || period == Period.DAY || long,
     )
     val names = kind.series()
     val colors = listOf(Status.first, Status.second)

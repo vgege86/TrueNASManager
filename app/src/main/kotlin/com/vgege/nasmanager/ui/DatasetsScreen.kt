@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.DatasetPurpose
 import com.vgege.nasmanager.core.api.Dependents
@@ -23,7 +24,6 @@ import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
-import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 
 interface DatasetActions {
@@ -60,7 +60,7 @@ internal fun quotaBytes(text: String): Long? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 1 && it < 1e9 }?.let { (it * GIB).toLong() }
 
 internal fun quotaText(bytes: Long?): String =
-    if (bytes == null) "" else DecimalFormat("0.###", DecimalFormatSymbols(Locale.getDefault())).format(bytes.toDouble() / GIB)
+    if (bytes == null) "" else DecimalFormat("0.###", DecimalFormatSymbols(Texts.locale)).format(bytes.toDouble() / GIB)
 
 @Composable
 fun DatasetsScreen(datasets: Section<List<Dataset>>, busy: Set<String>, readOnly: Boolean, actions: DatasetActions) {

@@ -32,6 +32,12 @@ object Texts {
     private var own: Resources? = null
     val resources: Resources get() = own ?: app.resources
 
+    /**
+     * For dates and numbers. They have to be given it: Android sets the default one back to that of the phone once the app
+     * has started.
+     */
+    val locale: Locale get() = resources.configuration.locales[0]
+
     private fun preferences(context: Context) = context.getSharedPreferences("language", Context.MODE_PRIVATE)
 
     private fun saved(context: Context) =
@@ -43,7 +49,7 @@ object Texts {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
         val language = saved(application)
         own = language?.let { application.createConfigurationContext(only(it)).resources }
-        // For dates and numbers.
+        // For what Android itself writes.
         LocaleList.setDefault(if (language == null) Resources.getSystem().configuration.locales else LocaleList(Locale.forLanguageTag(language)))
     }
 

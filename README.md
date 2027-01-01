@@ -123,9 +123,9 @@ prueba comprueba que no falte ningún texto.
 
 ### Publicar una versión
 
-1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.8.0 es 800).
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.8.1 es 801).
 2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
-3. Crea la etiqueta: `git tag v0.8.0 && git push origin v0.8.0`. GitHub publica el APK firmado; hace falta haber
+3. Crea la etiqueta: `git tag v0.8.1 && git push origin v0.8.1`. GitHub publica el APK firmado; hace falta haber
    configurado la firma.
 
 Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).

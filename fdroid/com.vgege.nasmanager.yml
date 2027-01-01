@@ -13,14 +13,14 @@ RepoType: git
 Repo: https://github.com/vgege86/TrueNASManager.git
 
 Builds:
-  - versionName: 0.8.0
-    versionCode: 800
-    commit: v0.8.0
+  - versionName: 0.8.1
+    versionCode: 801
+    commit: v0.8.1
     subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.8.0
-CurrentVersionCode: 800
+CurrentVersion: 0.8.1
+CurrentVersionCode: 801

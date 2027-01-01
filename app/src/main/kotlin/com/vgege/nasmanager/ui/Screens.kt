@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.Pool
@@ -32,7 +33,6 @@ import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
-import java.util.Locale
 
 private val ScreenPadding = PaddingValues(16.dp)
 private val Gap = Arrangement.spacedBy(12.dp)
@@ -61,7 +61,7 @@ fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
         item {
             Panel(title = "CPU") {
                 val now = data.realtime
-                Labelled(tr(R.string.usage), now?.let { "%.0f %%".format(Locale.getDefault(), it.cpuPercent) } ?: "—")
+                Labelled(tr(R.string.usage), now?.let { "%.0f %%".format(Texts.locale, it.cpuPercent) } ?: "—")
                 Sparkline(data.cpuHistory, slots = 60, max = 100f)
                 now?.cpuTemperature?.let {
                     Labelled(tr(R.string.temperature), temperature(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurface)
@@ -216,7 +216,7 @@ private fun PoolCard(status: PoolStatus, readOnly: Boolean, busy: Boolean, onSte
             val resilver = scan.function == "RESILVER"
             if (scan.running) {
                 val left = scan.secondsLeft?.let { " " + tr(R.string.x_left, duration(it)) }.orEmpty()
-                Labelled(if (resilver) tr(R.string.resilver) else tr(R.string.check), "%.1f %%".format(Locale.getDefault(), scan.percentage ?: 0.0) + left)
+                Labelled(if (resilver) tr(R.string.resilver) else tr(R.string.check), "%.1f %%".format(Texts.locale, scan.percentage ?: 0.0) + left)
                 Progress(((scan.percentage ?: 0.0) / 100).toFloat())
             } else if (scan.endTime > 0) {
                 val errors = scan.errors ?: 0
