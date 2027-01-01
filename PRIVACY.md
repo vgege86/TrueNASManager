@@ -1,0 +1,15 @@
+# Privacidad
+
+NAS Manager no recoge ningún dato. No tiene cuentas, publicidad, analíticas ni servidores propios.
+
+- **Con quién se conecta:** solo con los NAS que añades, en la dirección que escribes. Los enlaces que abres (las webs de
+  tus apps o las notas de una versión) se abren en otra app.
+- **Qué guarda en el móvil:** la dirección de tus NAS, tus claves y contraseñas, cifradas con una clave del Android
+  Keystore, tus comandos guardados y lo último que mostró el widget. Queda fuera de las copias de seguridad de Android.
+- **Qué sale del móvil:** lo que haces en tu NAS, y los ficheros que tú subes, exportas o compartes.
+- **Archivos abiertos:** el último que abres se queda en la memoria temporal de la app hasta que abres otro o Android la
+  limpia. La app con la que lo abres puede leerlo.
+- **Cómo borrarlo todo:** desinstala la app. Los ficheros que hayas guardado o exportado siguen donde los dejaste.
+
+Tu NAS guarda su propio registro de accesos, y TrueNAS puede conectarse por su cuenta a sus servidores, por ejemplo para
+buscar actualizaciones.

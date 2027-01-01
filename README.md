@@ -111,4 +111,19 @@ Con `FORMS_DIR` apuntando a una carpeta con esquemas de métodos y de apps, `Swe
 
 Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` y clave API `1-demo`.
 
-La consola usa [termlib](https://github.com/connectbot/termlib) (Apache 2.0) y `sshlib` (BSD), de ConnectBot.
+### Publicar una versión
+
+1. En `app/build.gradle.kts`, sube `versionName` y `versionCode` (0.7.1 es 701).
+2. Escribe las novedades en `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
+3. Crea la etiqueta: `git tag v0.7.1 && git push origin v0.7.1`. GitHub publica el APK firmado; hace falta haber
+   configurado la firma.
+
+Cómo llevarla a F-Droid está en [fdroid/README.md](fdroid/README.md).
+
+## Privacidad y licencia
+
+La app no recoge ningún dato: ver [PRIVACY.md](PRIVACY.md).
+
+Copyright © 2026 vgege86. Software libre con licencia [GPL-3.0](LICENSE), sin ninguna garantía. Las librerías que
+incluye y sus licencias están en [THIRD_PARTY.md](THIRD_PARTY.md). La consola usa
+[termlib](https://github.com/connectbot/termlib) y `sshlib`, de ConnectBot.

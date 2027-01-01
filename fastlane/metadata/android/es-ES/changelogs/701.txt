@@ -1,0 +1,4 @@
+* Cambiar un disco averiado: retirarlo, sustituirlo o volver a activarlo
+* Subir al NAS desde el menú Compartir de otras apps
+* Abrir archivos del NAS directamente
+* Guardar la configuración de TrueNAS antes de actualizar

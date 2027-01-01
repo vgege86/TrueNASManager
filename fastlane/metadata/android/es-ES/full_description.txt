@@ -1,0 +1,30 @@
+NAS Manager gestiona un NAS con TrueNAS desde el móvil. Habla directamente con él, sin cuentas ni servidores intermedios, y no recoge ningún dato.
+
+Necesita TrueNAS 25.04 o posterior y una clave API. Para la consola y los archivos hace falta activar el servicio SSH.
+
+<b>Ver cómo está</b>
+* CPU, memoria, red, discos y temperaturas en directo, y gráficas de hasta un mes
+* Pools, discos y alertas, con avisos en el móvil
+* Widget para la pantalla de inicio
+
+<b>Gestionar</b>
+* Apps, máquinas virtuales y contenedores
+* Datasets, snapshots, carpetas compartidas y copias
+* Usuarios, red y servicios
+* Cambiar un disco averiado
+* Actualizar TrueNAS, guardando antes su configuración
+* Modo avanzado con el resto de la API
+
+<b>Consola y archivos</b>
+* Consola SSH con varias sesiones, y consola de cada app o máquina
+* Abrir, subir, descargar, renombrar y borrar archivos por SFTP
+* Subir al NAS desde el menú Compartir de otras apps
+
+<b>Seguridad</b>
+* Claves cifradas en el móvil y bloqueo con huella
+* Modo de solo lectura para cada NAS
+* Comprobación del certificado y de la identidad SSH
+
+Puede borrar datos y apagar el NAS: ten siempre una copia de seguridad.
+
+App independiente, compatible con TrueNAS. No está afiliada a TrueNAS ni a iXsystems.

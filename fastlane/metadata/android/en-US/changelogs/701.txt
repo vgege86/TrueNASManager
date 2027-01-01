@@ -1,0 +1,4 @@
+* Replace a failed disk: take it offline, replace it or bring it back
+* Upload to the NAS from the share menu of other apps
+* Open files of the NAS directly
+* Save the configuration of TrueNAS before updating

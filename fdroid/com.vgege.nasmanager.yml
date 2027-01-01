@@ -1,0 +1,26 @@
+Categories:
+  - Remote Access
+  - System
+License: GPL-3.0-only
+AuthorName: vgege86
+SourceCode: https://github.com/vgege86/TrueNASManager
+IssueTracker: https://github.com/vgege86/TrueNASManager/issues
+Changelog: https://github.com/vgege86/TrueNASManager/releases
+
+AutoName: NAS Manager
+
+RepoType: git
+Repo: https://github.com/vgege86/TrueNASManager.git
+
+Builds:
+  - versionName: 0.7.1
+    versionCode: 701
+    commit: v0.7.1
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.7.1
+CurrentVersionCode: 701

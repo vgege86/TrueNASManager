@@ -1,0 +1,1 @@
+Gestiona tu TrueNAS desde el móvil, con consola SSH

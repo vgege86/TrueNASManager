@@ -1,0 +1,32 @@
+NAS Manager manages a TrueNAS system from your phone. It talks to it directly, with no accounts or servers in between, and collects no data.
+
+<b>The interface is in Spanish only for now.</b>
+
+It needs TrueNAS 25.04 or later and an API key. The console and the files need the SSH service to be on.
+
+<b>See how it is doing</b>
+* Live CPU, memory, network, disks and temperatures, and graphs of up to a month
+* Pools, disks and alerts, with notifications
+* Home screen widget
+
+<b>Manage</b>
+* Apps, virtual machines and containers
+* Datasets, snapshots, shares and backups
+* Users, network and services
+* Replace a failed disk
+* Update TrueNAS, saving its configuration first
+* Advanced mode for the rest of the API
+
+<b>Console and files</b>
+* SSH console with several sessions, and the console of each app or machine
+* Open, upload, download, rename and delete files over SFTP
+* Upload to the NAS from the share menu of other apps
+
+<b>Security</b>
+* Keys encrypted on the phone, and fingerprint lock
+* Read-only mode for each NAS
+* Certificate and SSH host key checks
+
+It can delete data and shut down the NAS: always keep a backup.
+
+Independent app, compatible with TrueNAS. Not affiliated with TrueNAS or iXsystems.

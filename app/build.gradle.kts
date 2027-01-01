@@ -16,7 +16,7 @@ android {
         applicationId = "com.vgege.nasmanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
+        versionCode = 701 // Major * 10000 + minor * 100 + patch: F-Droid reads it from here
         versionName = "0.7.1"
     }
 
@@ -45,6 +45,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // An encrypted list only Google can read, which F-Droid does not accept.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1,versions/9/OSGI-INF/MANIFEST.MF}" }
     testOptions {
         unitTests.isIncludeAndroidResources = true
