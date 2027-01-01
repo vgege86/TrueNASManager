@@ -902,7 +902,7 @@
     <string name="operating_system">System it will run</string>
     <string name="linux_or_other">Linux or other</string>
     <string name="operating_system_help">For Windows, what its installer asks for is added: TPM chip, secure boot, and a disk and a network it recognises.</string>
-    <string name="power">Power</string>
+    <string name="power">Resources</string>
     <string name="display">Display</string>
     <string name="with_display">With a display</string>
     <string name="with_display_help">To install the system and use it from the browser.</string>
@@ -989,7 +989,7 @@
     <string name="also_delete_its_data">Also delete %1$s with everything on it</string>
 
     <!-- ui/TasksScreen.kt -->
-    <string name="at_their_hours">At their hours</string>
+    <string name="at_their_hours">On a schedule</string>
     <string name="no_scheduled_tasks">There are no scheduled tasks</string>
     <string name="as_x">as %1$s</string>
     <string name="at_startup_and_shutdown">When the NAS starts and shuts down</string>
@@ -1030,7 +1030,7 @@
     <string name="machines_and_containers_about">Create, start, change and delete</string>
     <string name="vms_and_containers">VMs and containers</string>
     <string name="scheduled_tasks">Scheduled tasks</string>
-    <string name="scheduled_tasks_about">Commands at their hours, at startup and at shutdown</string>
+    <string name="scheduled_tasks_about">Commands on a schedule, at startup and at shutdown</string>
     <string name="create_a_new_one">Create a new one</string>
     <string name="task_active">Active</string>
     <string name="custom_access">Custom</string>

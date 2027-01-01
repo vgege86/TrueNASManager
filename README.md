@@ -61,8 +61,17 @@ keytool -genkeypair -v -keystore release.jks -alias nasmanager -keyalg RSA -keys
 base64 -w0 release.jks
 ```
 
+Sin un ordenador con Java vale `openssl`, que TrueNAS ya trae. En una consola del NAS, dentro de una carpeta que solo
+puedas leer tú, hace lo mismo y deja en `firma.txt` el texto para GitHub:
+
+```sh
+umask 077
+openssl req -x509 -newkey rsa:4096 -days 10000 -nodes -subj "/CN=NAS Manager" -keyout - -out - 2>/dev/null | openssl pkcs12 -export -name nasmanager -out release.jks
+base64 -w0 release.jks > firma.txt
+```
+
 Usa la misma contraseña para el almacén y la clave. En GitHub, *Settings → Secrets and variables → Actions*, crea
-`KEYSTORE_BASE64` con la salida del segundo comando y `KEYSTORE_PASSWORD` con la contraseña. Guarda `release.jks` en
+`KEYSTORE_BASE64` con la salida de `base64` y `KEYSTORE_PASSWORD` con la contraseña. Guarda `release.jks` en
 un lugar seguro y no lo subas al repositorio.
 
 ## Conectar con tu NAS
