@@ -102,6 +102,8 @@ fun Root(
     onNotify: (Server, Boolean) -> Unit,
     openAlerts: Boolean,
     onAlertsOpened: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
 ) {
     val app by store.state.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,6 +134,7 @@ fun Root(
                 if (saved.readOnly) ssh.closeAll(saved.id)
                 editing = null
             },
+            onImport = onImport,
         )
         return
     }
@@ -199,6 +202,8 @@ fun Root(
             onToggleLock = onToggleLock,
             onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio pedido desde NAS Manager") } },
             onShutdown = { model.act("Apagando el NAS…") { shutdown("Apagado pedido desde NAS Manager") } },
+            onExport = onExport,
+            onImport = onImport,
         ) {
             if (tab == Tab.Console) {
                 ConsoleScreen(
@@ -533,6 +538,8 @@ fun MainScaffold(
     onToggleLock: () -> Unit,
     onReboot: () -> Unit,
     onShutdown: () -> Unit,
+    onExport: () -> Unit = {},
+    onImport: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var serverMenu by remember { mutableStateOf(false) }
@@ -564,6 +571,8 @@ fun MainScaffold(
                                 { Text(if (app.lock) "Quitar bloqueo con huella" else "Bloquear la app con huella") },
                                 { optionsMenu = false; onToggleLock() },
                             )
+                            DropdownMenuItem({ Text("Exportar los NAS") }, { optionsMenu = false; onExport() })
+                            DropdownMenuItem({ Text("Importar NAS") }, { optionsMenu = false; onImport() })
                             if (state is NasState.Ready && !server.readOnly) {
                                 DropdownMenuItem({ Text("Reiniciar el NAS") }, { optionsMenu = false; power = Power.Reboot })
                                 DropdownMenuItem(

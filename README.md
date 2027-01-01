@@ -32,6 +32,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Shell de TrueNAS, y consola de cada app, máquina o contenedor, sin activar el servicio SSH.
 - Modo avanzado: todo lo demás que ofrece la API de tu TrueNAS, con formularios hechos a partir de su propia
   descripción, en inglés. Solo queda fuera lo que necesita enviar o recibir ficheros.
+- Exportar los NAS guardados a un fichero cifrado con contraseña, e importarlo en otro móvil.
 - Widget para la pantalla de inicio: estado, espacio y alertas, cada 15 minutos.
 
 ## Instalar
@@ -74,6 +75,9 @@ un lugar seguro y no lo subas al repositorio.
 Las claves y contraseñas se guardan cifradas con una clave del Android Keystore y quedan fuera de las copias de
 seguridad. El bloqueo con huella protege la entrada a la app; no añade otra capa de cifrado, y no oculta el widget ni
 los avisos.
+
+El fichero de *Exportar los NAS* contiene las claves, cifradas con AES-256 y una clave derivada de tu contraseña
+(PBKDF2). Quien tenga las dos cosas puede entrar en tus NAS, y sin la contraseña no se puede recuperar nada.
 
 El modo de solo lectura vale también para el modo avanzado: solo deja pasar las consultas que se sabe que no cambian
 nada.

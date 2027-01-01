@@ -51,6 +51,8 @@ class MainActivity : FragmentActivity() {
         if (allowed) action?.invoke() else if (action != null) toast("Sin permiso para mostrar notificaciones no puedo avisarte")
     }
 
+    private val transfer = Transfer(this, { app.store }, ::toast)
+
     /** What waits for the answer about notifications. */
     private var onAllowed: (() -> Unit)? = null
     private var openAlerts by mutableStateOf(false)
@@ -86,7 +88,10 @@ class MainActivity : FragmentActivity() {
                             onNotify = ::setNotify,
                             openAlerts = openAlerts,
                             onAlertsOpened = { openAlerts = false },
+                            onExport = ::export,
+                            onImport = transfer::import,
                         )
+                        transfer.Dialogs()
                     }
                 }
             }
@@ -120,6 +125,11 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!locked) lastSeen = SystemClock.elapsedRealtime()
+    }
+
+    /** With the lock on, being let in a while ago is not enough to take every key away. */
+    private fun export() {
+        if (app.store.state.value.lock) authenticate("Exportar los NAS") { transfer.export() } else transfer.export()
     }
 
     private fun unlock() = authenticate("Desbloquear NAS Manager") { locked = false }

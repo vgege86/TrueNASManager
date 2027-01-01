@@ -50,6 +50,7 @@ fun ServerFormScreen(
     onCopy: (String) -> Unit,
     onDelete: () -> Unit,
     onSave: (Server) -> Unit,
+    onImport: () -> Unit = {},
 ) {
     var address by remember {
         mutableStateOf(server?.let { if (it.port == 443) it.host else hostAndPort(it.host, it.port) }.orEmpty())
@@ -78,6 +79,10 @@ fun ServerFormScreen(
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // With another NAS already here, it is in the menu.
+            if (onBack == null) {
+                OutlinedButton(onImport, Modifier.fillMaxWidth()) { Text("Importar desde una copia") }
+            }
             Field(
                 "Dirección", address, { address = it }, KeyboardType.Uri,
                 hint = when {
@@ -116,7 +121,7 @@ fun ServerFormScreen(
             if (!ssh.useKey) {
                 Field("Contraseña SSH", ssh.password, { ssh = ssh.copy(password = it) }, secret = true)
             } else if (ssh.publicKey.isEmpty()) {
-                Text("Más segura que la contraseña. Se crea en el móvil y la parte privada no sale de él.")
+                Text("Más segura que la contraseña. Se crea en el móvil y la parte privada solo sale de él, cifrada, si exportas los NAS.")
                 OutlinedButton(onClick = {
                     val key = SshKeys.generate("nas-manager")
                     ssh = ssh.copy(privateKey = key.privatePem, publicKey = key.publicLine.trim())
