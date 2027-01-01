@@ -26,7 +26,10 @@ import com.vgege.nasmanager.data.progressText
 
 const val UPDATE_KEY = "update"
 
-/** @param last the latest attempt at updating since the NAS was started, if any. */
+/**
+ * @param last the latest attempt at updating since the NAS was started, if any.
+ * @param onInstall also gets whether to save first the settings of TrueNAS.
+ */
 @Composable
 fun UpdateScreen(
     installed: String?,
@@ -34,7 +37,7 @@ fun UpdateScreen(
     last: Job?,
     busy: Boolean,
     readOnly: Boolean,
-    onInstall: (reboot: Boolean, accepted: Boolean) -> Unit,
+    onInstall: (reboot: Boolean, accepted: Boolean, config: Boolean) -> Unit,
     onReboot: () -> Unit,
     onCheck: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -65,6 +68,9 @@ fun UpdateScreen(
             }
             if (!running) OutlinedButton(onCheck) { Text("Buscar de nuevo") }
         }
+        if (busy && !running) {
+            Panel(title = "Preparando la actualización") { LinearProgressIndicator() }
+        }
         if (running) {
             Panel(title = "Actualizando") {
                 val percent = last.progress.percent
@@ -86,10 +92,23 @@ fun UpdateScreen(
     }
     installing?.let { accepted ->
         var reboot by remember { mutableStateOf(false) }
-        FormDialog("Actualizar TrueNAS", "Actualizar", true, { installing = null }, { onInstall(reboot, accepted) }) {
+        // At the second try, the first one has saved it already.
+        var config by remember { mutableStateOf(!accepted) }
+        FormDialog("Actualizar TrueNAS", "Actualizar", true, { installing = null }, { onInstall(reboot, accepted, config) }) {
             Text(
                 "Se descargará e instalará. La versión de ahora se conserva como entorno de arranque, así que se puede volver a ella " +
-                    "desde TrueNAS. Aun así, guarda antes una copia de la configuración en la web de TrueNAS.",
+                    "desde TrueNAS.",
+            )
+            Check("Guardar antes la configuración en el móvil", config) { config = it }
+            Text(
+                if (config) {
+                    "Elegirás dónde guardarla. Si no se puede guardar, no se actualizará. El fichero no va cifrado e incluye la clave de " +
+                        "las contraseñas de TrueNAS: guárdalo en un sitio seguro."
+                } else {
+                    "Sin esa copia, si algo sale mal y hay que reinstalar, tendrás que volver a configurar TrueNAS a mano."
+                },
+                color = if (config) MaterialTheme.colorScheme.onSurfaceVariant else Status.warning,
+                style = MaterialTheme.typography.bodySmall,
             )
             Check("Reiniciar el NAS al terminar", reboot) { reboot = it }
             Text(

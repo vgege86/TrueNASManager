@@ -79,6 +79,7 @@ import com.vgege.nasmanager.data.configureDraft
 import com.vgege.nasmanager.data.installDraft
 import com.vgege.nasmanager.data.methodDraft
 import com.vgege.nasmanager.data.updateDraft
+import com.vgege.nasmanager.data.beforeUpdating
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.discard
@@ -405,11 +406,28 @@ private fun MoreTab(
                 val status by model.updateStatus.collectAsStateWithLifecycle()
                 val jobs by model.jobs.collectAsStateWithLifecycle()
                 val last = jobs.value.orEmpty().firstOrNull { it.updatesSystem }
+                val context = LocalContext.current.applicationContext
                 // Once it ends, what there was to install has changed.
                 LaunchedEffect(last?.active) { if (last?.state == "SUCCESS") model.refresh() }
                 UpdateScreen(
                     data.info.value?.version, status, last, UPDATE_KEY in busy, readOnly,
-                    onInstall = { reboot, accepted -> model.act("Actualización en marcha", UPDATE_KEY) { installUpdate(reboot, accepted) } },
+                    onInstall = { reboot, accepted, config ->
+                        if (config) {
+                            documents.create(configFileName(server.name, data.info.value?.version, true, LocalDate.now())) { uri ->
+                                var saved = false
+                                // Once it is whole it stays, even if updating fails.
+                                model.actOnReturn("Configuración guardada y actualización en marcha", UPDATE_KEY, { if (!saved) context.discard(uri) }) {
+                                    beforeUpdating {
+                                        (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { saveConfig(true, it) }
+                                    }
+                                    saved = true
+                                    installUpdate(reboot, accepted)
+                                }
+                            }
+                        } else {
+                            model.act("Actualización en marcha", UPDATE_KEY) { installUpdate(reboot, accepted) }
+                        }
+                    },
                     onReboot = { model.act("Reiniciando el NAS…") { reboot("Reinicio tras actualizar, pedido desde NAS Manager") } },
                     onCheck = model::refresh,
                     onOpenUrl = onOpenUrl,

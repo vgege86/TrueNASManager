@@ -16,7 +16,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Máquinas virtuales y contenedores Linux: iniciar, apagar, reiniciar, pausar y forzar el apagado.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
-- Actualizar TrueNAS, y guardar en el móvil una copia de su configuración.
+- Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
 - Archivos: abrir, descargar, subir, crear carpetas, renombrar y borrar, por SSH. También se pueden subir desde otra
   app del móvil con *Compartir*.
 - Encender el NAS por la red (Wake-on-LAN).

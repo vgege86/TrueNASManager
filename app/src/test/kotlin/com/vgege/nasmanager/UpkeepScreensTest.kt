@@ -35,6 +35,8 @@ import com.vgege.nasmanager.core.api.JobProgress
 import com.vgege.nasmanager.core.api.Series
 import com.vgege.nasmanager.core.api.UpdateStatus
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.data.describe
+import com.vgege.nasmanager.data.beforeUpdating
 import com.vgege.nasmanager.ui.DatasetActions
 import com.vgege.nasmanager.ui.DatasetsScreen
 import com.vgege.nasmanager.ui.HistoryScreen
@@ -218,7 +220,7 @@ class UpkeepScreensTest {
 
     @Composable
     private fun Update(status: UpdateStatus, last: Job? = null, readOnly: Boolean = false) = UpdateScreen(
-        "25.10.3", Section(status), last, false, readOnly, { reboot, accepted -> done += "install $reboot $accepted" }, { done += "reboot" }, { done += "check" }, {},
+        "25.10.3", Section(status), last, false, readOnly, { reboot, accepted, config -> done += "install $reboot $accepted $config" }, { done += "reboot" }, { done += "check" }, {},
     )
 
     private val new = UpdateStatus.Available("25.10.4", "https://www.truenas.com/docs/")
@@ -230,7 +232,7 @@ class UpkeepScreensTest {
         tap("Actualizar")
         compose.onNodeWithText("Reiniciar el NAS al terminar").performClick()
         tap("Actualizar")
-        assertEquals(listOf("install true false"), done)
+        assertEquals(listOf("install true false true"), done)
     }
 
     @Test
@@ -241,7 +243,7 @@ class UpkeepScreensTest {
         save("actualizar-aviso")
         tap("Actualizar de todos modos")
         tap("Actualizar")
-        assertEquals(listOf("install false true"), done)
+        assertEquals(listOf("install false true false"), done)
     }
 
     @Test
@@ -251,6 +253,22 @@ class UpkeepScreensTest {
         compose.onNodeWithText("42 % · Downloading").assertExists()
         compose.onNodeWithText("Actualizar").assertDoesNotExist()
         save("actualizando")
+    }
+
+    @Test
+    fun theSettingsNeedNotBeSaved() {
+        show { Update(new) }
+        tap("Actualizar")
+        compose.onNodeWithText("Guardar antes la configuración en el móvil").performClick()
+        compose.onNodeWithText("Sin esa copia", substring = true).assertExists()
+        tap("Actualizar")
+        assertEquals(listOf("install false false false"), done)
+    }
+
+    @Test
+    fun withoutTheSettingsItIsNotUpdated() {
+        val failure = runCatching { kotlinx.coroutines.runBlocking { beforeUpdating { throw java.io.IOException("Empty file") } } }.exceptionOrNull()!!
+        assertEquals(true, describe(failure).startsWith("No se ha actualizado"))
     }
 
     @Test

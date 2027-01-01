@@ -458,8 +458,21 @@ private fun clean(message: String?, label: (List<String>) -> String?) = message.
     match.groupValues[1].takeIf { it.isNotEmpty() }?.let { label(it.split('.').drop(1)) }?.let { "«$it»: " }.orEmpty()
 }.trim()
 
+/** The settings could not be saved, so that TrueNAS was left as it was. */
+class NotUpdatedException(cause: Exception) : Exception(cause)
+
+/** Runs what has to go well before updating. */
+suspend fun beforeUpdating(work: suspend () -> Unit) = try {
+    work()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw NotUpdatedException(e)
+}
+
 /** @param label the name on screen of the field at a path, if it is there. */
 fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String = when (e) {
+    is NotUpdatedException -> "No se ha actualizado, porque no se ha podido guardar la configuración. " + describe(e.cause!!)
     is JobException -> clean(e.message, label)
     is JobDetachedException -> "Se ha perdido la conexión, pero la tarea sigue en el NAS"
     is ShellDeniedException -> "Tu usuario no puede usar esta consola. En TrueNAS necesita un privilegio con «Web Shell» activado"
