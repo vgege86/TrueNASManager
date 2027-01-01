@@ -1046,6 +1046,9 @@
     <string name="search_in_this_folder">Buscar en esta carpeta</string>
     <string name="nothing_matches">No hay nada que coincida.</string>
 
+    <!-- files/Documents.kt -->
+    <string name="android_closed_the_app_meanwhile">Android cerró la app mientras elegías, para tener más memoria. Vuelve a intentarlo.</string>
+
     <!-- ui/EditorScreen.kt -->
     <string name="it_could_not_be_saved">No se ha podido guardar</string>
     <string name="what_you_wrote_is_still_here">Lo que has escrito sigue aquí: puedes volver a intentarlo.</string>

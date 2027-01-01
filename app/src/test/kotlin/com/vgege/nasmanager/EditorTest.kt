@@ -2,9 +2,13 @@ package com.vgege.nasmanager
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,6 +33,7 @@ import com.vgege.nasmanager.core.ssh.SshAuth
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SshConfig
+import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.FileManager
 import com.vgege.nasmanager.files.NotTextException
 import com.vgege.nasmanager.files.PhoneFolder
@@ -40,6 +45,7 @@ import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.MockSsh
 import com.vgege.nasmanager.ui.EditorScreen
 import com.vgege.nasmanager.ui.EditorTab
+import com.vgege.nasmanager.ui.FilesTab
 import com.vgege.nasmanager.ui.NasTheme
 import java.io.File
 import java.io.OutputStream
@@ -57,6 +63,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -217,6 +224,26 @@ class EditorTest {
         wait { Files.readString(nas.real(file.path)) == "Mío" && !manager.edit.value!!.changed }
         compose.onNodeWithContentDescription("Volver").performClick()
         compose.onNodeWithTag("text").assertDoesNotExist()
+    }
+
+    @Test
+    fun theFolderIsStillThereAfterConnectingAgain() = withNas { _, manager, server ->
+        val documents = Documents(Robolectric.buildActivity(ComponentActivity::class.java).get())
+        var connected by mutableStateOf(true)
+        show { if (connected) FilesTab(server, null, manager, documents, {}, {}, {}, emptyList(), {}, {}) }
+        fun wait(text: String) = compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
+        wait("tank")
+        tap("tank")
+        wait("fotos")
+        connected = false
+        compose.waitForIdle()
+        compose.onNodeWithText("fotos").assertDoesNotExist()
+        connected = true
+        wait("fotos")
+        compose.onNodeWithText("/mnt/tank").assertExists()
     }
 
     private class Disk(private val place: File) : PhoneFolder {

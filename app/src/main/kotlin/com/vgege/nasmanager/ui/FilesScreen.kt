@@ -128,7 +128,7 @@ fun FilesTab(
         }
         return
     }
-    var folder by rememberSaveable { mutableStateOf(ROOT) }
+    var folder by rememberSaveable { mutableStateOf(manager.places[server.id] ?: ROOT) }
     var listing by remember { mutableStateOf<Listing>(Listing.Loading) }
     var problem by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
@@ -142,6 +142,7 @@ fun FilesTab(
 
     DisposableEffect(manager) { onDispose(manager::release) }
     LaunchedEffect(server.ssh, server.host, folder, round, shown?.result, edit == null) {
+        manager.places[server.id] = folder
         listing = try {
             Listing.Ready(manager.list(server, folder))
         } catch (e: CancellationException) {

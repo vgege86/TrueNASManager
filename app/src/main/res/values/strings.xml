@@ -1048,6 +1048,9 @@
     <string name="search_in_this_folder">Search in this folder</string>
     <string name="nothing_matches">Nothing matches.</string>
 
+    <!-- files/Documents.kt -->
+    <string name="android_closed_the_app_meanwhile">Android closed the app while you were choosing, to free memory. Try again.</string>
+
     <!-- ui/EditorScreen.kt -->
     <string name="it_could_not_be_saved">It could not be saved</string>
     <string name="what_you_wrote_is_still_here">What you wrote is still here: you can try again.</string>

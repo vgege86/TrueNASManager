@@ -74,6 +74,9 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     val copying get() = _transfer.value?.let { it.result == null } == true
     private var job: Job? = null
 
+    /** The folder each server was last seen in, by its id: the screen goes away whenever the app connects again. */
+    val places = mutableMapOf<String, String>()
+
     private val _carried = MutableStateFlow<Carried?>(null)
     val carried: StateFlow<Carried?> = _carried.asStateFlow()
 

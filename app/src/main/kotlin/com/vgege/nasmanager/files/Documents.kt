@@ -18,36 +18,35 @@ import com.vgege.nasmanager.tr
 class Documents(private val activity: ComponentActivity) {
     private var onCreated: ((Uri) -> Unit)? = null
     private var onFolder: ((Uri) -> Unit)? = null
-
-    /** The last one that was chosen, to begin there. */
-    private var folder: Uri? = null
     private var onChosen: ((List<Uri>) -> Unit)? = null
 
     private val create = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val action = onCreated
         onCreated = null
-        // Android ended the app meanwhile, and what it was for is gone.
-        if (uri != null) action?.invoke(uri) ?: activity.discard(uri)
+        if (uri != null) action?.invoke(uri) ?: run {
+            activity.discard(uri)
+            lost()
+        }
     }
 
     private val open = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val action = onChosen
         onChosen = null
-        if (uris.isNotEmpty()) action?.invoke(uris)
+        if (uris.isNotEmpty()) action?.invoke(uris) ?: lost()
     }
 
     private val tree = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val action = onFolder
         onFolder = null
-        if (uri != null) {
-            folder = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
-            action?.invoke(uri)
-        }
+        if (uri != null) action?.invoke(uri) ?: lost()
     }
+
+    /** Android ended the app meanwhile, and what it was for is gone. */
+    private fun lost() = Toast.makeText(activity, tr(R.string.android_closed_the_app_meanwhile), Toast.LENGTH_LONG).show()
 
     fun folder(action: (Uri) -> Unit) {
         onFolder = action
-        tree.launch(folder)
+        tree.launch(null)
     }
 
     fun create(name: String, action: (Uri) -> Unit) {
