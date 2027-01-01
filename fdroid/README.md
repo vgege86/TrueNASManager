@@ -7,7 +7,10 @@
 - [x] Configurar la firma (ver el README principal) y publicar la 0.10.0 en GitHub.
 - [x] Completar la ficha con el commit y la huella de la firma.
 - [ ] Probar la app con un TrueNAS real.
-- [ ] Hacer público el repositorio: *Settings → General → Change visibility*.
+- [x] Hacer público el repositorio (1 de enero de 2027).
+- [ ] Esperar al 1 de julio de 2027. La [política de F-Droid](https://f-droid.org/docs/Inclusion_Policy) pide seis meses
+      de desarrollo en público, salvo que la app ya tenga usuarios activos demostrables.
+- [ ] Poner en la ficha la última versión: `versionName`, `versionCode`, `commit`, `CurrentVersion` y `CurrentVersionCode`.
 - [ ] En GitLab, hacer un *fork* de <https://gitlab.com/fdroid/fdroiddata>, copiar la ficha en `metadata/` y abrir una
       *merge request*. Responder a lo que pida quien la revise.
 
