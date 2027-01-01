@@ -225,8 +225,8 @@ fun FilesScreen(
                 Text(
                     when {
                         readOnly -> "Este NAS está en solo lectura. Elige otro arriba, o quítaselo al editarlo."
-                        writable(folder) -> "Se subirán a $folder"
-                        else -> "Entra en la carpeta donde quieres dejarlos"
+                        writable(folder) -> (if (incoming == 1) "Se subirá" else "Se subirán") + " a $folder"
+                        else -> "Entra en la carpeta donde quieres " + if (incoming == 1) "dejarlo" else "dejarlos"
                     },
                 )
                 Row {

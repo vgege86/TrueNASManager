@@ -12,6 +12,7 @@ import com.vgege.nasmanager.ssh.SshService
 import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -141,7 +142,13 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
                 _transfer.update { it?.copy(name = label, done = 0, total = size) }
                 val taken = files.list(folder).map { it.name }.toSet()
                 val free = freeName(name.replace('/', '_'), taken)
-                val input = context.contentResolver.openInputStream(source) ?: throw IOException()
+                val input = try {
+                    context.contentResolver.openInputStream(source)
+                } catch (_: FileNotFoundException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
+                } ?: throw UnreadableException()
                 input.use { files.upload(it, "$folder/$free", progress) }
             }
             if (sources.size > 1) _transfer.update { it?.copy(name = "${sources.size} ficheros") }
@@ -196,8 +203,12 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
 
 class PhoneFullException : IOException("No space left")
 
+/** Something of the phone: what shared it may have been closed, or have deleted it. */
+class UnreadableException : IOException("Not readable")
+
 fun fileProblem(server: Server, e: Exception): String = when {
     e is PhoneFullException -> "No cabe en el móvil"
+    e is UnreadableException -> "El móvil no deja leer este fichero. Prueba a compartirlo otra vez"
     e is FileException && e.reason == FileException.Reason.Denied -> "Tu usuario SSH (${server.ssh.username}) no tiene permiso para esto"
     e is FileException && e.reason == FileException.Reason.Missing -> "Ya no existe"
     e is FileException -> "El NAS no lo ha permitido. Puede que ya haya algo con ese nombre o que no quede espacio (${e.message})"

@@ -68,7 +68,7 @@ private fun ReplaceDialog(pool: Pool, old: Vdev, which: String, oldSize: Long?, 
     var erase by remember { mutableStateOf(false) }
     val new = chosen
     FormDialog("Sustituir un disco", "Sustituir", new != null && (!new.hasData || erase), onDismiss, { new?.let { actions.replace(pool, old, it) } }) {
-        Text("En ${pool.name}, en lugar de $which.")
+        Text("En ${pool.name} se quita $which, y entra el que elijas.")
         SectionContent(free) { disks ->
             if (disks.isEmpty()) {
                 Text("No hay ningún disco libre. Conecta el nuevo y vuelve aquí.", color = Status.warning)
