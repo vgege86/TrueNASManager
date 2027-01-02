@@ -22,6 +22,7 @@ import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.SnapshotPlan
 import com.vgege.nasmanager.core.rpc.RpcException
+import com.vgege.nasmanager.core.ssh.WakeCard
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.ui.BackupActions
@@ -33,7 +34,9 @@ import com.vgege.nasmanager.ui.ShareActions
 import com.vgege.nasmanager.ui.SharesScreen
 import com.vgege.nasmanager.ui.UserActions
 import com.vgege.nasmanager.ui.UsersScreen
+import com.vgege.nasmanager.ui.WakeActions
 import com.vgege.nasmanager.ui.schedule
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -192,6 +195,27 @@ class AdministrationScreensTest {
         tap("Cada semana")
         tap("Programar")
         assertEquals(listOf(SnapshotPlan("tank/fotos", false, Schedule(hour = "0", dow = "sun"), Retention(2, "WEEK"))), done)
+    }
+
+    @Test
+    fun aCardIsSetToTurnOnTheNas() {
+        var on = false
+        val network = Samples.network.copy(interfaces = Samples.network.interfaces.map { it.copy(physical = it.up) })
+        val wake = object : WakeActions {
+            override val sshReady = true
+            override fun configureSsh() = Unit
+            override fun state(card: String) = flowOf(Section(WakeCard(supported = true, on = on)))
+            override suspend fun enable(card: String): String? {
+                done += card
+                on = true
+                return null
+            }
+        }
+        show { NetworkScreen(Section(network), emptySet(), false, wake) { _, _ -> } }
+        tap("Activar Wake-on-LAN")
+        compose.onNodeWithText("También tiene que estar activado en la BIOS", substring = true).assertExists()
+        compose.onNodeWithText("Activar Wake-on-LAN").assertDoesNotExist()
+        assertEquals(listOf<Any>("enp3s0"), done)
     }
 
     @Test

@@ -49,6 +49,7 @@ import com.vgege.nasmanager.core.api.JobProgress
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.NasService
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.PoolScan
@@ -192,7 +193,9 @@ class ScreenshotTest {
         override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(31.0, 46.0, 38.0)))
         override val sshReady = true
         override val mayTest = true
-        override suspend fun test(disk: Disk, test: SelfTest): String? = null
+        override suspend fun test(disk: Disk, test: SelfTest, minutes: Long?): String? = null
+        override val periodic = flowOf(Section(listOf(PeriodicTest.SHORT)))
+        override fun setPeriodic(test: PeriodicTest?) = Unit
         override fun configureSsh() = Unit
         override fun growth(disk: Disk) = SmartGrowth(20_700, SmartDay(20_714, 8, 0, 0, 2), 3, 0, 0, 0)
         override fun smart(disk: Disk) = flowOf(Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true, 1_245, null, 2, 430)))

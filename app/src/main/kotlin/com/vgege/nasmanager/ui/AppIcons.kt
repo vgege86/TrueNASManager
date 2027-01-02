@@ -45,21 +45,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.createBitmap
 import com.caverock.androidsvg.SVG
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.data.download
 import com.vgege.nasmanager.tr
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** The pictures of the apps, which are in internet and not in the NAS. Only asked for if the user wants them. */
 object AppIcons {
-    private const val MOST_BYTES = 8_000_000
-
     /** In pixels, enough for the densest screens. */
     const val ICON = 160
 
@@ -95,30 +91,6 @@ object AppIcons {
             ready.put(address, picture)
         }
         picture
-    }
-
-    private fun download(address: String): ByteArray {
-        val connection = URL(address).openConnection() as? HttpsURLConnection ?: throw IOException("Not https")
-        try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            // Otherwise it tells the model of the phone.
-            connection.setRequestProperty("User-Agent", "NAS Manager")
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return connection.inputStream.use { input ->
-                val bytes = ByteArrayOutputStream()
-                val buffer = ByteArray(16_384)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    bytes.write(buffer, 0, read)
-                    if (bytes.size() > MOST_BYTES) throw IOException("Too big")
-                }
-                bytes.toByteArray()
-            }
-        } finally {
-            connection.disconnect()
-        }
     }
 
     /** @param side about what its shortest one has to measure. Null if it is not a picture. */

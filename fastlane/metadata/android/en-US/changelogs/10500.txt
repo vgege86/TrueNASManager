@@ -1,0 +1,5 @@
+* See whether the NAS can be turned on through the network, and enable it with a button (in Network)
+* Notification when the test of a disk ends
+* Periodic test of all the disks, each week or each month
+* Notification if a disk fails its test
+* Notification of new versions of the app, if you turn it on in the settings

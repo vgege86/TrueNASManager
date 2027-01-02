@@ -110,6 +110,13 @@ data class AppState(
     val quiet: Quiet? = null,
     /** Whether to tell on Mondays how each NAS with notifications is doing. */
     val weekly: Boolean = false,
+    /** Whether to ask GitHub, once a day, if there is a newer version of the app. */
+    val updates: Boolean = false,
+    /** The last day it was asked, and the version there was. */
+    val updatesDay: Long = 0,
+    val latest: String? = null,
+    /** The one the user does not want to hear about any more. */
+    val skipped: String? = null,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
 

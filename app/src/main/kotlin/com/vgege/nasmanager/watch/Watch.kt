@@ -20,6 +20,8 @@ import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.data.PendingTest
+import com.vgege.nasmanager.data.PendingTests
 import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SmartDay
@@ -65,7 +67,8 @@ object Watch {
     fun servers(context: Context): List<Server> {
         val store = WidgetStore(context)
         val shown = NasWidget.ids(context).toList().mapNotNull(store::server).toSet()
-        return (context.applicationContext as App).store.state.value.servers.filter { it.notify || it.id in shown }
+        val testing = PendingTests(context).all().map { it.server }.toSet()
+        return (context.applicationContext as App).store.state.value.servers.filter { it.notify || it.id in shown || it.id in testing }
     }
 
     /** Starts or stops looking, whichever is needed. */
@@ -76,6 +79,7 @@ object Watch {
         val known = (context.applicationContext as App).store.state.value.servers.map { it.id }.toSet()
         UsageStore(context).keepOnly(known)
         SmartStore(context).keepOnly(known)
+        PendingTests(context).keepOnly(known)
         WidgetStore(context).keepOnly(servers.map { it.id }.toSet())
         if (servers.isEmpty()) {
             scheduler.cancel(PERIODIC)
@@ -141,6 +145,19 @@ fun tellWeekly(context: Context, server: Server, data: WidgetData, usage: UsageS
     Notices(context, server).show(Notices.WEEKLY, tr(R.string.weekly_summary) + "\n" + weekly(data, usage.of(server.id), now.toLocalDate().toEpochDay()))
 }
 
+/** @param passed null if it was interrupted. */
+fun ended(test: PendingTest, passed: Boolean?): String {
+    val what = tr(if (test.long) R.string.long_test else R.string.short_test)
+    return tr(
+        when (passed) {
+            true -> R.string.x_of_x_ended_well
+            false -> R.string.x_of_x_found_faults
+            null -> R.string.x_of_x_was_interrupted
+        },
+        what, test.disk,
+    )
+}
+
 /** The notifications of a NAS. */
 class Notices(private val context: Context, private val server: Server) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -148,6 +165,7 @@ class Notices(private val context: Context, private val server: Server) {
     private fun opening(id: String) = when {
         id == SILENT || id == WEEKLY -> null
         id.startsWith(APP) -> Opening.Apps
+        id.startsWith(TEST) -> Opening.Storage
         else -> Finding.of(id)?.opens ?: Opening.Alerts
     }
 
@@ -181,6 +199,9 @@ class Notices(private val context: Context, private val server: Server) {
 
         /** And for the apps that can be updated. No app can be called so. */
         const val UPDATES = "$APP updates"
+
+        /** Goes before the disk whose test has ended. */
+        const val TEST = "test:"
 
         /** The weekly summary. */
         const val WEEKLY = "weekly"
@@ -237,6 +258,26 @@ class WatchJob : JobService() {
         }
     }
 
+    /** Those started from the app whose time has come. */
+    private suspend fun lookAtTests(server: Server, tests: PendingTests) {
+        val time = System.currentTimeMillis()
+        for (test in tests.all().filter { it.server == server.id && it.due(time) }) {
+            val now = Routes.of(server)
+            val report = try {
+                runInterruptible { readSmart(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, test.disk) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // It may be off. There will be other times.
+                if (test.lost(time)) tests.remove(server.id, test.disk)
+                continue
+            }
+            if (report.testing != null && !test.lost(time)) continue
+            tests.remove(server.id, test.disk)
+            if (report.testing == null) Notices(this, server).show(Notices.TEST + test.disk, ended(test, report.lastTest))
+        }
+    }
+
     private suspend fun update() = coroutineScope {
         val context = this@WatchJob
         val store = WidgetStore(context)
@@ -246,6 +287,8 @@ class WatchJob : JobService() {
         val smart = SmartStore(context)
         val state = (application as App).store.state.value
         val quiet = state.quiet?.covers(LocalTime.now().hour) == true
+        val tests = PendingTests(context)
+        val testing = tests.all().isNotEmpty()
         servers.map { server ->
             async {
                 var data = summary(server, store.data(server.id), apps = server.id in withApps)
@@ -254,9 +297,12 @@ class WatchJob : JobService() {
                 data = data.withHistory(server.id, usage, smart)
                 store.setData(server.id, data)
                 if (server.notify) Watch.report(context, server, data, System.currentTimeMillis(), quiet)
+                if (!quiet) lookAtTests(server, tests)
                 if (server.notify && state.weekly && !quiet) tellWeekly(context, server, data, usage, LocalDateTime.now())
             }
         }.awaitAll()
         NasWidget.drawAll(context)
+        // It may have been the only reason to look.
+        if (testing && tests.all().isEmpty()) Watch.schedule(context)
     }
 }

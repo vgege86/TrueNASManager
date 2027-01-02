@@ -37,10 +37,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Vdev
@@ -48,6 +50,7 @@ import com.vgege.nasmanager.core.api.onBattery
 import com.vgege.nasmanager.data.Card
 import com.vgege.nasmanager.data.Forecast
 import com.vgege.nasmanager.data.NasData
+import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 
@@ -338,6 +341,7 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
                 if (NEW_POOL in busy) Panel(title = tr(R.string.creating_the_pool)) { LinearProgressIndicator(Modifier.fillMaxWidth()) } else OutlinedButton({ creating = true }) { Text(tr(R.string.create_a_pool)) }
             }
         }
+        if (!readOnly && actions != null && !data.disks.value.isNullOrEmpty()) item("periodic") { Periodic(actions, PERIODIC_TEST in busy) }
         item("disks") {
             Panel(title = tr(R.string.disks)) {
                 SectionContent(data.disks) { disks ->
@@ -368,6 +372,25 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
             onDismiss = { confirm = null },
             onConfirm = { onScrub(pool, start) },
         )
+    }
+}
+
+/** TrueNAS no longer has it in its web. */
+@Composable
+private fun Periodic(actions: DiskActions, busy: Boolean) {
+    val known by remember(actions) { actions.periodic }.collectAsStateWithLifecycle(Section())
+    // A key that may not see the tasks cannot make them either.
+    val current = known.value ?: return
+    Panel(title = tr(R.string.periodic_test)) {
+        Hint(tr(R.string.periodic_test_hint))
+        Chips(listOf(null) + PeriodicTest.entries, current.firstOrNull(), {
+            when (it) {
+                null -> tr(R.string.none_ninguna)
+                PeriodicTest.SHORT -> tr(R.string.short_each_week)
+                PeriodicTest.LONG -> tr(R.string.long_each_month)
+            }
+        }) { if (!busy && it != current.firstOrNull()) actions.setPeriodic(it) }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 

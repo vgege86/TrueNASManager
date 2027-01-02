@@ -5,9 +5,13 @@ import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartException
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.core.ssh.SshAuth
+import com.vgege.nasmanager.core.ssh.WakeCard
 import com.vgege.nasmanager.core.ssh.checkSelfTest
+import com.vgege.nasmanager.core.ssh.enableWake
 import com.vgege.nasmanager.core.ssh.parseSmart
+import com.vgege.nasmanager.core.ssh.parseWake
 import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.core.ssh.readWake
 import com.vgege.nasmanager.core.ssh.selfTest
 import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.MockSsh
@@ -48,6 +52,18 @@ class SmartTest {
         fun test(status: String) = parseSmart("""{"smart_status": {"passed": true}, "ata_smart_self_test_log": {"extended": {"table": [{"status": $status}]}}}""")
         assertNull(test("""{"value": 24}""").lastTest)
         assertEquals(SmartReport.Verdict.WATCH, test("""{"value": 112, "passed": false}""").verdict)
+    }
+
+    @Test
+    fun `a network card is set to turn on the NAS`() = MockSsh().use { ssh ->
+        val auth = SshAuth.Password(MockSsh.PASSWORD)
+        val print = assertThrows(HostKeyException::class.java) { readWake("127.0.0.1", ssh.port, MockNas.USERNAME, auth, null, "enp3s0") }.fingerprint
+        fun read() = readWake("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "enp3s0")
+        assertEquals(WakeCard(supported = true, on = false), read())
+        enableWake("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "enp3s0")
+        assertEquals(WakeCard(supported = true, on = true), read())
+        assertThrows(IllegalArgumentException::class.java) { enableWake("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "a; reboot") }
+        assertEquals("one of a virtual machine says nothing", WakeCard(supported = false, on = false), parseWake("Settings for ens3:\n\tLink detected: yes\n"))
     }
 
     @Test

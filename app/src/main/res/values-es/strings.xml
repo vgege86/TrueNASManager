@@ -414,7 +414,7 @@
     <string name="checking_itself_x">El disco se está comprobando: %1$d %%</string>
     <string name="it_goes_on_even_if_you_leave">Sigue aunque salgas de la app. El disco funciona mientras tanto, algo más lento.</string>
     <string name="stop_the_test">Detener la prueba</string>
-    <string name="self_test_hint">El disco puede comprobarse a sí mismo sin dejar de funcionar y sin tocar tus datos. La prueba corta mira lo básico; la larga lo lee entero.</string>
+    <string name="self_test_hint">El disco puede comprobarse a sí mismo sin dejar de funcionar y sin tocar tus datos. La prueba corta mira lo básico; la larga lo lee entero. Si los avisos están permitidos, te llega uno cuando termine.</string>
     <string name="short_test">Prueba corta</string>
     <string name="long_test">Prueba larga</string>
     <string name="x_of_use_ago">hace %1$s de uso</string>
@@ -438,6 +438,36 @@
     <string name="add_it_by_editing_the_panel">Para añadirlo, despliega ese panel del todo y toca el lápiz.</string>
     <string name="add_the_button">Añadir el botón</string>
     <string name="the_button_is_already_there">El botón ya está añadido</string>
+
+    <!-- 1.5 -->
+    <string name="the_disk_x_failed_its_test">El disco %1$s no ha superado su última prueba. Ten una copia al día y prepara el recambio.</string>
+    <string name="x_of_x_ended_well">%1$s del disco %2$s terminada: no ha encontrado fallos.</string>
+    <string name="x_of_x_found_faults">%1$s del disco %2$s terminada: HA ENCONTRADO FALLOS. Ten una copia al día y prepara el recambio.</string>
+    <string name="x_of_x_was_interrupted">%1$s del disco %2$s: se ha interrumpido antes de terminar.</string>
+    <string name="periodic_test">Prueba periódica de los discos</string>
+    <string name="periodic_test_hint">Todos se comprueban a la vez, a las 3 de la madrugada. La hora se puede cambiar en Más → Tareas programadas.</string>
+    <string name="short_each_week">Corta, cada domingo</string>
+    <string name="long_each_month">Larga, cada día 1</string>
+    <string name="short_test_of_the_disks">Prueba corta de los discos</string>
+    <string name="long_test_of_the_disks">Prueba larga de los discos</string>
+    <string name="periodic_test_on">Prueba periódica programada</string>
+    <string name="periodic_test_off">Prueba periódica quitada</string>
+    <string name="wake_needs_ssh">Para saber si la app puede encender el NAS por la red hace falta el acceso SSH.</string>
+    <string name="wake_on">Activado</string>
+    <string name="wake_off">Desactivado</string>
+    <string name="it_cannot">Esta tarjeta no lo admite</string>
+    <string name="turn_on_wake">Activar Wake-on-LAN</string>
+    <string name="the_bios_also_has_a_say">La tarjeta está lista. También tiene que estar activado en la BIOS, que la app no puede ver.</string>
+    <string name="turn_on_through_the_network">Encender por la red (Wake-on-LAN)</string>
+    <string name="wake_is_on">Wake-on-LAN activado, también para cuando el NAS se reinicie</string>
+    <string name="your_ssh_user_x_may_not_use_ethtool">tu usuario SSH (%1$s) no puede consultarlo. En la web de TrueNAS, edita ese usuario y añade /usr/sbin/ethtool a «Allowed sudo commands with no password».</string>
+    <string name="tell_me_of_new_versions">Avisarme de versiones nuevas</string>
+    <string name="new_versions_hint">Lo pregunta a GitHub una vez al día, al abrir la app. GitHub ve tu dirección IP, nada más.</string>
+    <string name="download_version_x">Descargar la versión %1$s</string>
+    <string name="there_is_a_new_version_x">Hay una versión nueva: %1$s</string>
+    <string name="new_version_hint">Tienes la %1$s. Se descarga de GitHub y se instala encima, sin perder nada.</string>
+    <string name="see_it">Verla</string>
+    <string name="privacy_file">PRIVACY.md</string>
 
     <!-- ui/DatasetsScreen.kt -->
     <string name="its_files">Sus archivos</string>

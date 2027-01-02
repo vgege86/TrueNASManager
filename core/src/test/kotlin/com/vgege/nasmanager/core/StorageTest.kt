@@ -5,6 +5,7 @@ import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.JobException
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Schedule
@@ -15,11 +16,18 @@ import com.vgege.nasmanager.core.api.UnlockException
 import com.vgege.nasmanager.core.api.addGroup
 import com.vgege.nasmanager.core.api.attachDisk
 import com.vgege.nasmanager.core.api.createPool
+import com.vgege.nasmanager.core.api.cronJobs
+import com.vgege.nasmanager.core.api.enableCronJob
+import com.vgege.nasmanager.core.api.enableStartupTask
 import com.vgege.nasmanager.core.api.expandPool
 import com.vgege.nasmanager.core.api.groupKind
 import com.vgege.nasmanager.core.api.growable
+import com.vgege.nasmanager.core.api.keepWake
 import com.vgege.nasmanager.core.api.lockDataset
 import com.vgege.nasmanager.core.api.onBattery
+import com.vgege.nasmanager.core.api.periodicTest
+import com.vgege.nasmanager.core.api.setPeriodicTest
+import com.vgege.nasmanager.core.api.startupTasks
 import com.vgege.nasmanager.core.api.temperatures
 import com.vgege.nasmanager.core.api.unlockDataset
 import com.vgege.nasmanager.core.api.ups
@@ -218,6 +226,33 @@ class StorageTest(release: Release) {
         val photos = api().datasets().first { it.id == "tank/fotos" }
         assertEquals(photos.used, photos.byFiles!! + photos.bySnapshots!! + photos.byInside!!)
         assertEquals(300_000_000L, photos.bySnapshots)
+    }
+
+    @Test
+    fun `what is done from time to time`() = runBlocking {
+        val api = api()
+        suspend fun tests() = api.cronJobs().mapNotNull { it.periodicTest }
+        val before = api.cronJobs()
+        assertEquals(emptyList<PeriodicTest>(), tests())
+        api.setPeriodicTest(PeriodicTest.SHORT, "x")
+        api.setPeriodicTest(PeriodicTest.SHORT, "x")
+        assertEquals(listOf(PeriodicTest.SHORT), tests())
+        api.setPeriodicTest(PeriodicTest.LONG, "x")
+        val job = api.cronJobs().single { it.periodicTest == PeriodicTest.LONG }
+        assertEquals(listOf("root", "3", "1", "*"), listOf(job.user, job.schedule.hour, job.schedule.dom, job.schedule.dow))
+        assertTrue("\"\$disk\"" in job.command)
+        api.enableCronJob(job, false)
+        assertEquals("paused is as not having it", emptyList<PeriodicTest>(), tests())
+        api.setPeriodicTest(null, "x")
+        assertEquals(before, api.cronJobs())
+
+        val count = api.startupTasks().size
+        api.keepWake("enp3s0", "x")
+        api.enableStartupTask(api.startupTasks().last(), false)
+        api.keepWake("enp3s0", "x")
+        val task = api.startupTasks().last()
+        assertEquals(count + 1, api.startupTasks().size)
+        assertEquals(listOf<Any>("/usr/sbin/ethtool -s enp3s0 wol g", "POSTINIT", true), listOf(task.what, task.`when`, task.enabled))
     }
 
     @Test

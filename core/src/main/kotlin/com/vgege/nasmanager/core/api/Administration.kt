@@ -240,6 +240,8 @@ data class NetworkInterface(
     val addresses: List<String>,
     val dhcp: Boolean,
     val mac: String,
+    /** A card, and not a bridge or a group of them. */
+    val physical: Boolean = false,
 )
 
 /** Empty addresses are those left to DHCP. */
@@ -285,7 +287,7 @@ internal data class InterfaceEntry(
         // Link-local ones (fe80::) are in every interface and say nothing.
         state.aliases.filter { it.type.startsWith("INET") && !it.address.startsWith("fe80:") }
             .map { "${it.address}/${(it.netmask as? JsonPrimitive)?.contentOrNull}" },
-        dhcp, state.mac,
+        dhcp, state.mac, type == "PHYSICAL",
     )
 }
 

@@ -1,0 +1,5 @@
+* Saber si el NAS se puede encender por la red, y activarlo con un botón (en Red)
+* Aviso cuando termina la prueba de un disco
+* Prueba periódica de todos los discos, cada semana o cada mes
+* Aviso si un disco no supera su prueba
+* Aviso de versiones nuevas de la app, si lo activas en los ajustes

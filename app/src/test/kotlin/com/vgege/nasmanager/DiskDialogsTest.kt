@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.FreeDisk
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.TemperatureRange
@@ -25,6 +26,7 @@ import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartReport
+import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.SmartDay
 import com.vgege.nasmanager.data.SmartGrowth
@@ -39,6 +41,7 @@ import com.vgege.nasmanager.ui.GrowPoolDialog
 import com.vgege.nasmanager.ui.Listing
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.NewPoolScreen
+import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.diskSteps
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.Flow
@@ -74,8 +77,10 @@ class DiskDialogsTest {
         override val sshReady get() = withSsh
         override fun configureSsh() { done += "ssh" }
         override val mayTest = true
-        override suspend fun test(disk: Disk, test: SelfTest): String? {
-            done += "test ${disk.name} $test"
+        override val periodic = flowOf(Section(listOf(PeriodicTest.SHORT)))
+        override fun setPeriodic(test: PeriodicTest?) { done += "periodic $test" }
+        override suspend fun test(disk: Disk, test: SelfTest, minutes: Long?): String? {
+            done += "test ${disk.name} $test $minutes"
             health = if (test == SelfTest.STOP) health.copy(value = health.value!!.copy(testing = null)) else health.copy(value = health.value!!.copy(testing = 30))
             return if (test == SelfTest.SHORT) "no quiere" else null
         }
@@ -89,6 +94,16 @@ class DiskDialogsTest {
     private fun exists(text: String) = compose.onAllNodesWithText(text, substring = true).onLast().assertExists()
 
     @Test
+    fun theDisksAreCheckedFromTimeToTime() {
+        val disk = DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0)
+        compose.setContent { NasTheme(true) { StorageScreen(NasData(pools = Section(emptyList()), disks = Section(listOf(disk))), false, actions(disks)) { _, _ -> } } }
+        compose.onNodeWithText("Corta, cada domingo").performClick()
+        compose.onNodeWithText("Larga, cada día 1").performClick()
+        compose.onNodeWithText("Ninguna", ignoreCase = true).performClick()
+        assertEquals(listOf("periodic LONG", "periodic null"), done)
+    }
+
+    @Test
     fun aDiskChecksItself() {
         compose.setContent { NasTheme(true) { DiskScreen(DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0), actions(disks)) {} } }
         fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
@@ -98,7 +113,7 @@ class DiskDialogsTest {
         tap("Detener la prueba")
         tap("Prueba corta · 2 min")
         exists("no quiere")
-        assertEquals(listOf("test sda LONG", "test sda STOP", "test sda SHORT"), done)
+        assertEquals(listOf("test sda LONG 430", "test sda STOP null", "test sda SHORT 2"), done)
     }
 
     @Test

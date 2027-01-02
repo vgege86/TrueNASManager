@@ -28,8 +28,10 @@ import com.vgege.nasmanager.LANGUAGES
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.Quiet
+import com.vgege.nasmanager.data.SOURCE
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Theme
+import com.vgege.nasmanager.data.newer
 import com.vgege.nasmanager.languageName
 import com.vgege.nasmanager.tr
 
@@ -45,8 +47,6 @@ interface SettingsActions {
     fun import()
     fun open(url: String)
 }
-
-private const val SOURCE = "https://github.com/vgege86/TrueNASManager"
 
 /** In sp. */
 private enum class ConsoleSize(@StringRes private val title: Int, val size: Int) {
@@ -129,9 +129,11 @@ fun SettingsScreen(app: AppState, language: String?, version: String, actions: S
             Panel(title = tr(R.string.about)) {
                 Labelled(tr(R.string.app_name), version)
                 Hint(tr(R.string.about_hint))
+                Setting(tr(R.string.tell_me_of_new_versions), tr(R.string.new_versions_hint), app.updates) { on -> actions.change { it.copy(updates = on, updatesDay = 0, skipped = null) } }
+                app.latest?.takeIf { app.updates && newer(it, version) }?.let { Link(tr(R.string.download_version_x, it)) { actions.open("$SOURCE/releases/latest") } }
                 Link(tr(R.string.source_code)) { actions.open(SOURCE) }
                 Link(tr(R.string.report_a_problem)) { actions.open("$SOURCE/issues") }
-                Link(tr(R.string.privacy)) { actions.open("$SOURCE/blob/main/PRIVACY.md") }
+                Link(tr(R.string.privacy)) { actions.open("$SOURCE/blob/main/${tr(R.string.privacy_file)}") }
                 Link(tr(R.string.licences)) { actions.open("$SOURCE/blob/main/THIRD_PARTY.md") }
             }
         }

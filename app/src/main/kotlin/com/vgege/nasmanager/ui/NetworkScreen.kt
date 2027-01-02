@@ -8,23 +8,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Network
 import com.vgege.nasmanager.core.api.NetworkSettings
+import com.vgege.nasmanager.core.ssh.WakeCard
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 const val NETWORK_KEY = "network"
 
 @Composable
-fun NetworkScreen(network: Section<Network>, busy: Set<String>, readOnly: Boolean, onChange: (NetworkSettings, NetworkSettings) -> Unit) {
+fun NetworkScreen(network: Section<Network>, busy: Set<String>, readOnly: Boolean, wake: WakeActions? = null, onChange: (NetworkSettings, NetworkSettings) -> Unit) {
     val current = network.value
     if (current == null) {
         Centered { SectionContent(network) {} }
@@ -53,10 +59,59 @@ fun NetworkScreen(network: Section<Network>, busy: Set<String>, readOnly: Boolea
                 Labelled(tr(R.string.assignment), if (it.dhcp) tr(R.string.automatic_dhcp) else tr(R.string.manual))
                 if (it.up && it.speed.isNotEmpty()) Labelled(tr(R.string.speed), it.speed)
                 Labelled("MAC", it.mac)
+                // Only one with the cable in will hear the order.
+                if (wake != null && it.physical && it.up) Wake(it.name, readOnly, wake)
             }
         }
     }
     editing?.let { old -> NetworkDialog(old, { editing = null }) { onChange(old, it) } }
+}
+
+/** Of each network card. */
+interface WakeActions {
+    val sshReady: Boolean
+    fun configureSsh()
+    fun state(card: String): Flow<Section<WakeCard>>
+
+    /** From now on. Gives why it could not be, or null if all went well. */
+    suspend fun enable(card: String): String?
+}
+
+@Composable
+private fun Wake(card: String, readOnly: Boolean, actions: WakeActions) {
+    var round by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val small = MaterialTheme.typography.bodySmall
+    if (!actions.sshReady) {
+        Text(tr(R.string.wake_needs_ssh), style = small)
+        if (!readOnly) TextButton(actions::configureSsh) { Text(tr(R.string.set_up_ssh)) }
+        return
+    }
+    val state by remember(card, round) { actions.state(card) }.collectAsStateWithLifecycle(Section())
+    state.error?.let { Text("Wake-on-LAN: $it", style = small) }
+    val now = state.value ?: return
+    Labelled(
+        "Wake-on-LAN", tr(if (!now.supported) R.string.it_cannot else if (now.on) R.string.wake_on else R.string.wake_off),
+        if (now.on) Status.good else MaterialTheme.colorScheme.onSurface,
+    )
+    if (now.on) Text(tr(R.string.the_bios_also_has_a_say), style = small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (now.supported && !now.on && !readOnly) {
+        OutlinedButton({
+            busy = true
+            problem = null
+            scope.launch {
+                try {
+                    problem = actions.enable(card)
+                    round++
+                } finally {
+                    busy = false
+                }
+            }
+        }, enabled = !busy) { Text(tr(R.string.turn_on_wake)) }
+    }
+    problem?.let { Text(it, color = Status.bad, style = small) }
 }
 
 private val HOSTNAME = Regex("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?")

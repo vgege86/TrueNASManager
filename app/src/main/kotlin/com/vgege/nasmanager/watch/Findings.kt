@@ -54,7 +54,9 @@ private fun fillingPools(data: WidgetData, server: String, usage: UsageStore): M
 private fun failingDisks(data: WidgetData, server: String, smart: SmartStore): Map<String, String> {
     val known = smart.of(server)
     return data.disks.mapNotNull { (name, serial) ->
-        val worse = growth(known[serial].orEmpty())?.takeIf { it.worse } ?: return@mapNotNull null
+        val days = known[serial].orEmpty()
+        if (days.maxByOrNull { it.day }?.testFailed == true) return@mapNotNull Finding.Smart.prefix + name to tr(R.string.the_disk_x_failed_its_test, name)
+        val worse = growth(days)?.takeIf { it.worse } ?: return@mapNotNull null
         Finding.Smart.prefix + name to tr(R.string.the_disk_x_is_getting_worse, name, describe(worse))
     }.toMap()
 }

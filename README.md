@@ -1,9 +1,18 @@
 # NAS Manager
 
+[English](README.en.md)
+
 App Android para gestionar TrueNAS desde el móvil, con consola SSH. Habla directamente con el NAS por su
 API JSON-RPC sobre WebSocket: no hay servidor intermedio ni cuenta.
 
 Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afiliada a TrueNAS ni a iXsystems.
+
+<p>
+<img src="fastlane/metadata/android/es-ES/images/phoneScreenshots/1.png" width="23%" alt="Panel">
+<img src="fastlane/metadata/android/es-ES/images/phoneScreenshots/4.png" width="23%" alt="Discos">
+<img src="fastlane/metadata/android/es-ES/images/phoneScreenshots/8.png" width="23%" alt="Salud de un disco">
+<img src="fastlane/metadata/android/es-ES/images/phoneScreenshots/6.png" width="23%" alt="Archivos">
+</p>
 
 ## Qué hace
 
@@ -31,8 +40,10 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   su nombre en una carpeta y en todas las de dentro.
   También se pueden subir desde otra app del móvil con *Compartir*.
 - Editor de ficheros de texto (YAML, configuración, XML, JSON…), que avisa si algo los ha cambiado mientras tanto.
-- Encender el NAS por la red (Wake-on-LAN), también con un botón en los ajustes rápidos del móvil.
-- Pedir a un disco que se compruebe a fondo (prueba SMART corta o larga) y ver cómo va.
+- Encender el NAS por la red (Wake-on-LAN), también con un botón en los ajustes rápidos del móvil, y ver si la
+  tarjeta de red lo tiene activado, o activarlo.
+- Pedir a un disco que se compruebe a fondo (prueba SMART corta o larga), con aviso al terminar, o programarlo para todos
+  cada semana o cada mes.
 - Quién está usando las carpetas compartidas por SMB, también antes de apagar o reiniciar.
 - Avisos en el móvil de las alertas nuevas, de las apps que se paran por un error, de los discos demasiado calientes o que
   van a peor, de los pools que se llenan, de las copias que no se hacen y de si el NAS deja de responder. Con horas de silencio y,
@@ -100,15 +111,17 @@ Para actualizar, instala la nueva encima: los NAS guardados se conservan.
 - **Historial de los discos:** la app apunta los sectores dañados y los errores del cable cada vez que abres la ficha de un
   disco. En Más → Alertas puedes pedir que lo mire cada día por SSH; los discos dormidos no los despierta.
 - **Comprobar un disco:** con el mismo acceso SSH. La prueba la hace el propio disco, sigue aunque cierres la app y no toca
-  tus datos.
+  tus datos. La periódica es una tarea programada del NAS, que funciona sin el móvil.
+- **Versiones nuevas:** si lo activas en los ajustes, la app pregunta a GitHub una vez al día si hay una. Nunca instala nada sola.
 - **Buscar en las carpetas:** usa `find` por SSH, así que solo encuentra lo que tu usuario puede ver. No mira dentro de
   los snapshots, salvo que abras uno.
 - **Quién está conectado:** hace falta una clave API que pueda administrar las carpetas compartidas.
 - **Resumen semanal:** se activa en los ajustes de la app y cuenta los NAS que tienen los avisos activados.
 - **Recuperar de un snapshot:** usa el acceso SSH. Lo devuelve a la carpeta de donde era sin pisar lo que haya ahora.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
-  Wake-on-LAN en la BIOS y en la tarjeta de red del NAS, y estar en su misma red. Para ver lo segundo, en la consola:
-  `sudo ethtool enp3s0 | grep Wake-on`, con el nombre de tu tarjeta. `Wake-on: g` es activado y `d`, desactivado.
+  Wake-on-LAN en la BIOS y en la tarjeta de red del NAS, y estar en su misma red. Lo segundo se ve y se activa en
+  Más → Red, por SSH: si tu usuario no es `root` y entra con clave, añade `/usr/sbin/ethtool` a *Allowed sudo commands with
+  no password*. Al activarlo se crea una tarea de arranque, para que siga así cuando el NAS se reinicie.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo
   espacia con el móvil en reposo), sin ningún servidor intermedio. También avisa, si quieres, de las apps que se pueden actualizar. De que no responde solo avisa si el móvil está en la
   misma red desde la que lo consultó por última vez, porque fuera de casa lo normal es no llegar a él.

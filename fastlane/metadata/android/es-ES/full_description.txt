@@ -9,6 +9,7 @@ Disponible en español y en inglés.
 * Pools, discos y alertas, con avisos en el móvil
 * Salud de los discos y pruebas a fondo, previsión de espacio y batería del SAI
 * Quién está usando las carpetas compartidas
+* Prueba periódica de todos los discos, y aviso cuando termina una
 * Resumen semanal, si quieres
 * Todos tus NAS en una pantalla
 * Widgets del NAS y de sus apps, y accesos directos en el icono y en los ajustes rápidos
@@ -22,6 +23,7 @@ Disponible en español y en inglés.
 * Tareas programadas
 * Crear y ampliar pools, y cambiar un disco averiado
 * Desbloquear datasets cifrados
+* Encender el NAS por la red, y activarlo en su tarjeta
 * Actualizar TrueNAS, guardando antes su configuración
 * Modo avanzado con el resto de la API
 

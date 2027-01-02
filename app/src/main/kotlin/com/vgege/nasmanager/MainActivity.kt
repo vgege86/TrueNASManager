@@ -42,14 +42,22 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vgege.nasmanager.core.api.Disk
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasViewModel
+import com.vgege.nasmanager.data.PendingTest
+import com.vgege.nasmanager.data.PendingTests
+import com.vgege.nasmanager.data.SOURCE
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SmartStore
 import com.vgege.nasmanager.data.UsageStore
+import com.vgege.nasmanager.data.latestVersion
+import com.vgege.nasmanager.data.newer
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.Centered
+import com.vgege.nasmanager.ui.Confirm
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.Opening
 import com.vgege.nasmanager.ui.Root
@@ -108,6 +116,13 @@ class MainActivity : FragmentActivity() {
             val state by app.store.state.collectAsStateWithLifecycle()
             val dark = state.theme.dark()
             LaunchedEffect(dark) { edgeToEdge(dark) }
+            LaunchedEffect(state.updates, state.updatesDay) {
+                val today = UsageStore.today()
+                if (!state.updates || state.updatesDay == today) return@LaunchedEffect
+                // Without an answer, the next time the app is opened.
+                val latest = latestVersion() ?: return@LaunchedEffect
+                app.store.update { it.copy(updatesDay = today, latest = latest) }
+            }
             LaunchedEffect(state.hidden) {
                 window.setFlags(if (state.hidden) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
             }
@@ -130,6 +145,7 @@ class MainActivity : FragmentActivity() {
                             onCopy = ::copy,
                             onOpenUrl = ::openUrl,
                             onNotify = ::setNotify,
+                            onTest = ::testAsked,
                             opening = opening,
                             onOpened = { opening = null },
                             incoming = incoming,
@@ -138,6 +154,13 @@ class MainActivity : FragmentActivity() {
                             settings = { SettingsScreen(state, Texts.chosen(this), version, settings, it) },
                         )
                         transfer.Dialogs()
+                        state.latest?.takeIf { state.updates && it != state.skipped && newer(it, version) }?.let { latest ->
+                            val skip = { app.store.update { it.copy(skipped = latest) } }
+                            Confirm(
+                                tr(R.string.there_is_a_new_version_x, latest), tr(R.string.new_version_hint, version), tr(R.string.see_it),
+                                onDismiss = skip, onConfirm = { openUrl("$SOURCE/releases/latest") },
+                            )
+                        }
                     }
                 }
             }
@@ -260,6 +283,19 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Only so that the "console open" notification shows: sessions work without it. */
+    /** Its end is told even with the app closed. */
+    private fun testAsked(server: Server, disk: Disk, test: SelfTest, minutes: Long?) {
+        val tests = PendingTests(this)
+        if (test == SelfTest.STOP) {
+            tests.remove(server.id, disk.name)
+        } else {
+            val long = test == SelfTest.LONG
+            tests.add(PendingTest(server.id, disk.name, long, System.currentTimeMillis(), minutes ?: if (long) 60 else 2))
+            askForNotifications()
+        }
+        Watch.schedule(this)
+    }
+
     private fun askForNotifications() {
         if (!mayNotify) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)

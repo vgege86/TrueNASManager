@@ -16,8 +16,8 @@ android {
         applicationId = "com.vgege.nasmanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10400 // Major * 10000 + minor * 100 + patch: F-Droid reads it from here
-        versionName = "1.4.0"
+        versionCode = 10500 // Major * 10000 + minor * 100 + patch: F-Droid reads it from here
+        versionName = "1.5.0"
     }
 
     // Supplied by CI secrets (see README). Without them, builds use the machine's debug key.

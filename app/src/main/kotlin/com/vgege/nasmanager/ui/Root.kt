@@ -77,6 +77,7 @@ import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.Permissions
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolLayout
@@ -105,6 +106,7 @@ import com.vgege.nasmanager.core.api.removeDevice
 import com.vgege.nasmanager.core.api.runCronJob
 import com.vgege.nasmanager.core.api.setAcl
 import com.vgege.nasmanager.core.api.setMode
+import com.vgege.nasmanager.core.api.setPeriodicTest
 import com.vgege.nasmanager.core.api.unlockDataset
 import com.vgege.nasmanager.core.api.updatesSystem
 import com.vgege.nasmanager.core.ssh.SelfTest
@@ -174,6 +176,7 @@ fun Root(
     onCopy: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onNotify: (Server, Boolean) -> Unit,
+    onTest: (Server, Disk, SelfTest, minutes: Long?) -> Unit,
     opening: Opening?,
     onOpened: () -> Unit,
     incoming: List<Uri>,
@@ -364,7 +367,7 @@ fun Root(
                     key(server.id) {
                         when (tab) {
                             Tab.Apps -> pulled { WorkloadsTab(model, server, workloads, { workloads = it }, onOpenUrl, ::openConsole, app, store::update) }
-                            Tab.Storage -> pulled { StorageScreen(data, server.readOnly, remember(model, server) { ModelDiskActions(model, server) { editing = server.id } }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
+                            Tab.Storage -> pulled { StorageScreen(data, server.readOnly, remember(model, server) { ModelDiskActions(model, server, { editing = server.id }, onTest) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
                                     model.act(tr(R.string.check_of_x_started, pool)) { startScrub(pool) }
                                 } else {
@@ -378,6 +381,7 @@ fun Root(
                                     more = MoreItem.Files
                                 },
                                 documents,
+                                onConfigure = { editing = server.id },
                                 files = { datasets, onPermissions ->
                                     val context = LocalContext.current
                                     FilesTab(
@@ -496,6 +500,7 @@ private fun MoreTab(
     onServer: ((Server) -> Server) -> Unit,
     onFolder: (String) -> Unit,
     documents: Documents,
+    onConfigure: () -> Unit,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     editor: @Composable () -> Unit,
     pulled: @Composable (@Composable () -> Unit) -> Unit,
@@ -605,7 +610,7 @@ private fun MoreTab(
             }
             MoreItem.Network -> {
                 val network by model.network.collectAsStateWithLifecycle()
-                NetworkScreen(network, busy, readOnly) { old, new -> model.act(tr(R.string.network_updated), NETWORK_KEY) { updateNetwork(old, new) } }
+                NetworkScreen(network, busy, readOnly, remember(model, server) { ModelWakeActions(model, server, onConfigure) }) { old, new -> model.act(tr(R.string.network_updated), NETWORK_KEY) { updateNetwork(old, new) } }
             }
             MoreItem.Services -> {
                 val services by model.services.collectAsStateWithLifecycle()
@@ -734,7 +739,17 @@ private class ModelAppActions(
     override fun unusedImages() = model.unusedImages()
 }
 
-private class ModelDiskActions(private val model: NasViewModel, private val server: Server, private val onConfigure: () -> Unit) : DiskActions {
+private class ModelWakeActions(private val model: NasViewModel, private val server: Server, private val onConfigure: () -> Unit) : WakeActions {
+    override val sshReady get() = server.ssh.ready
+    override fun configureSsh() = onConfigure()
+    override fun state(card: String) = model.wakeCard(server, card)
+    override suspend fun enable(card: String) = model.enableWake(server, card)
+}
+
+private class ModelDiskActions(
+    private val model: NasViewModel, private val server: Server, private val onConfigure: () -> Unit,
+    private val onTest: (Server, Disk, SelfTest, Long?) -> Unit,
+) : DiskActions {
     override fun free() = model.freeDisks()
 
     override fun replace(pool: Pool, old: Vdev, new: FreeDisk) =
@@ -756,7 +771,16 @@ private class ModelDiskActions(private val model: NasViewModel, private val serv
     override fun configureSsh() = onConfigure()
     override fun smart(disk: Disk) = model.smart(server, disk)
     override val mayTest get() = !server.readOnly
-    override suspend fun test(disk: Disk, test: SelfTest) = model.test(server, disk, test)
+    override suspend fun test(disk: Disk, test: SelfTest, minutes: Long?) = model.test(server, disk, test).also { if (it == null) onTest(server, disk, test, minutes) }
+    override val periodic get() = model.periodicTests
+    override fun setPeriodic(test: PeriodicTest?) {
+        val name = when (test) {
+            null -> ""
+            PeriodicTest.SHORT -> tr(R.string.short_test_of_the_disks)
+            PeriodicTest.LONG -> tr(R.string.long_test_of_the_disks)
+        }
+        model.act(tr(if (test == null) R.string.periodic_test_off else R.string.periodic_test_on), PERIODIC_TEST) { setPeriodicTest(test, name) }
+    }
     override fun growth(disk: Disk) = model.growth(server, disk)
 }
 

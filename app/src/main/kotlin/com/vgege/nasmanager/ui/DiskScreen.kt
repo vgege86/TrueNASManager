@@ -96,12 +96,12 @@ private fun SelfTests(report: SmartReport, disk: Disk, actions: DiskActions, onC
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    fun tell(test: SelfTest) {
+    fun tell(test: SelfTest, minutes: Long? = null) {
         busy = true
         problem = null
         scope.launch {
             try {
-                problem = actions.test(disk, test)
+                problem = actions.test(disk, test, minutes)
                 onChange()
             } finally {
                 busy = false
@@ -118,8 +118,8 @@ private fun SelfTests(report: SmartReport, disk: Disk, actions: DiskActions, onC
         Hint(tr(R.string.self_test_hint))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             fun label(name: Int, minutes: Long?) = tr(name) + minutes?.let { " · " + length(it) }.orEmpty()
-            OutlinedButton({ tell(SelfTest.SHORT) }, enabled = !busy) { Text(label(R.string.short_test, report.shortTest)) }
-            OutlinedButton({ tell(SelfTest.LONG) }, enabled = !busy) { Text(label(R.string.long_test, report.longTest)) }
+            OutlinedButton({ tell(SelfTest.SHORT, report.shortTest) }, enabled = !busy) { Text(label(R.string.short_test, report.shortTest)) }
+            OutlinedButton({ tell(SelfTest.LONG, report.longTest) }, enabled = !busy) { Text(label(R.string.long_test, report.longTest)) }
         }
     }
     problem?.let { Text(it, color = Status.bad) }

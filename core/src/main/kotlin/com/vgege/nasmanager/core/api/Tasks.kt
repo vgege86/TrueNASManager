@@ -1,6 +1,7 @@
 package com.vgege.nasmanager.core.api
 
 import com.vgege.nasmanager.core.rpc.NasJson
+import com.vgege.nasmanager.core.ssh.wakeCommand
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -62,3 +63,59 @@ suspend fun TrueNasApi.runCronJob(job: CronJob) {
 suspend fun TrueNasApi.deleteCronJob(job: CronJob) = change("cronjob.delete", JsonPrimitive(job.id))
 
 suspend fun TrueNasApi.deleteStartupTask(task: StartupTask) = change("initshutdownscript.delete", JsonPrimitive(task.id))
+
+/** What the disks can be told to do from time to time, all of them at once. */
+enum class PeriodicTest(val option: String, internal val schedule: Schedule) {
+    SHORT("short", Schedule(hour = "3", dow = "sun")), LONG("long", Schedule(hour = "3", dom = "1"));
+
+    /** Their names change when the NAS restarts, so it looks for them each time. */
+    internal val command get() = "/usr/sbin/smartctl --scan | while read -r disk rest; do /usr/sbin/smartctl -t $option \"\$disk\"; done"
+}
+
+/** Which of them a task does, if any, even if its hour was changed. */
+val CronJob.periodicTest get() = PeriodicTest.entries.find { enabled && command.trim() == it.command }
+
+/** @param test null for none. */
+suspend fun TrueNasApi.setPeriodicTest(test: PeriodicTest?, description: String) {
+    val old = cronJobs().filter { job -> PeriodicTest.entries.any { it.command == job.command.trim() } }
+    val kept = old.find { it.periodicTest == test && test != null }
+    if (test != null && kept == null) {
+        saveCronJob(
+            null,
+            buildJsonObject {
+                put("command", test.command)
+                put("description", description)
+                put("user", "root")
+                put("schedule", buildJsonObject {
+                    put("minute", "0")
+                    put("hour", test.schedule.hour)
+                    put("dom", test.schedule.dom)
+                    put("month", "*")
+                    put("dow", test.schedule.dow)
+                })
+                // It would send a mail each time.
+                put("stdout", true)
+                put("stderr", true)
+            },
+        )
+    }
+    old.filter { it != kept }.forEach { deleteCronJob(it) }
+}
+
+/** So that it is still on after a restart. Does nothing if there already is a task for it. */
+suspend fun TrueNasApi.keepWake(card: String, description: String) {
+    val command = wakeCommand(card)
+    val known = startupTasks().find { it.what.trim() == command }
+    when {
+        known == null -> saveStartupTask(
+            null,
+            buildJsonObject {
+                put("type", "COMMAND")
+                put("command", command)
+                put("when", "POSTINIT")
+                put("comment", description)
+            },
+        )
+        !known.enabled -> enableStartupTask(known, true)
+    }
+}

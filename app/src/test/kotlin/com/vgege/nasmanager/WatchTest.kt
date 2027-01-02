@@ -7,18 +7,22 @@ import androidx.test.core.app.ApplicationProvider
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.data.PendingTest
+import com.vgege.nasmanager.data.PendingTests
 import com.vgege.nasmanager.data.Quiet
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SmartDay
 import com.vgege.nasmanager.data.SmartStore
 import com.vgege.nasmanager.data.Usage
 import com.vgege.nasmanager.data.UsageStore
+import com.vgege.nasmanager.data.newer
 import com.vgege.nasmanager.ui.bytes
 import com.vgege.nasmanager.watch.Notices
 import com.vgege.nasmanager.watch.PATIENCE_MILLIS
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.watch.Watched
 import com.vgege.nasmanager.watch.dueWeek
+import com.vgege.nasmanager.watch.ended
 import com.vgege.nasmanager.watch.hotDisks
 import com.vgege.nasmanager.watch.look
 import com.vgege.nasmanager.watch.tellWeekly
@@ -44,6 +48,43 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class WatchTest {
     private val home = "local 192.168.1.1"
+
+    @Test
+    fun theEndOfATestIsWaitedFor() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val tests = PendingTests(context)
+        val minute = 60_000L
+        val test = PendingTest("s", "sda", long = true, start = 0, minutes = 400)
+        assertEquals(listOf(false, true), listOf(test.due(400 * minute), test.due(401 * minute)))
+        assertEquals(listOf(false, true), listOf(test.lost(24 * 60 * minute), test.lost(7 * 24 * 60 * minute)))
+        tests.add(test.copy(long = false))
+        tests.add(test)
+        tests.add(test.copy(server = "t"))
+        assertEquals("the last one is the one that counts", listOf(test, test.copy(server = "t")), tests.all())
+        tests.keepOnly(setOf("s"))
+        tests.remove("s", "sdb")
+        assertEquals(listOf(test), tests.all())
+        tests.remove("s", "sda")
+        assertTrue(tests.all().isEmpty())
+        assertEquals("Prueba larga del disco sda terminada: no ha encontrado fallos.", ended(test, true))
+    }
+
+    @Test
+    fun aFailedTestIsAWarning() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val smart = SmartStore(context)
+        smart.add("s", "1", SmartDay(10, testFailed = true))
+        val data = WidgetData(disks = listOf(DiskName("sda", "1")), at = 1)
+        assertEquals(setOf("smart:sda"), data.withHistory("s", UsageStore(context), smart).warnings.keys)
+        smart.add("s", "1", SmartDay(11))
+        assertTrue(data.withHistory("s", UsageStore(context), smart).warnings.isEmpty())
+    }
+
+    @Test
+    fun newVersions() {
+        assertTrue(newer("1.5.0", "1.4.0") && newer("1.10.0", "1.9.9") && newer("2", "1.9"))
+        assertFalse(newer("1.4.0", "1.4.0") || newer("1.4", "1.4.0") || newer("1.3.9", "1.4.0") || newer("1.5.0-beta", "1.4.0"))
+    }
 
     @Test
     fun theWeeklySummary() {

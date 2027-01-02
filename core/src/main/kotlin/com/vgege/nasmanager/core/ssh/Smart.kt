@@ -1,7 +1,5 @@
 package com.vgege.nasmanager.core.ssh
 
-import com.trilead.ssh2.ChannelCondition
-import com.trilead.ssh2.Connection
 import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -87,43 +85,12 @@ internal fun checkSelfTest(text: String) {
 private fun smartctl(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, options: String, disk: String): String {
     // It goes in a command, and comes from elsewhere.
     require(DISK_NAME.matches(disk)) { "Not a disk: $disk" }
-    return openSsh(host, port, username, auth, confirmedFingerprint) { connection ->
-        try {
-            val command = "/usr/sbin/smartctl -j $options /dev/$disk"
-            val first = connection.run(if (username == "root") command else "sudo -n $command", null)
-            val password = (auth as? SshAuth.Password)?.password
-            val answer = if ('{' in first || username == "root" || password == null) first else connection.run("sudo -S -p '' $command", password)
-            if ('{' !in answer) throw SmartException(SmartException.Reason.Denied)
-            answer.substring(answer.indexOf('{'))
-        } finally {
-            connection.close()
-        }
-    }
+    val answer = asRoot(host, port, username, auth, confirmedFingerprint, "/usr/sbin/smartctl -j $options /dev/$disk") { '{' in it }
+        ?: throw SmartException(SmartException.Reason.Denied)
+    return answer.substring(answer.indexOf('{'))
 }
 
 private val DISK_NAME = Regex("[a-z]+[a-z0-9]*")
-
-/** What it writes, whatever the code it ends with: smartctl uses it to tell of the health of the disk. */
-private fun Connection.run(command: String, input: String?): String {
-    val session = openSession()
-    try {
-        session.execCommand(command)
-        if (input != null) session.stdin.write((input + "\n").encodeToByteArray())
-        session.stdin.close()
-        val output = java.io.ByteArrayOutputStream()
-        val deadline = System.nanoTime() + 60_000_000_000
-        while (true) {
-            val state = session.waitForCondition(ChannelCondition.STDOUT_DATA or ChannelCondition.EOF, 1_000)
-            while (session.stdout.available() > 0) output.write(session.stdout.read())
-            // Unread, it would fill up and hold the command.
-            while (session.stderr.available() > 0) session.stderr.read()
-            if (state and ChannelCondition.EOF != 0 && session.stdout.available() == 0) return output.toString("UTF-8")
-            if (System.nanoTime() > deadline) throw IOException("No answer to smartctl")
-        }
-    } finally {
-        session.close()
-    }
-}
 
 private fun JsonObject.child(key: String) = this[key] as? JsonObject
 private fun JsonObject.list(key: String) = (this[key] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()

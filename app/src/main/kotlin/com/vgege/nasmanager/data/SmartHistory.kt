@@ -6,10 +6,10 @@ import com.vgege.nasmanager.core.ssh.SmartReport
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** What was wrong with a disk on a [day] since 1970. Those it does not tell of are null. */
+/** What was wrong with a disk on a [day] since 1970. Those it does not tell of are null. @param testFailed the last one it did. */
 @Serializable
-data class SmartDay(val day: Long, val reallocated: Long? = null, val pending: Long? = null, val unreadable: Long? = null, val cableErrors: Long? = null) {
-    constructor(day: Long, report: SmartReport) : this(day, report.reallocated, report.pending, report.unreadable, report.cableErrors)
+data class SmartDay(val day: Long, val reallocated: Long? = null, val pending: Long? = null, val unreadable: Long? = null, val cableErrors: Long? = null, val testFailed: Boolean = false) {
+    constructor(day: Long, report: SmartReport) : this(day, report.reallocated, report.pending, report.unreadable, report.cableErrors, report.lastTest == false)
 
     val counts get() = listOf(reallocated, pending, unreadable, cableErrors)
 }

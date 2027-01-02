@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.FreeDisk
+import com.vgege.nasmanager.core.api.PeriodicTest
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.TemperatureRange
@@ -47,12 +48,22 @@ interface DiskActions {
     /** Whether it may be told to check itself. */
     val mayTest: Boolean
 
-    /** Gives why it could not be, or null if all went well. */
-    suspend fun test(disk: Disk, test: SelfTest): String?
+    /**
+     * Gives why it could not be, or null if all went well.
+     *
+     * @param minutes how long it takes, if the disk says.
+     */
+    suspend fun test(disk: Disk, test: SelfTest, minutes: Long?): String?
+
+    /** What all the disks do from time to time: nothing, or one of them. */
+    val periodic: Flow<Section<List<PeriodicTest>>>
+    fun setPeriodic(test: PeriodicTest?)
 
     /** How it has changed, or null if it is the first time. */
     fun growth(disk: Disk): SmartGrowth?
 }
+
+const val PERIODIC_TEST = "disks:test"
 
 fun poolKey(pool: Pool) = "pool:${pool.id}"
 

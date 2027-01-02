@@ -416,7 +416,7 @@
     <string name="checking_itself_x">The disk is checking itself: %1$d%%</string>
     <string name="it_goes_on_even_if_you_leave">It goes on even if you leave the app. The disk works meanwhile, a bit slower.</string>
     <string name="stop_the_test">Stop the test</string>
-    <string name="self_test_hint">The disk can check itself while it works and without touching your data. The short test looks at the basics; the long one reads it all.</string>
+    <string name="self_test_hint">The disk can check itself while it works and without touching your data. The short test looks at the basics; the long one reads it all. If notifications are allowed, you get one when it ends.</string>
     <string name="short_test">Short test</string>
     <string name="long_test">Long test</string>
     <string name="x_of_use_ago">%1$s of use ago</string>
@@ -440,6 +440,36 @@
     <string name="add_it_by_editing_the_panel">To add it, open that panel in full and tap the pencil.</string>
     <string name="add_the_button">Add the button</string>
     <string name="the_button_is_already_there">The button is already there</string>
+
+    <!-- 1.5 -->
+    <string name="the_disk_x_failed_its_test">The disk %1$s failed its last self-test. Have an up-to-date backup and a spare disk ready.</string>
+    <string name="x_of_x_ended_well">%1$s of the disk %2$s finished: it found no faults.</string>
+    <string name="x_of_x_found_faults">%1$s of the disk %2$s finished: IT FOUND FAULTS. Have an up-to-date backup and a spare disk ready.</string>
+    <string name="x_of_x_was_interrupted">%1$s of the disk %2$s: it was interrupted before the end.</string>
+    <string name="periodic_test">Periodic test of the disks</string>
+    <string name="periodic_test_hint">They all check themselves at once, at 3 in the morning. The time can be changed in More → Scheduled tasks.</string>
+    <string name="short_each_week">Short, every Sunday</string>
+    <string name="long_each_month">Long, on the 1st of each month</string>
+    <string name="short_test_of_the_disks">Short test of the disks</string>
+    <string name="long_test_of_the_disks">Long test of the disks</string>
+    <string name="periodic_test_on">Periodic test scheduled</string>
+    <string name="periodic_test_off">Periodic test removed</string>
+    <string name="wake_needs_ssh">Finding out whether the app can turn on the NAS through the network needs SSH access.</string>
+    <string name="wake_on">Enabled</string>
+    <string name="wake_off">Disabled</string>
+    <string name="it_cannot">This card does not support it</string>
+    <string name="turn_on_wake">Enable Wake-on-LAN</string>
+    <string name="the_bios_also_has_a_say">The card is ready. It also has to be enabled in the BIOS, which the app cannot see.</string>
+    <string name="turn_on_through_the_network">Turn on through the network (Wake-on-LAN)</string>
+    <string name="wake_is_on">Wake-on-LAN enabled, also for when the NAS restarts</string>
+    <string name="your_ssh_user_x_may_not_use_ethtool">your SSH user (%1$s) may not find out. In the TrueNAS web interface, edit that user and add /usr/sbin/ethtool to “Allowed sudo commands with no password”.</string>
+    <string name="tell_me_of_new_versions">Tell me of new versions</string>
+    <string name="new_versions_hint">It asks GitHub once a day, when you open the app. GitHub sees your IP address, nothing else.</string>
+    <string name="download_version_x">Download version %1$s</string>
+    <string name="there_is_a_new_version_x">There is a new version: %1$s</string>
+    <string name="new_version_hint">You have %1$s. It is downloaded from GitHub and installed over this one, without losing anything.</string>
+    <string name="see_it">See it</string>
+    <string name="privacy_file">PRIVACY.en.md</string>
 
     <!-- ui/DatasetsScreen.kt -->
     <string name="its_files">Its files</string>

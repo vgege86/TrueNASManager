@@ -15,6 +15,7 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
     val root: Path = Files.createTempDirectory("mock-nas")
     @Volatile var refuseCommands = false
     @Volatile private var testing = false
+    @Volatile private var waking = false
 
     /** Whether sudo asks for the password, as it does unless told otherwise. */
     @Volatile var sudoAsks = true
@@ -26,7 +27,7 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
         subsystemFactories = listOf(SftpSubsystemFactory())
         // By the shell of this computer, where the files are elsewhere.
         commandFactory = CommandFactory { channel, command ->
-            val local = if ("smartctl" in command) smartctl(command) else if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace(Regex("'/mnt(?=[/'])")) { "'$root/mnt" }
+            val local = if ("smartctl" in command) smartctl(command) else if ("ethtool" in command) ethtool(command) else if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace(Regex("'/mnt(?=[/'])")) { "'$root/mnt" }
             ProcessShellFactory(local, listOf(local)).createShell(channel)
         }
         fileSystemFactory = VirtualFileSystemFactory(root)
@@ -54,7 +55,17 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
         }
         // Asked without the password, it does not get to do it.
         if (test != null && ("sudo -S" in command || !sudoAsks)) testing = test != "-X"
-        val answer = "printf '%s' '$said'; exit 64"
+        return asRoot(command, "printf '%s' '$said'; exit 64")
+    }
+
+    private fun ethtool(command: String): String {
+        val on = "wol g" in command
+        if (on && ("sudo -S" in command || !sudoAsks)) waking = true
+        val said = "Settings for enp3s0:\\n\\tSpeed: 1000Mb/s\\n\\tSupports Wake-on: pumbg\\n\\tWake-on: ${if (waking) "g" else "d"}\\n"
+        return asRoot(command, if (on) "echo done" else "printf '$said'")
+    }
+
+    private fun asRoot(command: String, answer: String): String {
         return when {
             "sudo -S" in command -> "read typed; if [ \"\$typed\" = $PASSWORD ]; then $answer; fi; exit 1"
             sudoAsks -> "echo 'sudo: a password is required' >&2; exit 1"

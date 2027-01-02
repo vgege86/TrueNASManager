@@ -42,7 +42,9 @@ import com.vgege.nasmanager.core.api.UnlockException
 import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.core.api.Ups
 import com.vgege.nasmanager.core.api.cronJobs
+import com.vgege.nasmanager.core.api.keepWake
 import com.vgege.nasmanager.core.api.machineDevices
+import com.vgege.nasmanager.core.api.periodicTest
 import com.vgege.nasmanager.core.api.permissions
 import com.vgege.nasmanager.core.api.startupTasks
 import com.vgege.nasmanager.core.api.temperatures
@@ -58,7 +60,11 @@ import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartException
 import com.vgege.nasmanager.core.ssh.SmartReport
+import com.vgege.nasmanager.core.ssh.WakeCard
+import com.vgege.nasmanager.core.ssh.WakeDeniedException
+import com.vgege.nasmanager.core.ssh.enableWake
 import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.core.ssh.readWake
 import com.vgege.nasmanager.core.ssh.selfTest
 import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
@@ -227,6 +233,45 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
         is HostKeyException -> tr(R.string.open_the_console_once_to_confirm)
         else -> sshProblem(server, e)
     }
+
+    /** Through SSH: TrueNAS does not tell. */
+    fun wakeCard(server: Server, card: String): Flow<Section<WakeCard>> = flow {
+        emit(Section())
+        val now = Routes.of(server)
+        emit(
+            try {
+                Section(readWake(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, card))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Section(error = wakeProblem(now, e))
+            },
+        )
+    }.flowOn(Dispatchers.IO)
+
+    /** Now, and each time the NAS starts. Gives why not, if that is the case. */
+    suspend fun enableWake(server: Server, card: String): String? = withContext(Dispatchers.IO) {
+        val now = Routes.of(server)
+        try {
+            enableWake(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, card)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@withContext wakeProblem(now, e)
+        }
+        val name = tr(R.string.turn_on_through_the_network)
+        act(tr(R.string.wake_is_on), "wake:$card") { keepWake(card, name) }
+        null
+    }
+
+    private fun wakeProblem(server: Server, e: Exception) = when (e) {
+        is WakeDeniedException -> tr(R.string.your_ssh_user_x_may_not_use_ethtool, server.ssh.username)
+        is HostKeyException -> tr(R.string.open_the_console_once_to_confirm)
+        else -> sshProblem(server, e)
+    }
+
+    /** What the disks are told to do from time to time. */
+    val periodicTests = live(30_000) { cronJobs().mapNotNull { it.periodicTest } }
 
     /** Tells a disk to check itself, or to stop. Gives why not, if that is the case. */
     suspend fun test(server: Server, disk: Disk, test: SelfTest): String? = withContext(Dispatchers.IO) {
