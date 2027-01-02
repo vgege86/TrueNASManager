@@ -173,9 +173,11 @@ fun FilesTab(
         folder = parent(folder) ?: ROOT
     }
 
-    LaunchedEffect(measuring, folder, shown?.result) {
+    // Once it can be seen, and again when what it has changes. All the pools at once would take too long.
+    val ready = listing as? Listing.Ready
+    LaunchedEffect(measuring, folder, ready) {
         sizes = Section()
-        if (!measuring) return@LaunchedEffect
+        if (!measuring || ready == null || folder == ROOT) return@LaunchedEffect
         sizes = try {
             Section(manager.sizes(server, folder))
         } catch (e: CancellationException) {
@@ -252,7 +254,7 @@ fun FilesTab(
         override fun dismiss() = manager.dismiss()
         override fun view(transfer: FileTransfer) = onView(transfer)
     }
-    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size, carried?.takeIf { it.serverId == server.id && !server.readOnly }, sizes.takeIf { measuring })
+    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size, carried?.takeIf { it.serverId == server.id && !server.readOnly }, sizes.takeIf { measuring && folder != ROOT })
     problem?.let { Notice(tr(R.string.it_could_not_be_done), it) { problem = null } }
 }
 
@@ -331,7 +333,7 @@ fun FilesScreen(
             }
         }
         if (old) Text(tr(R.string.this_is_how_it_was), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = Status.warning)
-        if (sizes != null && measured == null) {
+        if (sizes != null && measured == null && listing is Listing.Ready) {
             sizes.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = Status.bad) } ?: Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(tr(R.string.adding_it_up), style = MaterialTheme.typography.bodySmall)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
