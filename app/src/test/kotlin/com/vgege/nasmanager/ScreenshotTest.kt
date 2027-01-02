@@ -671,7 +671,7 @@ class ScreenshotTest {
                 portals = mapOf("Web UI" to "http://192.168.1.10:8096/"),
                 workloads = AppWorkloads(listOf(AppContainer("c1", "jellyfin", state = "running"), AppContainer("c2", "permissions", state = "exited"))),
             ),
-            NasApp("nextcloud", "RUNNING", version = "31.0.1", workloads = AppWorkloads(listOf(AppContainer("c3", "nextcloud", state = "running")))),
+            NasApp("nextcloud", "RUNNING", version = "31.0.1", packaged = "2.0.4", workloads = AppWorkloads(listOf(AppContainer("c3", "nextcloud", state = "running")))),
             NasApp("mi-web", "STOPPED", custom = true, version = "1.0.0"),
         )
 

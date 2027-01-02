@@ -14,6 +14,8 @@ data class NasApp(
     @SerialName("upgrade_available") val upgradeAvailable: Boolean = false,
     @SerialName("custom_app") val custom: Boolean = false,
     @SerialName("human_version") val version: String = "",
+    /** That of TrueNAS, which is the one it asks for. */
+    @SerialName("version") val packaged: String = "",
     val metadata: JsonObject = JsonObject(emptyMap()),
     val portals: Map<String, String> = emptyMap(),
     @SerialName("active_workloads") val workloads: AppWorkloads = AppWorkloads(),

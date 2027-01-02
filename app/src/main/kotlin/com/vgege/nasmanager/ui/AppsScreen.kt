@@ -392,6 +392,7 @@ private fun RollbackDialog(app: NasApp, actions: AppActions, onDismiss: () -> Un
             else -> {
                 Text(tr(R.string.version), style = MaterialTheme.typography.titleSmall)
                 Chips(versions, chosen, { it.orEmpty() }) { version = it }
+                Text(tr(R.string.numbers_of_truenas, app.packaged), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // Either may be the wrong one, so that it is not chosen for the user.
                 Text(tr(R.string.and_its_data), style = MaterialTheme.typography.titleSmall)
                 Option(tr(R.string.leave_the_data), tr(R.string.leave_the_data_hint), withData == false) { withData = false }

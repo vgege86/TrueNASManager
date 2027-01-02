@@ -132,6 +132,7 @@
     <string name="no">No</string>
 
     <!-- ui/AppsScreen.kt -->
+    <string name="numbers_of_truenas">You now have %1$s. These are the numbers TrueNAS gives to its packages, other than those of the app itself.</string>
     <string name="sorted_by_x">Sort: %1$s</string>
     <string name="free_up_space">Free up space</string>
     <string name="show_the_icon_of_each_app">Show the icon of each app?</string>
