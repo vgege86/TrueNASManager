@@ -434,7 +434,8 @@
     <string name="apps_up_to_date">Apps: al día</string>
     <string name="apps_to_update_x">Apps por actualizar: %1$s</string>
     <string name="turn_on_from_quick_settings">Encender desde los ajustes rápidos</string>
-    <string name="quick_settings_hint">Un botón en el panel que baja desde arriba del móvil enciende el NAS que tengas elegido en la app, si estás en su red. También puedes añadirlo editando ese panel.</string>
+    <string name="quick_settings_hint">Un botón en el panel que baja desde arriba del móvil enciende el NAS que tengas elegido en la app, si estás en su red.</string>
+    <string name="add_it_by_editing_the_panel">Para añadirlo, despliega ese panel del todo y toca el lápiz.</string>
     <string name="add_the_button">Añadir el botón</string>
     <string name="the_button_is_already_there">El botón ya está añadido</string>
 
@@ -849,7 +850,7 @@
     <string name="restart_the_nas">Reiniciar el NAS</string>
     <string name="shut_down_the_nas">Apagar el NAS</string>
     <string name="backups_apps_and_connections_in_progress">Se cortarán las copias, las apps y las conexiones en curso. Tardará unos minutos en volver.</string>
-    <string name="you_wont_be_able_to_turn">Desde la app no podrás volver a encenderlo: tendrás que hacerlo en el propio equipo.</string>
+    <string name="you_wont_be_able_to_turn">Para volver a encenderlo desde la app, el NAS tiene que tener activado Wake-on-LAN y tú estar en su red. Si no, tendrás que hacerlo en el propio equipo.</string>
     <string name="it_will_try_again_automatically">Se reintentará automáticamente</string>
     <string name="try_again_now">Reintentar ahora</string>
     <string name="turn_on_the_nas">Encender el NAS</string>

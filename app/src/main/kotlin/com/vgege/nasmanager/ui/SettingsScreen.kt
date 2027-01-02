@@ -116,7 +116,7 @@ fun SettingsScreen(app: AppState, language: String?, version: String, actions: S
                 Panel(title = tr(R.string.turn_on_from_quick_settings)) {
                     Hint(tr(R.string.quick_settings_hint))
                     // Before, only the user could.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) OutlinedButton(actions::addTile) { Text(tr(R.string.add_the_button)) }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) OutlinedButton(actions::addTile) { Text(tr(R.string.add_the_button)) } else Hint(tr(R.string.add_it_by_editing_the_panel))
                 }
             }
             Panel(title = tr(R.string.saved_nas)) {

@@ -26,7 +26,7 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
         subsystemFactories = listOf(SftpSubsystemFactory())
         // By the shell of this computer, where the files are elsewhere.
         commandFactory = CommandFactory { channel, command ->
-            val local = if ("smartctl" in command) smartctl(command) else if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace("'/mnt/", "'$root/mnt/")
+            val local = if ("smartctl" in command) smartctl(command) else if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace(Regex("'/mnt(?=[/'])")) { "'$root/mnt" }
             ProcessShellFactory(local, listOf(local)).createShell(channel)
         }
         fileSystemFactory = VirtualFileSystemFactory(root)

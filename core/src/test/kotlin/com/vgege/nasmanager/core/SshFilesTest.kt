@@ -191,6 +191,7 @@ class SshFilesTest {
         assertTrue(odd.modified > 1_700_000_000)
         assertEquals(emptyList<NasFile>(), find("p*a"))
         assertEquals(1, find("a", most = 1).size)
+        assertEquals("in every pool", listOf("$photos/2024/playa.jpg"), files.find("/mnt", "playa.jpg", 9) {}.map { it.path })
         assertEquals("a snapshot can be searched on its own", 1, files.find("$photos/.zfs/snapshot/a", "playa", 9) {}.size)
         assertTrue("the connection is still good", "2024" in names(photos))
     }
