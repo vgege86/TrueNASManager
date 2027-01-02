@@ -13,9 +13,9 @@ RepoType: git
 Repo: https://github.com/vgege86/TrueNASManager.git
 
 Builds:
-  - versionName: 1.0.0
-    versionCode: 10000
-    commit: ba59af9f021bba2ae156e3abf338979bff45a2eb
+  - versionName: 1.1.0
+    versionCode: 10100
+    commit: 0791d30ff88f78e8a925e816d2ce9e2728d2b4fc
     subdir: app
     gradle:
       - yes
@@ -25,5 +25,5 @@ AllowedAPKSigningKeys: 77093112130406f71868ea6bf0287f76a58044dc9a3ade3673b5f5194
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 1.0.0
-CurrentVersionCode: 10000
+CurrentVersion: 1.1.0
+CurrentVersionCode: 10100
