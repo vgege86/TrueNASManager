@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,13 +28,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.AppContainer
+import com.vgege.nasmanager.core.api.AppStats
 import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.UpgradeSummary
 import com.vgege.nasmanager.data.Section
@@ -56,6 +62,7 @@ fun AppsScreen(
     apps: Section<List<NasApp>>,
     busy: Set<String>,
     readOnly: Boolean,
+    stats: Map<String, AppStats>,
     logs: (NasApp, AppContainer) -> Flow<Section<List<String>>>,
     upgradeSummary: (NasApp) -> Flow<Section<UpgradeSummary>>,
     onAction: (NasApp, AppAction) -> Unit,
@@ -65,6 +72,7 @@ fun AppsScreen(
     onDelete: (NasApp, Boolean) -> Unit,
     onUpgradeAll: (List<NasApp>) -> Unit,
 ) {
+    var search by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<NasApp?>(null) }
     var updating by remember { mutableStateOf<Updating?>(null) }
     var request by remember { mutableStateOf<AppRequest?>(null) }
@@ -95,46 +103,62 @@ fun AppsScreen(
         }
     }
 
-    // For a single one, its own button is enough.
-    ItemList(apps, tr(R.string.there_are_no_apps_installed_you), key = { it.name }, header = updates.takeIf { outdated.size > 1 }) { app ->
-        val working = appKey(app.name) in busy
-        ItemCard(
-            title = app.title,
-            state = appState(app.state),
-            color = when {
-                app.state == "RUNNING" -> Status.good
-                app.state == "CRASHED" -> Status.bad
-                app.changing -> Status.warning
-                else -> MaterialTheme.colorScheme.outline
-            },
-            detail = listOfNotNull(app.name.takeIf { it != app.title }, app.version, tr(R.string.custom).takeIf { app.custom }).joinToString(" · "),
-            busy = working || app.changing,
-            buttons = {
-                app.portals.entries.firstOrNull()?.takeIf { !app.stopped }?.let { portal ->
-                    Button({ onOpenUrl(portal.value) }) { Text(tr(R.string.open)) }
-                }
-                if (!readOnly && !working) {
-                    if (app.upgradeAvailable && !app.stopped) {
-                        OutlinedButton({ request = AppRequest.Act(app, AppAction.Upgrade) }) { Text(tr(R.string.update)) }
+    val words = search.trim()
+    val found = apps.value?.filter { words.isEmpty() || it.title.contains(words, ignoreCase = true) || it.name.contains(words, ignoreCase = true) }
+    Column {
+        if (!apps.value.isNullOrEmpty()) {
+            OutlinedTextField(
+                search, { search = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                placeholder = { Text(tr(R.string.search_your_apps)) }, singleLine = true,
+                trailingIcon = if (search.isEmpty()) null else ({ IconAction(R.drawable.ic_close, tr(R.string.clear_the_search)) { search = "" } }),
+            )
+        }
+        // For a single one, its own button is enough.
+        ItemList(
+            apps.copy(value = found), tr(if (words.isEmpty()) R.string.there_are_no_apps_installed_you else R.string.nothing_matches),
+            key = { it.name }, header = updates.takeIf { outdated.size > 1 && words.isEmpty() },
+        ) { app ->
+            val working = appKey(app.name) in busy
+            ItemCard(
+                title = app.title,
+                state = appState(app.state),
+                color = when {
+                    app.state == "RUNNING" -> Status.good
+                    app.state == "CRASHED" -> Status.bad
+                    app.changing -> Status.warning
+                    else -> MaterialTheme.colorScheme.outline
+                },
+                detail = listOfNotNull(app.name.takeIf { it != app.title }, app.version, tr(R.string.custom).takeIf { app.custom }).joinToString(" · "),
+                busy = working || app.changing,
+                buttons = {
+                    app.portals.entries.firstOrNull()?.takeIf { !app.stopped }?.let { portal ->
+                        Button({ onOpenUrl(portal.value) }) { Text(tr(R.string.open)) }
                     }
-                    if (app.stopped) OutlinedButton({ onAction(app, AppAction.Start) }) { Text(tr(R.string.start)) }
-                }
-            },
-            menu = buildList {
-                app.portals.entries.drop(1).forEach { add(MenuItem(tr(R.string.open_x, it.key)) { onOpenUrl(it.value) }) }
-                if (app.containers.isNotEmpty()) add(MenuItem(tr(R.string.view_logs)) { withContainer(app, app.containers, forShell = false) })
-                if (!readOnly && app.running.isNotEmpty()) add(MenuItem(tr(R.string.open_console)) { withContainer(app, app.running, forShell = true) })
-                if (!readOnly && !working) {
-                    add(MenuItem(tr(R.string.configure)) { onConfigure(app) })
-                    if (!app.stopped) {
-                        add(MenuItem(tr(R.string.restart)) { request = AppRequest.Act(app, AppAction.Restart) })
-                        add(MenuItem(tr(R.string.redeploy)) { request = AppRequest.Act(app, AppAction.Redeploy) })
-                        add(MenuItem(tr(R.string.stop)) { request = AppRequest.Act(app, AppAction.Stop) })
+                    if (!readOnly && !working) {
+                        if (app.upgradeAvailable && !app.stopped) {
+                            OutlinedButton({ request = AppRequest.Act(app, AppAction.Upgrade) }) { Text(tr(R.string.update)) }
+                        }
+                        if (app.stopped) OutlinedButton({ onAction(app, AppAction.Start) }) { Text(tr(R.string.start)) }
                     }
-                    add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = app })
-                }
-            },
-        )
+                },
+                menu = buildList {
+                    app.portals.entries.drop(1).forEach { add(MenuItem(tr(R.string.open_x, it.key)) { onOpenUrl(it.value) }) }
+                    if (app.containers.isNotEmpty()) add(MenuItem(tr(R.string.view_logs)) { withContainer(app, app.containers, forShell = false) })
+                    if (!readOnly && app.running.isNotEmpty()) add(MenuItem(tr(R.string.open_console)) { withContainer(app, app.running, forShell = true) })
+                    if (!readOnly && !working) {
+                        add(MenuItem(tr(R.string.configure)) { onConfigure(app) })
+                        if (!app.stopped) {
+                            add(MenuItem(tr(R.string.restart)) { request = AppRequest.Act(app, AppAction.Restart) })
+                            add(MenuItem(tr(R.string.redeploy)) { request = AppRequest.Act(app, AppAction.Redeploy) })
+                            add(MenuItem(tr(R.string.stop)) { request = AppRequest.Act(app, AppAction.Stop) })
+                        }
+                        add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = app })
+                    }
+                },
+            ) {
+                stats[app.name]?.takeIf { !app.stopped }?.let { AppUsage(it) }
+            }
+    }
     }
 
     deleting?.let { app ->
@@ -179,6 +203,25 @@ fun AppsScreen(
             }
         }
         null -> Unit
+    }
+}
+
+/** What it is using right now. */
+@Composable
+private fun AppUsage(stats: AppStats) {
+    fun rate(value: Long?) = if (value == null) "—" else bytes(value) + "/s"
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(0.6f, tr(R.string.cpu), listOf((if (stats.cpu < 10) "%.1f %%" else "%.0f %%").format(Texts.locale, stats.cpu))),
+            Triple(0.9f, tr(R.string.memory), listOf(bytes(stats.memory))),
+            Triple(1.2f, tr(R.string.disk), listOf(tr(R.string.reads_x, rate(stats.read)), tr(R.string.writes_x, rate(stats.written)))),
+            Triple(1f, tr(R.string.network), listOf("↓ " + rate(stats.received), "↑ " + rate(stats.sent))),
+        ).forEach { (weight, label, values) ->
+            Column(Modifier.weight(weight)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                values.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
 }
 

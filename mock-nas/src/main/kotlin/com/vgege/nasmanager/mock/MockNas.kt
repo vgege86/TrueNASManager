@@ -1,5 +1,11 @@
 package com.vgege.nasmanager.mock
 
+import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -24,11 +30,6 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
-import java.net.InetAddress
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /** Answered as an error of the method itself. */
 internal open class Failure(val errname: String, val reason: String, val code: Int = -32001)
@@ -171,6 +172,10 @@ class MockNas(
             if (collection == "reporting.realtime") {
                 ticker.scheduleAtFixedRate({ webSocket.send(realtime()) }, 0, realtimeMillis, TimeUnit.MILLISECONDS)
             }
+            if (collection.startsWith("app.stats")) {
+                val written = AtomicLong(5_000_000_000)
+                ticker.scheduleAtFixedRate({ webSocket.send(appStats(collection, written.addAndGet(Random.nextLong(9_000_000)))) }, 0, realtimeMillis, TimeUnit.MILLISECONDS)
+            }
             if (collection.startsWith("app.container_log_follow:")) {
                 ticker.schedule({ sendLogs(webSocket, collection) }, 50, TimeUnit.MILLISECONDS)
             }
@@ -274,6 +279,24 @@ class MockNas(
         "core.resize_shell" -> JsonNull.also { shellSizes += params[1].jsonPrimitive.int to params[2].jsonPrimitive.int }
         else -> upkeep.handle(method, params) ?: advanced.handle(method, params) ?: administration.handle(method, params) { workloads.start(it) } ?: guests.handle(method, params) ?: workloads.handle(method, params) ?: NoMethod
     }
+
+    /** As TrueNAS gives them: the disk, since each app started. Those that are stopped, with zeros. */
+    private fun appStats(collection: String, written: Long): String = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("method", "collection_update")
+        putJsonObject("params") {
+            put("msg", "added")
+            put("collection", collection)
+            put("fields", Json.parseToJsonElement(
+                """[{"app_name":"jellyfin","cpu_usage":${Random.nextInt(2, 30)},"memory":851443712,
+                "networks":[{"interface_name":"eth0","rx_bytes":${Random.nextInt(90_000)},"tx_bytes":${Random.nextInt(4_000_000)}},
+                  {"interface_name":"eth1","rx_bytes":0,"tx_bytes":1000}],"blkio":{"read":12000000,"write":$written}},
+                {"app_name":"nextcloud","cpu_usage":0.4,"memory":412876800,
+                "networks":[{"interface_name":"eth0","rx_bytes":320,"tx_bytes":180}],"blkio":{"read":9000000,"write":4000000}},
+                {"app_name":"mi-web","cpu_usage":0,"memory":0,"networks":[],"blkio":{"read":0,"write":0}}]""",
+            ))
+        }
+    }.toString()
 
     private fun realtime(): String {
         val cpu = Random.nextDouble(5.0, 45.0)

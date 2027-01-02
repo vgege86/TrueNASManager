@@ -394,8 +394,9 @@ private fun WorkloadsTab(
             )
         } else {
             val apps by model.apps.collectAsStateWithLifecycle()
+            val stats by model.appStats.collectAsStateWithLifecycle()
             AppsScreen(
-                apps, busy, readOnly,
+                apps, busy, readOnly, stats,
                 logs = { app, container -> model.logs(app.name, container.id) },
                 upgradeSummary = { model.upgradeSummary(it.name) },
                 onAction = { app, action ->

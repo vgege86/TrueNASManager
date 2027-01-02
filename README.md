@@ -14,7 +14,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
   catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
-  las que elijas.
+  las que elijas. Buscar entre las instaladas, y ver lo que gasta cada una: CPU, memoria, disco y red.
 - Máquinas virtuales y contenedores Linux: crear, cambiar y borrar; añadir y quitar discos, CD, red, pantalla y carpetas
   del NAS; iniciar, apagar, reiniciar, pausar y forzar el apagado. La pantalla de una máquina se abre en el navegador.
 - Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.

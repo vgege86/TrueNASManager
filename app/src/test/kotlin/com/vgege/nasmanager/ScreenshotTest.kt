@@ -6,17 +6,22 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.AppContainer
+import com.vgege.nasmanager.core.api.AppStats
 import com.vgege.nasmanager.core.api.AppWorkloads
 import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.api.Dataset
@@ -142,6 +147,10 @@ class ScreenshotTest {
     @Composable
     private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet(), apps: List<NasApp> = APPS) = AppsScreen(
         Section(apps), busy, readOnly,
+        stats = mapOf(
+            "jellyfin" to AppStats(12.4, 851_443_712, 48_000, 3_900_000, 0, 1_258_291),
+            "nextcloud" to AppStats(0.4, 1_412_876_800, 320, 180, null, null), "mi-web" to AppStats(0.0, 0, 0, 0, 0, 0),
+        ),
         logs = { _, _ -> flowOf(Section(listOf("[INFO] Starting server", "[INFO] Listening on port 8096"))) },
         upgradeSummary = { flowOf(Section(UpgradeSummary("10.9.12", "Corrige la reproducción."))) },
         onAction = { app, action -> done += "${app.name} $action" },
@@ -151,6 +160,20 @@ class ScreenshotTest {
         onDelete = { app, withData -> done += "${app.name} delete $withData" },
         onUpgradeAll = { chosen -> done += "upgrade ${chosen.joinToString { it.name }}" },
     )
+
+    @Test
+    fun searchingAnApp() {
+        shoot("apps-buscar") { Apps() }
+        compose.onAllNodesWithText("CPU").assertCountEquals(2)
+        compose.onNodeWithText("Escribe 1,2 MiB/s").assertExists()
+        compose.onNode(hasSetTextAction()).performTextReplacement("NEXT")
+        compose.onNodeWithText("Jellyfin").assertDoesNotExist()
+        compose.onNodeWithText("nextcloud").assertExists()
+        compose.onNode(hasSetTextAction()).performTextReplacement("nada")
+        compose.onNodeWithText("No hay nada que coincida.").assertExists()
+        compose.onNodeWithContentDescription("Borrar la búsqueda").performClick()
+        compose.onNodeWithText("Jellyfin").assertExists()
+    }
 
     private fun question(text: String) = questionField(kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)
 

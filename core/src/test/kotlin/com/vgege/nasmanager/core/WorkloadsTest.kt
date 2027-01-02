@@ -1,12 +1,13 @@
 package com.vgege.nasmanager.core
 
+import com.vgege.nasmanager.core.api.AppStatsEntry
 import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.ServiceAction
-import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.ShellDeniedException
 import com.vgege.nasmanager.core.api.ShellTarget
+import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.WebShell
 import com.vgege.nasmanager.core.rpc.RpcClient
@@ -14,7 +15,10 @@ import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.Release
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,8 +29,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** Everything here must work the same whichever TrueNAS answers. */
 @RunWith(Parameterized::class)
@@ -97,6 +99,27 @@ class WorkloadsTest(private val release: Release) {
         assertEquals(3, lines.size)
         assertEquals("[WARN] Hardware acceleration is not available", lines[1])
         assertTrue("core.unsubscribe" in nas.calls)
+    }
+
+    @Test
+    fun `what each app is using`() = runBlocking {
+        val (first, second) = withTimeout(15_000) { api().appStats().take(2).toList() }
+        // The disk comes as a total, which says nothing by itself.
+        assertEquals(null, first.getValue("jellyfin").written)
+        val jellyfin = second.getValue("jellyfin")
+        assertTrue(jellyfin.written!! > 0)
+        assertEquals(0L, jellyfin.read)
+        assertEquals(851_443_712L, jellyfin.memory)
+        assertTrue(jellyfin.sent >= 1000)
+        assertEquals(0.4, second.getValue("nextcloud").cpu, 0.001)
+        assertTrue("core.unsubscribe" in nas.calls)
+    }
+
+    @Test
+    fun `the disk of an app is counted again when it restarts`() {
+        fun entry(read: Long, write: Long) = AppStatsEntry("a", blkio = AppStatsEntry.Disk(read, write))
+        val stats = entry(500, 3_000).toStats(entry(9_000, 1_000), 4.0)
+        assertEquals(0L to 500L, stats.read to stats.written)
     }
 
     @Test

@@ -133,6 +133,41 @@ enum class ServiceAction { START, STOP, RESTART }
  * @param quota the most it can take up, in bytes, with all it has inside.
  * @param compression as TrueNAS calls it, such as `LZ4`.
  */
+/**
+ * What an app is using.
+ *
+ * @param cpu percentage of all that the NAS has.
+ * @param received bytes per second, as the rest but the memory.
+ * @param read null until there is something to compare with.
+ */
+data class AppStats(val cpu: Double, val memory: Long, val received: Long, val sent: Long, val read: Long?, val written: Long?)
+
+@Serializable
+internal data class AppStatsEntry(
+    @SerialName("app_name") val name: String,
+    @SerialName("cpu_usage") val cpu: Double = 0.0,
+    val memory: Long = 0,
+    val networks: List<Network> = emptyList(),
+    val blkio: Disk = Disk(),
+) {
+    @Serializable
+    data class Network(@SerialName("rx_bytes") val received: Long = 0, @SerialName("tx_bytes") val sent: Long = 0)
+
+    /** Since its containers started, unlike the rest. */
+    @Serializable
+    data class Disk(val read: Long = 0, val write: Long = 0)
+
+    /** @param before what it was [seconds] ago. */
+    fun toStats(before: AppStatsEntry?, seconds: Double): AppStats {
+        // They start again from zero along with the containers.
+        fun rate(now: Long, then: Long?) = if (then == null) null else if (now < then) 0 else ((now - then) / seconds).toLong()
+        return AppStats(
+            cpu, memory, networks.sumOf { it.received }.coerceAtLeast(0), networks.sumOf { it.sent }.coerceAtLeast(0),
+            rate(blkio.read, before?.blkio?.read), rate(blkio.write, before?.blkio?.write),
+        )
+    }
+}
+
 data class Dataset(
     val id: String,
     val isVolume: Boolean,

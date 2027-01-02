@@ -13,6 +13,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onSubscription
@@ -360,7 +361,12 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
             put("container_id", containerId)
             put("tail_lines", 500)
         }
-        val collection = "app.container_log_follow:$arguments"
+        return subscription("app.container_log_follow:$arguments")
+            .mapNotNull { (it as? JsonObject)?.text("data")?.trimEnd()?.replace(ANSI, "") }
+    }
+
+    /** What is told of a [collection], until it ends. */
+    private fun subscription(collection: String): Flow<JsonElement> {
         var subscription: JsonElement? = null
         return rpc.events
             .onSubscription { subscription = rpc.call("core.subscribe", JsonPrimitive(collection)) }
@@ -371,7 +377,7 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                     if (fields != null) throw JobException(fields.text("reason") ?: "Unknown error")
                     false
                 } else {
-                    fields?.text("data")?.let { emit(it.trimEnd().replace(ANSI, "")) }
+                    event.fields?.let { emit(it) }
                     true
                 }
             }
@@ -380,6 +386,21 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                     withContext(NonCancellable) { runCatching { rpc.call("core.unsubscribe", it) } }
                 }
             }
+    }
+
+    /** What each app is using, by its name, every few seconds until TrueNAS has no more to say. */
+    fun appStats(): Flow<Map<String, AppStats>> {
+        var before = emptyMap<String, AppStatsEntry>()
+        var at = 0L
+        return subscription("app.stats:" + buildJsonObject { put("interval", 5) }).map { fields ->
+            val entries = NasJson.decodeFromJsonElement<List<AppStatsEntry>>(fields).associateBy { it.name }
+            val now = System.nanoTime()
+            val seconds = ((now - at) / 1e9).coerceAtLeast(0.001)
+            entries.mapValues { (name, entry) -> entry.toStats(before[name], seconds) }.also {
+                before = entries
+                at = now
+            }
+        }
     }
 
     suspend fun virtualMachines(): List<Machine> =

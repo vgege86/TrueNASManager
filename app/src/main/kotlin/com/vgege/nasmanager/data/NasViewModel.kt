@@ -6,6 +6,7 @@ import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
+import com.vgege.nasmanager.core.api.AppStats
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Dependents
@@ -15,11 +16,11 @@ import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
 import com.vgege.nasmanager.core.api.JobDetachedException
 import com.vgege.nasmanager.core.api.JobException
+import com.vgege.nasmanager.core.api.LoginException
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.MachineDevice
 import com.vgege.nasmanager.core.api.NotInstallableException
 import com.vgege.nasmanager.core.api.NotInstalledException
-import com.vgege.nasmanager.core.api.LoginException
 import com.vgege.nasmanager.core.api.PathEntry
 import com.vgege.nasmanager.core.api.Period
 import com.vgege.nasmanager.core.api.Permissions
@@ -28,8 +29,8 @@ import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Realtime
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellDeniedException
-import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.Snapshot
+import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.UpgradeSummary
@@ -139,6 +140,18 @@ class NasViewModel(private val store: Store) : ViewModel() {
     }
 
     val apps = live(10_000) { apps() }
+
+    /** Nothing while it cannot be known, such as with the apps being set up. */
+    val appStats: StateFlow<Map<String, AppStats>> = api.flatMapLatest { current ->
+        flow {
+            while (true) {
+                emit(emptyMap())
+                if (current != null) emitAll(current.appStats().catch { })
+                delay(15_000)
+            }
+        }
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val virtualMachines = live(10_000) { virtualMachines() }
     val containers = live(10_000) { containers() }
     val services = live(15_000) { services() }

@@ -1049,6 +1049,12 @@
     <!-- files/Documents.kt -->
     <string name="android_closed_the_app_meanwhile">Android cerró la app mientras elegías, para tener más memoria. Vuelve a intentarlo.</string>
 
+    <!-- ui/AppsScreen.kt -->
+    <string name="search_your_apps">Busca en tus apps</string>
+    <string name="clear_the_search">Borrar la búsqueda</string>
+    <string name="reads_x">Lee %1$s</string>
+    <string name="writes_x">Escribe %1$s</string>
+
     <!-- ui/EditorScreen.kt -->
     <string name="it_could_not_be_saved">No se ha podido guardar</string>
     <string name="what_you_wrote_is_still_here">Lo que has escrito sigue aquí: puedes volver a intentarlo.</string>

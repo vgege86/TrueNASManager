@@ -1051,6 +1051,12 @@
     <!-- files/Documents.kt -->
     <string name="android_closed_the_app_meanwhile">Android closed the app while you were choosing, to free memory. Try again.</string>
 
+    <!-- ui/AppsScreen.kt -->
+    <string name="search_your_apps">Search your apps</string>
+    <string name="clear_the_search">Clear the search</string>
+    <string name="reads_x">Reads %1$s</string>
+    <string name="writes_x">Writes %1$s</string>
+
     <!-- ui/EditorScreen.kt -->
     <string name="it_could_not_be_saved">It could not be saved</string>
     <string name="what_you_wrote_is_still_here">What you wrote is still here: you can try again.</string>
