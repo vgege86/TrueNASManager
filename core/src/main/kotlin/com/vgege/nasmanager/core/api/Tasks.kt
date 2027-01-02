@@ -1,8 +1,10 @@
 package com.vgege.nasmanager.core.api
 
 import com.vgege.nasmanager.core.rpc.NasJson
+import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.ssh.wakeCommand
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -72,12 +74,28 @@ enum class PeriodicTest(val option: String, internal val schedule: Schedule) {
     internal val command get() = "/usr/sbin/smartctl --scan | while read -r disk rest; do /usr/sbin/smartctl -t $option \"\$disk\"; done"
 }
 
+/** TrueNAS 25.10 turned those of the versions before it into tasks with this command, for all the disks or for some. */
+private val OWN_TEST = Regex("""midclt call disk\.smart_test (SHORT|LONG) '\["\*"]'""")
+
+private fun CronJob.test() = PeriodicTest.entries.find { command.trim() == it.command }
+    ?: OWN_TEST.matchEntire(command.trim())?.let { PeriodicTest.valueOf(it.groupValues[1]) }
+
 /** Which of them a task does, if any, even if its hour was changed. */
-val CronJob.periodicTest get() = PeriodicTest.entries.find { enabled && command.trim() == it.command }
+val CronJob.periodicTest get() = if (enabled) test() else null
+
+/** Null if the NAS has them in its web, as TrueNAS 25.04, and there are some there. */
+suspend fun TrueNasApi.periodicTests(): List<PeriodicTest>? {
+    val own = try {
+        rpc.call("smart.test.query") as? JsonArray
+    } catch (_: RpcException) {
+        null
+    }
+    return if (own.isNullOrEmpty()) cronJobs().mapNotNull { it.periodicTest } else null
+}
 
 /** @param test null for none. */
 suspend fun TrueNasApi.setPeriodicTest(test: PeriodicTest?, description: String) {
-    val old = cronJobs().filter { job -> PeriodicTest.entries.any { it.command == job.command.trim() } }
+    val old = cronJobs().filter { it.test() != null }
     val kept = old.find { it.periodicTest == test && test != null }
     if (test != null && kept == null) {
         saveCronJob(

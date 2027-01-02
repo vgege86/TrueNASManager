@@ -55,8 +55,8 @@ interface DiskActions {
      */
     suspend fun test(disk: Disk, test: SelfTest, minutes: Long?): String?
 
-    /** What all the disks do from time to time: nothing, or one of them. */
-    val periodic: Flow<Section<List<PeriodicTest>>>
+    /** What all the disks do from time to time: nothing, or one of them. Null if that is not for the app to say. */
+    val periodic: Flow<Section<List<PeriodicTest>?>>
     fun setPeriodic(test: PeriodicTest?)
 
     /** How it has changed, or null if it is the first time. */

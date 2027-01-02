@@ -3,6 +3,7 @@ package com.vgege.nasmanager.core
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
+import com.vgege.nasmanager.core.api.CronJob
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.PeriodicTest
@@ -26,6 +27,7 @@ import com.vgege.nasmanager.core.api.keepWake
 import com.vgege.nasmanager.core.api.lockDataset
 import com.vgege.nasmanager.core.api.onBattery
 import com.vgege.nasmanager.core.api.periodicTest
+import com.vgege.nasmanager.core.api.periodicTests
 import com.vgege.nasmanager.core.api.setPeriodicTest
 import com.vgege.nasmanager.core.api.startupTasks
 import com.vgege.nasmanager.core.api.temperatures
@@ -245,6 +247,9 @@ class StorageTest(release: Release) {
         assertEquals("paused is as not having it", emptyList<PeriodicTest>(), tests())
         api.setPeriodicTest(null, "x")
         assertEquals(before, api.cronJobs())
+        assertEquals("the one TrueNAS made when it was updated", PeriodicTest.LONG, CronJob(command = """midclt call disk.smart_test LONG '["*"]'""").periodicTest)
+        assertNull("only some disks", CronJob(command = """midclt call disk.smart_test LONG '["{serial}1"]'""").periodicTest)
+        assertEquals(emptyList<PeriodicTest>(), api.periodicTests())
 
         val count = api.startupTasks().size
         api.keepWake("enp3s0", "x")

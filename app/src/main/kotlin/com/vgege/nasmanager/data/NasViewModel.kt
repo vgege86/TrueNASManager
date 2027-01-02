@@ -44,7 +44,7 @@ import com.vgege.nasmanager.core.api.Ups
 import com.vgege.nasmanager.core.api.cronJobs
 import com.vgege.nasmanager.core.api.keepWake
 import com.vgege.nasmanager.core.api.machineDevices
-import com.vgege.nasmanager.core.api.periodicTest
+import com.vgege.nasmanager.core.api.periodicTests
 import com.vgege.nasmanager.core.api.permissions
 import com.vgege.nasmanager.core.api.startupTasks
 import com.vgege.nasmanager.core.api.temperatures
@@ -271,7 +271,7 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
     }
 
     /** What the disks are told to do from time to time. */
-    val periodicTests = live(30_000) { cronJobs().mapNotNull { it.periodicTest } }
+    val periodicTests = live(30_000) { periodicTests() }
 
     /** Tells a disk to check itself, or to stop. Gives why not, if that is the case. */
     suspend fun test(server: Server, disk: Disk, test: SelfTest): String? = withContext(Dispatchers.IO) {
