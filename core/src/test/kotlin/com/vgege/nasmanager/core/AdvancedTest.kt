@@ -73,6 +73,20 @@ class AdvancedTest(release: Release) {
     private fun root(fields: List<Field>) = Field("", "", FieldType.Group(fields), required = true)
 
     @Test
+    fun `an app of the catalog tells what it is`() = runBlocking {
+        val api = api()
+        val details = api.catalogDetails(api.catalog().first { it.name == "fototeca" })
+        assertEquals("<p>Ordena las <b>fotos</b> por fecha y lugar.</p>", details.about)
+        assertEquals(listOf("https://example.org/1.png"), details.screenshots)
+        assertEquals(mapOf("host_network" to "Host Networking"), details.risks)
+        assertEquals(true, details.asRoot)
+        assertEquals("https://example.org/news", details.changes)
+        // The home is not told twice.
+        assertEquals(listOf("https://example.org/code"), details.sources)
+        assertEquals(1_798_735_266_000, details.updated)
+    }
+
+    @Test
     fun `an app is installed from what was filled in`() = runBlocking {
         val api = api()
         val app = api.catalog().first { it.name == "fototeca" }

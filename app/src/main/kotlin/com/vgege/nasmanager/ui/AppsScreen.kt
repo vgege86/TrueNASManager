@@ -186,15 +186,7 @@ fun AppsScreen(
             // For a single one, its own button is enough.
             header = if (words.isNotEmpty() || (outdated.size < 2 && icons != null)) null else ({
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (icons == null) {
-                        Panel(title = tr(R.string.show_the_icon_of_each_app)) {
-                            Text(tr(R.string.icons_hint), style = MaterialTheme.typography.bodyMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button({ actions.icons(true) }) { Text(tr(R.string.show_them)) }
-                                OutlinedButton({ actions.icons(false) }) { Text(tr(R.string.no_thanks)) }
-                            }
-                        }
-                    }
+                    if (icons == null) IconsQuestion(actions::icons)
                     if (outdated.size > 1) updates()
                 }
             }),

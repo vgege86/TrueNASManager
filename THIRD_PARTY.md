@@ -9,6 +9,7 @@ NAS Manager incluye estas librerías, todas con licencias compatibles con la GPL
 | OkHttp y Okio | Apache 2.0 |
 | Tink, Guava ListenableFuture, Error Prone annotations y JSpecify | Apache 2.0 |
 | KotlinCrypto y KyberKotlin | Apache 2.0 |
+| AndroidSVG | Apache 2.0 |
 | ConnectBot termlib (con libvterm, MIT) y simplesocks | Apache 2.0 |
 | ConnectBot sshlib | BSD de 3 cláusulas |
 | ConnectBot jbcrypt | ISC |

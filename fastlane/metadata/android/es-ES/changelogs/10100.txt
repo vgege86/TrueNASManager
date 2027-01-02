@@ -1,4 +1,5 @@
 * Apps: consumo, orden, búsqueda e iconos; volver a una versión anterior y borrar imágenes sin usar
+* Catálogo con iconos y detalles de cada app: capturas, permisos y enlaces
 * Aviso si una app se para por un error
 * Datasets por niveles o en árbol
 * Panel compacto, y elegir sus tarjetas

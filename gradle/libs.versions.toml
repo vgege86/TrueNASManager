@@ -11,6 +11,7 @@ activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 biometric = "1.1.0"
 fragment = "1.9.2"
+androidsvg = "1.4"
 junit = "4.13.2"
 sshd = "2.21.0"
 eddsa = "0.3.0"
@@ -38,6 +39,7 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }

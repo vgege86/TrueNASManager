@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.fragment) // biometric brings one too old for permission requests
     implementation(libs.termlib)
+    implementation(libs.androidsvg) // half of the icons of the catalog, which Android does not read
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

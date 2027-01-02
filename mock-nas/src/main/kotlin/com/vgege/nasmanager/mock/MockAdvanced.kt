@@ -53,9 +53,13 @@ internal class MockAdvanced(release: Release, private val workloads: MockWorkloa
 
             "app.available" -> json(CATALOG)
             "catalog.get_app_details" -> json(
-                """{"name": "${params[0].jsonPrimitive.content}", "latest_version": "1.1.0", "versions": {
+                """{"name": "${params[0].jsonPrimitive.content}", "latest_version": "1.1.0", "home": "https://example.org/",
+                    "app_readme": "<h1>Título</h1> <p>Ordena las <b>fotos</b> por fecha y lugar.</p> <!-- x-readme:warnings:start --> <p>WARNING</p> <!-- x-readme:warnings:end -->",
+                    "screenshots": ["https://example.org/1.png", "http://example.org/2.png"], "tags": ["fotos", "álbum"], "last_update": "2026-12-31 16:41:06",
+                    "sources": ["https://example.org", "https://example.org/code"], "risks": [{"key": "host_network", "label": "Host Networking"}],
+                    "versions": {
                     "1.0.0": {"supported": true, "human_version": "3.0_1.0.0", "schema": {"groups": [], "questions": []}},
-                    "1.1.0": {"supported": ${params[0].jsonPrimitive.content != "futuro"}, "human_version": "3.1_1.1.0", "schema": $QUESTIONS}}}""",
+                    "1.1.0": {"app_metadata": {"changelog_url": "https://example.org/news", "run_as_context": [{"uid": 0, "gid": 0}]}, "supported": ${params[0].jsonPrimitive.content != "futuro"}, "human_version": "3.1_1.1.0", "schema": $QUESTIONS}}}""",
             )
             "app.create" -> {
                 val app = params[0].jsonObject

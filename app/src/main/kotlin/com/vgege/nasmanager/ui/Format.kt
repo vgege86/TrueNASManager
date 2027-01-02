@@ -60,6 +60,8 @@ fun temperature(celsius: Double): String =
 fun date(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Texts.locale).format(Date(millis))
 
+fun day(millis: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM, Texts.locale).format(Date(millis))
+
 /** Only the day, the time or both, as short as they can be. */
 fun shortDate(context: Context, millis: Long, day: Boolean, time: Boolean): String {
     val fields = (if (day) "dMMM" else "") + if (!time) "" else if (AndroidDateFormat.is24HourFormat(context)) "Hmm" else "hmma"

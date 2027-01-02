@@ -8,6 +8,8 @@ import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
 import com.vgege.nasmanager.core.api.AppStats
 import com.vgege.nasmanager.core.api.BackupKind
+import com.vgege.nasmanager.core.api.CatalogApp
+import com.vgege.nasmanager.core.api.CatalogDetails
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Dependents
 import com.vgege.nasmanager.core.api.DiskStatus
@@ -215,6 +217,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
     }
 
     fun upgradeSummary(app: String): Flow<Section<UpgradeSummary>> = once { upgradeSummary(app) }
+
+    fun catalogDetails(app: CatalogApp): Flow<Section<CatalogDetails>> = once { catalogDetails(app) }
 
     fun rollbackVersions(app: String): Flow<Section<List<String>>> = once { rollbackVersions(app) }
 

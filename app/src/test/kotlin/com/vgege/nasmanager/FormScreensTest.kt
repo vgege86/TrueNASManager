@@ -40,6 +40,7 @@ import com.vgege.nasmanager.ui.ServiceScreen
 import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.summary
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -243,7 +244,7 @@ class FormScreensTest {
     fun theCatalogIsSearched() {
         val catalog = runBlocking { api.catalog() }
         val chosen = mutableListOf<String>()
-        show { CatalogScreen(Section(catalog), emptySet(), readOnly = false, { chosen += it.name }, { chosen += "compose" }) }
+        show { CatalogScreen(Section(catalog), emptySet(), readOnly = false, { chosen += it.name }, { chosen += "compose" }, false, {}, { flowOf(Section()) }, {}) }
         reach("Jellyfin")
         reach("Buscar")
         compose.onNode(hasSetTextAction()).performTextReplacement("publicidad")

@@ -133,8 +133,8 @@
     <string name="numbers_of_truenas">Ahora tienes la %1$s. Son los números que usa TrueNAS para sus paquetes, distintos de los de la propia app.</string>
     <string name="sorted_by_x">Orden: %1$s</string>
     <string name="free_up_space">Liberar espacio</string>
-    <string name="show_the_icon_of_each_app">¿Mostrar el icono de cada app?</string>
-    <string name="icons_hint">No están en tu NAS: el móvil los descargaría de internet, de la web de TrueNAS, que así podría saber qué apps tienes. Puedes cambiarlo en los ajustes.</string>
+    <string name="show_the_icon_of_each_app">¿Mostrar los iconos de las apps?</string>
+    <string name="icons_hint">No están en tu NAS: el móvil los descargaría de internet, de la web de TrueNAS, que así podría saber qué apps tienes o miras. Lo mismo con las capturas del catálogo. Puedes cambiarlo en los ajustes.</string>
     <string name="show_them">Mostrarlos</string>
     <string name="no_thanks">No, gracias</string>
     <string name="go_back_to_an_earlier_version">Volver a una versión anterior</string>
@@ -250,6 +250,25 @@
     <string name="after_that_time_the_nas_deletes">Pasado ese tiempo, el NAS los borra solo.</string>
 
     <!-- ui/CatalogScreen.kt -->
+    <string name="details">Detalles</string>
+    <string name="download_its_screenshots">Ver sus capturas (se descargan de internet)</string>
+    <string name="screenshot_x">Captura %1$s</string>
+    <string name="what_it_may_ask_for">Permisos especiales</string>
+    <string name="what_it_may_ask_for_hint">Algunos dependen de cómo la configures. Cuantos más tenga, más conviene fiarse de ella.</string>
+    <string name="risk_root">Funciona como root dentro de su contenedor</string>
+    <string name="risk_host_network">Usar directamente la red del NAS</string>
+    <string name="risk_docker_access">Controlar Docker, y con ello las demás apps</string>
+    <string name="risk_host_capabilities">Permisos ampliados sobre el sistema</string>
+    <string name="risk_mdns">Anunciarse en la red local</string>
+    <string name="risk_security_profiles">Sin algunas protecciones de seguridad</string>
+    <string name="risk_privileged">Modo privilegiado: acceso casi total al NAS</string>
+    <string name="risk_truenas_api_access">Usar una clave API de TrueNAS</string>
+    <string name="risk_host_pid">Ver los procesos del NAS</string>
+    <string name="risk_host_ipc">Compartir memoria con los procesos del NAS</string>
+    <string name="updated_on">Actualizada</string>
+    <string name="tags">Etiquetas</string>
+    <string name="its_website">Su web</string>
+    <string name="what_is_new_in_it">Novedades</string>
     <string name="all_categories">Todas las categorías</string>
     <string name="category">Categoría</string>
     <string name="no_app_matches">Ninguna app coincide</string>
@@ -899,7 +918,7 @@
     <string name="colours_of_the_phone">Colores del móvil</string>
     <string name="colours_of_the_phone_hint">Los que Android saca del fondo de pantalla, en lugar de los de la app. Los que indican si algo va bien o mal no cambian.</string>
     <string name="icons_of_the_apps">Iconos de las apps</string>
-    <string name="icons_of_the_apps_hint">Se descargan de internet, de la web de TrueNAS, porque no están en tu NAS.</string>
+    <string name="icons_of_the_apps_hint">Y las capturas del catálogo. Se descargan de internet, de la web de TrueNAS, porque no están en tu NAS.</string>
     <string name="settings_of_the_app">Ajustes de la app</string>
     <string name="language">Idioma</string>
     <string name="language_hint">Lo que escriben TrueNAS y sus apps está casi siempre en inglés, elijas lo que elijas.</string>

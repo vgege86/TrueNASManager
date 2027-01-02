@@ -1,4 +1,5 @@
 * Apps: usage, sorting, search and icons; go back to an earlier version and delete unused images
+* Catalog with icons and the details of each app: screenshots, permissions and links
 * Notification if an app stops because of an error
 * Datasets by levels or as a tree
 * Compact dashboard, and choose its cards

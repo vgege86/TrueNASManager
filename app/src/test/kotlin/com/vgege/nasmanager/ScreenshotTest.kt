@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -37,6 +38,7 @@ import com.vgege.nasmanager.core.api.AppContainer
 import com.vgege.nasmanager.core.api.AppStats
 import com.vgege.nasmanager.core.api.AppWorkloads
 import com.vgege.nasmanager.core.api.CatalogApp
+import com.vgege.nasmanager.core.api.CatalogDetails
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
@@ -313,8 +315,27 @@ class ScreenshotTest {
     @Test
     fun iconsAreMadeSmallAndWhatIsNotAPictureIsLeftOut() {
         val big = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
-        assertEquals(256, AppIcons.decode(big.toByteArray())!!.width)
-        assertEquals(null, AppIcons.decode("<svg/>".encodeToByteArray()))
+        assertEquals(256, AppIcons.decode(big.toByteArray(), AppIcons.ICON)!!.width)
+        assertEquals(null, AppIcons.decode("<html>No</html>".encodeToByteArray(), AppIcons.ICON))
+    }
+
+    @Test
+    fun whatIsDrawnInBlackIsTold() {
+        fun tone(color: String, side: Int) =
+            AppIcons.tone(AppIcons.decode("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect width='$side' height='$side' fill='$color'/></svg>".encodeToByteArray(), AppIcons.ICON)!!)
+        assertTrue(tone("#000000", 10)!! < 0.08f)
+        assertTrue(tone("#ffffff", 10)!! > 0.8f)
+        assertEquals("it has its own background", null, tone("#000000", 20))
+    }
+
+    @Test
+    fun drawingsFillTheirPicture() {
+        // With its size and nothing else, with its area, and with both.
+        listOf("width='20' height='20'", "viewBox='0 0 20 20'", "width='20' height='20' viewBox='0 0 20 20'").forEach { size ->
+            val svg = "<svg xmlns='http://www.w3.org/2000/svg' $size><rect width='20' height='20' fill='#ff0000'/></svg>"
+            val picture = AppIcons.decode(svg.encodeToByteArray(), AppIcons.ICON)!!
+            assertEquals(size, android.graphics.Color.RED, picture.getPixel(155, 155))
+        }
     }
 
     @Test
@@ -372,17 +393,48 @@ class ScreenshotTest {
         shoot("install") { FormScreen(draft, { _, _ -> Section() }, {}, {}) }
     }
 
-    @Test
-    fun catalog() = shoot("catalog") {
-        CatalogScreen(
-            Section(
-                listOf(
-                    CatalogApp("jellyfin", "Jellyfin", "Vídeo y música en casa.", "community", listOf("media"), installed = true, version = "10.9.12"),
-                    CatalogApp("nextcloud", "Nextcloud", "Ficheros, calendario y contactos.", categories = listOf("productivity"), version = "32.0"),
-                ),
+    @Composable
+    private fun Catalog(icons: Boolean? = true, installing: MutableList<String> = mutableListOf()) = CatalogScreen(
+        Section(
+            listOf(
+                CatalogApp("jellyfin", "Jellyfin", "Vídeo y música en casa.", "community", listOf("media"), installed = true, version = "10.9.12"),
+                CatalogApp("nextcloud", "Nextcloud", "Ficheros, calendario y contactos.", categories = listOf("productivity"), version = "32.0"),
             ),
-            setOf("catalog:stable/nextcloud"), false, {}, {},
-        )
+        ),
+        setOf("catalog:stable/nextcloud"), false, { installing += it.name }, {}, icons, { done += "icons $it" },
+        {
+            flowOf(
+                Section(
+                    CatalogDetails(
+                        "<p>Tu cine en casa.</p>", listOf("https://127.0.0.1:1/a.png"), listOf("películas", "series"), mapOf("host_network" to "Host Networking", "new" to "Something New"),
+                        true, "https://jellyfin.org/", "https://jellyfin.org/news", listOf("https://github.com/jellyfin"), 1_767_200_000_000,
+                    ),
+                ),
+            )
+        },
+        { done += it },
+    )
+
+    @Test
+    fun catalog() = shoot("catalog") { Catalog() }
+
+    @Test
+    fun whatAnAppOfTheCatalogIs() {
+        val installing = mutableListOf<String>()
+        shoot("catalog-pregunta") { Catalog(icons = false, installing) }
+        compose.onNodeWithText("Vídeo y música en casa.").performClick()
+        compose.onNodeWithText("Tu cine en casa.").assertExists()
+        // Nothing is downloaded without asking for it.
+        compose.onNodeWithText("Ver sus capturas", substring = true).assertExists()
+        compose.onNodeWithText("• Usar directamente la red del NAS").assertExists()
+        compose.onNodeWithText("• Something New").assertExists()
+        save("catalog-detalles")
+        compose.onNodeWithText("Su web").performScrollTo().performClick()
+        compose.onNodeWithText("Instalar").performScrollTo().performClick()
+        assertEquals(listOf("https://jellyfin.org/"), done)
+        assertEquals(listOf("jellyfin"), installing)
+        compose.onNodeWithContentDescription("Volver").performClick()
+        compose.onNodeWithText("Nextcloud").assertExists()
     }
 
     @Test

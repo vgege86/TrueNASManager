@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -295,8 +297,8 @@ fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any
 
 /** One under another, or side by side where there is room, as in a tablet. */
 @Composable
-fun CardGrid(least: Dp = 340.dp, content: LazyStaggeredGridScope.() -> Unit) = LazyVerticalStaggeredGrid(
-    StaggeredGridCells.Adaptive(least), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+fun CardGrid(least: Dp = 340.dp, state: LazyStaggeredGridState = rememberLazyStaggeredGridState(), content: LazyStaggeredGridScope.() -> Unit) = LazyVerticalStaggeredGrid(
+    StaggeredGridCells.Adaptive(least), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(16.dp),
     verticalItemSpacing = 12.dp, horizontalArrangement = Arrangement.spacedBy(12.dp), content = content,
 )
 

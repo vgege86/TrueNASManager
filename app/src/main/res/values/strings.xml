@@ -135,8 +135,8 @@
     <string name="numbers_of_truenas">You now have %1$s. These are the numbers TrueNAS gives to its packages, other than those of the app itself.</string>
     <string name="sorted_by_x">Sort: %1$s</string>
     <string name="free_up_space">Free up space</string>
-    <string name="show_the_icon_of_each_app">Show the icon of each app?</string>
-    <string name="icons_hint">They are not in your NAS: the phone would download them from the internet, from the TrueNAS site, which could then tell which apps you have. You can change it in the settings.</string>
+    <string name="show_the_icon_of_each_app">Show the icons of the apps?</string>
+    <string name="icons_hint">They are not in your NAS: the phone would download them from the internet, from the TrueNAS site, which could then tell which apps you have or look at. The same goes for the screenshots of the catalog. You can change it in the settings.</string>
     <string name="show_them">Show them</string>
     <string name="no_thanks">No, thanks</string>
     <string name="go_back_to_an_earlier_version">Go back to an earlier version</string>
@@ -252,6 +252,25 @@
     <string name="after_that_time_the_nas_deletes">After that time, the NAS deletes them by itself.</string>
 
     <!-- ui/CatalogScreen.kt -->
+    <string name="details">Details</string>
+    <string name="download_its_screenshots">See its screenshots (downloaded from the internet)</string>
+    <string name="screenshot_x">Screenshot %1$s</string>
+    <string name="what_it_may_ask_for">Special permissions</string>
+    <string name="what_it_may_ask_for_hint">Some depend on how you configure it. The more it has, the more you should trust it.</string>
+    <string name="risk_root">It runs as root inside its container</string>
+    <string name="risk_host_network">Use the network of the NAS directly</string>
+    <string name="risk_docker_access">Control Docker, and with it the other apps</string>
+    <string name="risk_host_capabilities">Extended permissions over the system</string>
+    <string name="risk_mdns">Announce itself on the local network</string>
+    <string name="risk_security_profiles">Without some of the security protections</string>
+    <string name="risk_privileged">Privileged mode: almost full access to the NAS</string>
+    <string name="risk_truenas_api_access">Use a TrueNAS API key</string>
+    <string name="risk_host_pid">See the processes of the NAS</string>
+    <string name="risk_host_ipc">Share memory with the processes of the NAS</string>
+    <string name="updated_on">Updated</string>
+    <string name="tags">Tags</string>
+    <string name="its_website">Its website</string>
+    <string name="what_is_new_in_it">What is new</string>
     <string name="all_categories">All categories</string>
     <string name="category">Category</string>
     <string name="no_app_matches">No app matches</string>
@@ -901,7 +920,7 @@
     <string name="colours_of_the_phone">Colours of the phone</string>
     <string name="colours_of_the_phone_hint">Those Android takes from the wallpaper, instead of those of the app. The ones that tell whether something is right or wrong do not change.</string>
     <string name="icons_of_the_apps">Icons of the apps</string>
-    <string name="icons_of_the_apps_hint">They are downloaded from the internet, from the TrueNAS site, as they are not in your NAS.</string>
+    <string name="icons_of_the_apps_hint">And the screenshots of the catalog. They are downloaded from the internet, from the TrueNAS site, as they are not in your NAS.</string>
     <string name="settings_of_the_app">App settings</string>
     <string name="language">Language</string>
     <string name="language_hint">What TrueNAS and its apps write is mostly in English, whatever you choose.</string>

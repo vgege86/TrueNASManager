@@ -408,6 +408,7 @@ private fun WorkloadsTab(
                 catalog, busy, readOnly,
                 onInstall = { app -> model.prepare(catalogKey(app)) { installDraft(app) } },
                 onCompose = { model.openForm(composeDraft()) },
+                app.appIcons, { on -> onSettings { it.copy(appIcons = on) } }, model::catalogDetails, onOpenUrl,
             )
         } else if (section == Workloads.Machines) {
             val virtualMachines by model.virtualMachines.collectAsStateWithLifecycle()

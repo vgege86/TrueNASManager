@@ -194,11 +194,15 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
         rpc.call("app.available", JsonArray(emptyList()), select(CATALOG_FIELDS), timeoutMillis = SLOW),
     ).sortedBy { it.title.lowercase() }
 
+    private suspend fun catalogEntry(app: CatalogApp) = rpc.call(
+        "catalog.get_app_details", JsonPrimitive(app.name), buildJsonObject { put("train", app.train) }, timeoutMillis = SLOW,
+    ).jsonObject
+
+    suspend fun catalogDetails(app: CatalogApp): CatalogDetails = catalogDetails(catalogEntry(app))
+
     /** What has to be filled in to install the latest version of an app. */
     suspend fun appForm(app: CatalogApp): AppForm {
-        val details = rpc.call(
-            "catalog.get_app_details", JsonPrimitive(app.name), buildJsonObject { put("train", app.train) }, timeoutMillis = SLOW,
-        ).jsonObject
+        val details = catalogEntry(app)
         val versions = details.child("versions").orEmpty().mapNotNull { (key, value) -> (value as? JsonObject)?.let { key to it } }
         // The latest one may need a newer TrueNAS than this.
         val (version, chosen) = versions.firstOrNull { (key, _) -> key == details.text("latest_version") } ?: versions.firstOrNull()
@@ -919,7 +923,7 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
         private const val APP_STATS_SECONDS = 5
         private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
         private val CATALOG_FIELDS = listOf(
-            "name", "title", "description", "train", "categories", "installed", "recommended", "home", "latest_app_version", "healthy",
+            "name", "title", "description", "train", "categories", "installed", "recommended", "home", "latest_app_version", "healthy", "icon_url",
         )
         private val JOB_FIELDS = listOf(
             "id", "method", "description", "state", "progress", "error", "abortable", "transient",

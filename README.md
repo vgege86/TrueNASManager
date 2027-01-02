@@ -13,7 +13,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
 - Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
-  catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
+  catálogo de TrueNAS, viendo antes su descripción, sus capturas y los permisos que pide, o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
   las que elijas, y volver a una versión anterior. Buscar entre las instaladas, ver lo que gasta cada una (CPU, memoria,
   disco y red) y ordenarlas por ello. Borrar las imágenes de Docker que ya no se usan.
 - Máquinas virtuales y contenedores Linux: crear, cambiar y borrar; añadir y quitar discos, CD, red, pantalla y carpetas
