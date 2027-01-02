@@ -512,6 +512,9 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                     add("keystatus")
                     add("keyformat")
                     add("encryptionroot")
+                    add("usedbydataset")
+                    add("usedbysnapshots")
+                    add("usedbychildren")
                 }
             }
         }
@@ -531,6 +534,9 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                 keyFormat = dataset.child("key_format")?.text("value")?.uppercase()?.takeIf { dataset.text("encrypted") == "true" },
                 locked = dataset.text("locked") == "true",
                 ownKey = dataset.text("encryption_root") == dataset.text("id"),
+                byFiles = dataset.parsedLong("usedbydataset"),
+                bySnapshots = dataset.parsedLong("usedbysnapshots"),
+                byInside = dataset.parsedLong("usedbychildren"),
             )
             (dataset["children"] as? JsonArray)?.forEach(::visit)
         }

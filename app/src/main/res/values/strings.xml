@@ -366,6 +366,9 @@
     <string name="x_has_been_expanded">%1$s has been expanded</string>
 
     <!-- ui/DiskScreen.kt -->
+    <string name="from_now_on_the_app_writes">From today the app keeps these figures to tell you whether they rise.</string>
+    <string name="since_x_it_has_got_worse">Since %1$s it has got worse: %2$s. Keep an up-to-date backup and get a replacement ready.</string>
+    <string name="no_worse_since_x">No worse since %1$s.</string>
     <string name="model">Model</string>
     <string name="serial_number">Serial number</string>
     <string name="size">Size</string>
@@ -400,7 +403,13 @@
     <string name="all_well">All well</string>
     <string name="x_of_x_apps_running">%1$s of %2$s apps running</string>
 
+    <!-- watch/Findings.kt -->
+    <string name="the_disk_x_is_too_hot">The disk %1$s is too hot: %2$s</string>
+    <string name="the_disk_x_is_getting_worse">The disk %1$s is getting worse: %2$s</string>
+
     <!-- ui/DatasetsScreen.kt -->
+    <string name="its_files">Its files</string>
+    <string name="the_datasets_inside">The datasets inside</string>
     <string name="dataset_locked">Locked</string>
     <string name="lock_dataset_x">Lock %1$s</string>
     <string name="encrypted">encrypted</string>
@@ -503,6 +512,11 @@
     <string name="use_this_one">Use this one</string>
 
     <!-- ui/FilesScreen.kt -->
+    <string name="recovered_in_x">Recovered in %1$s</string>
+    <string name="recover">Put back where it was</string>
+    <string name="what_takes_up_space">What takes up space</string>
+    <string name="this_is_how_it_was">This is a snapshot: the files as they were. Putting one back does not overwrite the one there is now.</string>
+    <string name="adding_it_up">Adding up what each folder takes up. With many files it may take minutes…</string>
     <string name="viewing_files_needs_ssh_access_the">Viewing files needs SSH access, the same one as the console.</string>
     <string name="it_could_not_be_done">It could not be done</string>
     <string name="hidden">Hidden</string>
@@ -610,6 +624,10 @@
     <string name="error">Error</string>
 
     <!-- ui/MoreScreens.kt -->
+    <string name="by_date">By date</string>
+    <string name="by_size">By size</string>
+    <string name="see_its_files">See its files</string>
+    <string name="what_each_one_frees">It is what deleting only that snapshot frees. What several share is not freed until all of them are deleted.</string>
     <string name="install_an_app">Install an app</string>
     <string name="change_an_app">Change an app</string>
     <string name="update_an_app">Update an app</string>
@@ -812,6 +830,7 @@
     <string name="accept_this_certificate">Accept this certificate</string>
 
     <!-- ui/Screens.kt -->
+    <string name="look_each_day_at_the_health">Look each day at the health of the disks over SSH, and tell if it gets worse</string>
     <string name="mains">Power</string>
     <string name="ups">UPS</string>
     <string name="on_battery">On battery: no power</string>
@@ -882,7 +901,7 @@
     <string name="alert">Alert</string>
     <string name="emergency">Emergency</string>
     <string name="alert_me_on_the_phone">Alert me on the phone</string>
-    <string name="of_new_alerts_that_are_more">Of new alerts that are more than information, of apps that stop because of an error, and of the NAS not responding while you are on the network you use it from. It checks about every 15 minutes; less often with the phone idle.</string>
+    <string name="of_new_alerts_that_are_more">Of new alerts that are more than information, of apps that stop because of an error, of disks that are too hot, of pools that will be full within a month, of backups that have not run for days, and of the NAS not responding while you are on the network you use it from. It checks about every 15 minutes; less often with the phone idle.</string>
     <string name="there_are_no_alerts_all_in">There are no alerts. All in order.</string>
     <string name="restore_recuperar">Restore</string>
 
@@ -1025,6 +1044,10 @@
     <string name="the_nas_is_not_responding">The NAS is not responding</string>
 
     <!-- ui/SettingsScreen.kt -->
+    <string name="quiet_hours">Quiet hours</string>
+    <string name="quiet_hours_hint">Only what is serious comes through, such as a faulted pool or a disk that is too hot. The rest waits until they end.</string>
+    <string name="from_hour">From</string>
+    <string name="to_hour">To</string>
     <string name="colours_of_the_phone">Colours of the phone</string>
     <string name="colours_of_the_phone_hint">Those Android takes from the wallpaper, instead of those of the app. The ones that tell whether something is right or wrong do not change.</string>
     <string name="icons_of_the_apps">Icons of the apps</string>
@@ -1420,6 +1443,14 @@
     <plurals name="apps_can_be_updated">
         <item quantity="one">%1$s app can be updated: %2$s</item>
         <item quantity="other">%1$s apps can be updated: %2$s</item>
+    </plurals>
+    <plurals name="the_backup_x_has_not_run">
+        <item quantity="one">The backup “%1$s” has not run for %2$s day</item>
+        <item quantity="other">The backup “%1$s” has not run for %2$s days</item>
+    </plurals>
+    <plurals name="x_will_be_full_in">
+        <item quantity="one">At this rate, %1$s will be full in %2$s day</item>
+        <item quantity="other">At this rate, %1$s will be full in %2$s days</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app updated</item>

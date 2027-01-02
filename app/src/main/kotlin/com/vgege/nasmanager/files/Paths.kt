@@ -11,7 +11,20 @@ const val ROOT = "/mnt"
 fun parent(folder: String) = if (folder == ROOT) null else folder.substringBeforeLast('/')
 
 /** Next to the pools there is only the system disk, which is no place for files. */
-fun writable(folder: String) = folder.startsWith("$ROOT/")
+fun writable(folder: String) = folder.startsWith("$ROOT/") && !inSnapshot(folder)
+
+private const val SNAPSHOTS = "/.zfs/snapshot"
+
+/** Nothing can be changed there. */
+fun inSnapshot(path: String) = path.endsWith("/.zfs") || "$SNAPSHOTS/" in "$path/"
+
+fun snapshotFolder(dataset: String, snapshot: String) = "$dataset$SNAPSHOTS/$snapshot"
+
+/** Where what there is in a snapshot was, or null outside of one. */
+fun original(path: String): String? {
+    val (dataset, inside) = path.split("$SNAPSHOTS/", limit = 2).takeIf { it.size == 2 } ?: return null
+    return dataset + inside.substringAfter('/', "").let { if (it.isEmpty()) "" else "/$it" }
+}
 
 fun validName(name: String) = name.isNotBlank() && '/' !in name && '\u0000' !in name && name != "." && name != ".." && name.encodeToByteArray().size <= 255
 

@@ -234,23 +234,46 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
         }
     }
 
+    /** Takes what is chosen in the [folder] of a snapshot back to where it was, next to what there is now with the same name. */
+    fun recover(server: Server, files: List<NasFile>, folder: String) {
+        val target = original(folder) ?: return
+        if (server.readOnly || copying) return
+        transfer(server, FileTransfer(server.id, files.first().name, TransferKind.Copy)) { nas, progress ->
+            // It may have been deleted with the folder it was in.
+            generateSequence(target, ::parent).takeWhile { it != ROOT }.toList().reversed().forEach { path ->
+                if (nas.list(path.substringBeforeLast('/')).none { it.path == path }) nas.createFolder(path)
+            }
+            copyAll(nas, files, target, progress)
+            tr(R.string.recovered_in_x, target)
+        }
+    }
+
+    private fun copyAll(nas: SshFiles, chosen: List<NasFile>, folder: String, progress: (Long) -> Unit, move: Boolean = false) {
+        chosen.forEachIndexed { index, file ->
+            val label = if (chosen.size > 1) tr(R.string.x_x_of_x, file.name, index + 1, chosen.size) else file.name
+            _transfer.update { it?.copy(name = label, done = 0, total = null) }
+            val target = "$folder/" + freeName(file.name, nas.list(folder).map { it.name }.toSet())
+            val step = { done: Long, total: Long? ->
+                progress(done)
+                _transfer.update { it?.copy(total = total) }
+            }
+            if (move) nas.move(file, target, step) else nas.copy(file, target, progress = step)
+        }
+        if (chosen.size > 1) _transfer.update { it?.copy(name = trn(R.plurals.items, chosen.size, chosen.size)) }
+    }
+
+    /** What each folder takes up, by its name. It may take minutes, so that it has its own connection. */
+    suspend fun sizes(server: Server, folder: String): Map<String, Long> = withContext(Dispatchers.IO) {
+        connect(server).use { files -> files.sizes(folder) { ensureActive() } }
+    }
+
     /** Leaves in [folder] what was being carried. */
     fun place(server: Server, folder: String) {
         val (_, moved, move) = _carried.value?.takeIf { it.serverId == server.id && fits(it, folder) } ?: return
         if (server.readOnly || copying) return
         _carried.value = null
         transfer(server, FileTransfer(server.id, moved.first().name, if (move) TransferKind.Move else TransferKind.Copy)) { files, progress ->
-            moved.forEachIndexed { index, file ->
-                val label = if (moved.size > 1) tr(R.string.x_x_of_x, file.name, index + 1, moved.size) else file.name
-                _transfer.update { it?.copy(name = label, done = 0, total = null) }
-                val target = "$folder/" + freeName(file.name, files.list(folder).map { it.name }.toSet())
-                val step = { done: Long, total: Long? ->
-                    progress(done)
-                    _transfer.update { it?.copy(total = total) }
-                }
-                if (move) files.move(file, target, step) else files.copy(file, target, progress = step)
-            }
-            if (moved.size > 1) _transfer.update { it?.copy(name = trn(R.plurals.items, moved.size, moved.size)) }
+            copyAll(files, moved, folder, progress, move)
             tr(if (move) R.string.moved_to_x else R.string.copied_to_x, folder)
         }
     }

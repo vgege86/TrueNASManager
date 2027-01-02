@@ -5,11 +5,16 @@ import androidx.test.core.app.ApplicationProvider
 import com.vgege.nasmanager.data.Forecast
 import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SmartDay
+import com.vgege.nasmanager.data.SmartStore
 import com.vgege.nasmanager.data.Usage
 import com.vgege.nasmanager.data.UsageStore
 import com.vgege.nasmanager.data.by
 import com.vgege.nasmanager.data.forecast
+import com.vgege.nasmanager.data.growth
+import com.vgege.nasmanager.watch.describe
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +56,29 @@ class ForecastTest {
         assertEquals(90, store.of("a")["tank"]!!.size)
         store.keepOnly(setOf("b"))
         assertTrue(store.of("a").isEmpty())
+    }
+
+    @Test
+    fun aDiskIsComparedWithItself() {
+        val store = SmartStore(ApplicationProvider.getApplicationContext<Context>())
+        store.add("a", "WD-1", SmartDay(100, 5, 0, 0, null))
+        assertNull("nothing to compare with", growth(store.of("a").getValue("WD-1")))
+        store.add("a", "WD-1", SmartDay(110, 5, 0, 0, 2))
+        assertEquals(false, growth(store.of("a").getValue("WD-1"))!!.worse)
+        store.add("a", "WD-1", SmartDay(120, 8, 0, 0, 2))
+        val worse = growth(store.of("a").getValue("WD-1"))!!
+        assertEquals(listOf(100L, 3L, 0L), listOf(worse.since, worse.reallocated, worse.cableErrors))
+        assertEquals("Sectores dañados ya sustituidos +3".lowercase(), describe(worse).lowercase())
+        // What was wrong long ago, and has not gone further, is no news.
+        store.add("a", "WD-1", SmartDay(145, 8, 0, 0, 2))
+        assertEquals(false, growth(store.of("a").getValue("WD-1").filter { it.day >= 120 })!!.worse)
+        store.add("a", "", SmartDay(1))
+        assertEquals(setOf("WD-1"), store.of("a").keys)
+        assertTrue(store.claim("a", 145))
+        assertEquals("once a day", false, store.claim("a", 145))
+        store.keepOnly(setOf("b"))
+        assertTrue(store.of("a").isEmpty())
+        assertTrue(store.claim("a", 145))
     }
 
     @Test

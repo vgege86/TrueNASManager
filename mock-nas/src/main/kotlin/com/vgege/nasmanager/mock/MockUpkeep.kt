@@ -113,6 +113,8 @@ internal class MockUpkeep(private val release: Release, private val workloads: M
             "available": {"parsed": ${entry.available}, "rawvalue": "${entry.available}", "value": "x"},
             ${if (entry.volume) "" else """"quota": {"parsed": ${entry.quota}, "rawvalue": "${entry.quota ?: 0}", "value": null, "source": "LOCAL"},"""}
             "compression": {"parsed": "x", "rawvalue": "x", "value": "$compression", "source": "${if (entry.compression == null) "INHERITED" else "LOCAL"}"},
+            "usedbydataset": {"parsed": ${entry.used - 300_000_000 - children.sumOf { it.used }}}, "usedbysnapshots": {"parsed": 300000000},
+            "usedbychildren": {"parsed": ${children.sumOf { it.used }}},
             "children": ${children.joinToString(",", "[", "]", transform = ::tree)}}"""
     }
 

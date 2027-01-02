@@ -3,15 +3,20 @@ package com.vgege.nasmanager.widget
 import android.content.Context
 import androidx.core.content.edit
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
+import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.connect
 import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.ui.plainText
+import com.vgege.nasmanager.watch.Finding
 import com.vgege.nasmanager.watch.Watched
+import com.vgege.nasmanager.watch.hotDisks
+import com.vgege.nasmanager.watch.overdueBackups
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -41,7 +46,13 @@ data class WidgetData(
     val failure: String? = null,
     /** Or null if they have not been asked for, or may not be seen. */
     val apps: List<AppSummary>? = null,
+    /** Which of the [warnings] cannot wait. */
+    val critical: Set<String> = emptySet(),
+    val disks: List<DiskName> = emptyList(),
 )
+
+@Serializable
+data class DiskName(val name: String, val serial: String)
 
 /** What each widget is of, and what is known of each NAS without opening the app. */
 class WidgetStore(context: Context) {
@@ -79,8 +90,9 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
     var rpc: RpcClient? = null
     return try {
         withTimeout(30_000) {
-            val client = server.connect().second
+            val (route, client) = server.connect()
             rpc = client
+            Routes.reached(server, route)
             val api = TrueNasApi(client, readOnly = true)
             api.login(server.username, server.apiKey)
             val alerts = api.alerts().filter { !it.dismissed }
@@ -90,6 +102,17 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
             } catch (_: RpcException) {
                 null
             }
+            suspend fun <T> allowed(ask: suspend () -> T): T? = try {
+                if (apps || server.notify) ask() else null
+            } catch (_: RpcException) {
+                null
+            }
+            val disks = allowed { api.disks() }
+            // A restricted key may see only some kinds.
+            val backups = BackupKind.entries.mapNotNull { kind -> allowed { api.backupTasks(kind) } }.ifEmpty { null }?.flatten()
+            fun before(finding: Finding) = last.warnings.filterKeys { Finding.of(it) == finding }
+            val hot = disks?.let { hotDisks(it, last.warnings.keys) } ?: before(Finding.Hot)
+            val now = System.currentTimeMillis()
             WidgetData(
                 pools = api.pools().map { status ->
                     PoolSummary(status.pool.name, status.pool.healthy, status.space?.fraction, status.space?.available, status.space?.used)
@@ -97,8 +120,11 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
                 alerts = alerts.map { plainText(it.message) },
                 warnings = alerts.filter { it.severity >= 2 }.associate { it.uuid to plainText(it.message) } +
                     // Not knowing now does not mean that it is over.
-                    (programs?.filter { it.crashed }?.associate { APP + it.name to tr(R.string.x_has_stopped_by_itself, it.title) } ?: last.warnings.filterKeys { it.startsWith(APP) }),
-                at = System.currentTimeMillis(),
+                    (programs?.filter { it.crashed }?.associate { APP + it.name to tr(R.string.x_has_stopped_by_itself, it.title) } ?: last.warnings.filterKeys { it.startsWith(APP) }) +
+                    hot + (backups?.let { overdueBackups(it, now) } ?: before(Finding.Backup)) + before(Finding.Full) + before(Finding.Smart),
+                critical = alerts.filter { it.isCritical }.map { it.uuid }.toSet() + hot.keys,
+                disks = disks?.map { DiskName(it.disk.name, it.disk.serial) } ?: last.disks,
+                at = now,
                 apps = programs?.map { AppSummary(it.title, it.state, it.upgradeAvailable) },
             )
         }

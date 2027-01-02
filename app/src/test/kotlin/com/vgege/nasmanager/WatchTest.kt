@@ -4,14 +4,24 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.vgege.nasmanager.core.api.Disk
+import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.data.Quiet
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SmartDay
+import com.vgege.nasmanager.data.SmartStore
+import com.vgege.nasmanager.data.UsageStore
 import com.vgege.nasmanager.watch.Notices
 import com.vgege.nasmanager.watch.PATIENCE_MILLIS
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.watch.Watched
+import com.vgege.nasmanager.watch.hotDisks
 import com.vgege.nasmanager.watch.look
+import com.vgege.nasmanager.watch.withHistory
 import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.AppSummary
+import com.vgege.nasmanager.widget.DiskName
+import com.vgege.nasmanager.widget.PoolSummary
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
 import org.junit.Assert.assertEquals
@@ -63,6 +73,53 @@ class WatchTest {
     fun aNasNeverReachedIsNotMissed() {
         val never = Watched().look(null, home, 1)
         assertFalse(never.next.look(null, home, PATIENCE_MILLIS * 3).silent)
+    }
+
+    @Test
+    fun atNightOnlyWhatIsSeriousIsTold() {
+        val known = Watched().look(setOf("a"), home, 1).next
+        val night = known.look(setOf("a", "b", "c"), home, 2, quiet = true, critical = setOf("c"))
+        assertEquals(setOf("c"), night.fresh)
+        assertEquals("the rest in the morning", setOf("b"), night.next.look(setOf("a", "b", "c"), home, 3).fresh)
+        val failing = night.next.look(null, home, 1_000, quiet = true).next.look(null, home, 1_000 + PATIENCE_MILLIS, quiet = true)
+        assertFalse(failing.silent)
+        assertTrue(failing.next.look(null, home, 1_001 + PATIENCE_MILLIS).silent)
+        assertEquals(listOf(true, true, false, false), listOf(23, 7, 8, 22).map { Quiet(23, 8).covers(it) })
+        assertEquals(listOf(true, false), listOf(14, 16).map { Quiet(14, 16).covers(it) })
+        assertFalse(Quiet(8, 8).covers(8))
+    }
+
+    @Test
+    fun whatTheAppFindsIsToldTheFirstTime() {
+        assertEquals(setOf("full:tank"), Watched().look(setOf("a", "full:tank"), home, 1).fresh)
+    }
+
+    @Test
+    fun aDiskTooHotHasToCoolDown() {
+        fun hot(celsius: Double?, type: String = "HDD", last: Set<String> = emptySet()) = hotDisks(listOf(DiskStatus(Disk(name = "sda", type = type), celsius)), last).values.toList()
+        assertEquals(listOf("El disco sda está demasiado caliente: 56 °C"), hot(56.0))
+        assertEquals(emptyList<String>(), hot(54.0))
+        assertEquals(1, hot(54.0, last = setOf("disk:sda")).size)
+        assertEquals(emptyList<String>(), hot(51.0, last = setOf("disk:sda")))
+        assertEquals(emptyList<String>(), hot(70.0, "SSD"))
+        assertEquals(emptyList<String>(), hot(null))
+    }
+
+    @Test
+    fun whatHasBeenWrittenDownCounts() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val (usage, smart) = UsageStore(context) to SmartStore(context)
+        val today = UsageStore.today()
+        (0L..20).forEach { usage.add("w", mapOf("tank" to 1_000 + it * 10), day = today - 20 + it) }
+        smart.add("w", "WD-1", SmartDay(today - 5, pending = 0))
+        smart.add("w", "WD-1", SmartDay(today, pending = 2))
+        val data = WidgetData(pools = listOf(PoolSummary("tank", true, null, 200, 1_200)), disks = listOf(DiskName("sda", "WD-1")), warnings = mapOf("a" to "Otra"))
+        val found = data.withHistory("w", usage, smart).warnings
+        assertEquals(setOf("a", "full:tank", "smart:sda"), found.keys)
+        assertEquals("A este ritmo, tank se llenará en 20 días", found["full:tank"])
+        assertEquals("El disco sda va a peor: sectores que no puede leer +2", found["smart:sda"])
+        val roomy = data.copy(pools = listOf(PoolSummary("tank", true, null, 9_000, 1_200)), warnings = found)
+        assertEquals("it is over", setOf("a", "smart:sda"), roomy.withHistory("w", usage, smart).warnings.keys)
     }
 
     @Test

@@ -33,21 +33,24 @@ const val PATIENCE_MILLIS = 10 * 60_000L
 /**
  * @param alerts the ids of those that matter, or null when it did not answer.
  * @param network where the phone is.
+ * @param critical those that are told of even if it is [quiet]. The rest wait until it no longer is.
  */
-fun Watched.look(alerts: Set<String>?, network: String?, now: Long): Verdict {
+fun Watched.look(alerts: Set<String>?, network: String?, now: Long, quiet: Boolean = false, critical: Set<String> = emptySet()): Verdict {
     if (alerts != null) {
         val known = seen
+        // Those there were when it was turned on are already in the app, except what the app itself has found.
+        val fresh = if (known == null) alerts.filter { Finding.of(it) != null }.toSet() else alerts - known
+        val waiting = if (quiet) fresh - critical else emptySet()
         return Verdict(
-            Watched(alerts, network, outdated = outdated),
-            // Those there were when it was turned on are already in the app.
-            fresh = if (known == null) emptySet() else alerts - known,
+            Watched(alerts - waiting, network, outdated = outdated),
+            fresh = fresh - waiting,
             gone = known.orEmpty() - alerts,
             back = told,
         )
     }
     if (this.network == null || network != this.network) return Verdict(copy(failingSince = 0))
     val since = if (failingSince == 0L) now else failingSince
-    val silent = !told && now - since >= PATIENCE_MILLIS
+    val silent = !quiet && !told && now - since >= PATIENCE_MILLIS
     return Verdict(copy(failingSince = since, told = told || silent), silent = silent)
 }
 

@@ -31,8 +31,10 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   También se pueden subir desde otra app del móvil con *Compartir*.
 - Editor de ficheros de texto (YAML, configuración, XML, JSON…), que avisa si algo los ha cambiado mientras tanto.
 - Encender el NAS por la red (Wake-on-LAN).
-- Avisos en el móvil de las alertas nuevas, de las apps que se paran por un error y de si el NAS deja de responder.
-- Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
+- Avisos en el móvil de las alertas nuevas, de las apps que se paran por un error, de los discos demasiado calientes o que
+  van a peor, de los pools que se llenan, de las copias que no se hacen y de si el NAS deja de responder. Con horas de silencio.
+- Snapshots: crear, restaurar, borrar, copiar a un dataset nuevo, y ver sus archivos y recuperarlos uno a uno.
+- Qué ocupa el espacio: cuánto cada carpeta y cada snapshot.
 - Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
   adecuados.
 - Usuarios y grupos: crear, cambiar contraseñas, bloquear y eliminar.
@@ -111,6 +113,9 @@ un lugar seguro y no lo subas al repositorio.
   sudo commands with no password* si entras con clave.
 - **Previsión de espacio:** TrueNAS no guarda cuánto ocupaban los pools, así que la app lo apunta una vez al día, cuando
   la abres o cuando mira el NAS para los avisos o el widget. Hace falta una semana para la primera previsión.
+- **Historial de los discos:** la app apunta los sectores dañados y los errores del cable cada vez que abres la ficha de un
+  disco. En Más → Alertas puedes pedir que lo mire cada día por SSH; los discos dormidos no los despierta.
+- **Recuperar de un snapshot:** usa el acceso SSH. Lo devuelve a la carpeta de donde era sin pisar lo que haya ahora.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
   Wake-on-LAN en la BIOS del NAS y estar en su misma red.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo

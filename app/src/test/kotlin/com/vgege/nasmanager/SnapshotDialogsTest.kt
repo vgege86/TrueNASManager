@@ -44,10 +44,16 @@ class SnapshotDialogsTest {
         val snapshots = listOf(Snapshot("tank/fotos@b", 200, 1_761_050_000_000, 120_000_000, 1))
         compose.setContent {
             NasTheme {
-                SnapshotsScreen(Section(listOf(Dataset("tank/fotos", false, 1, 1))), { flowOf(Section(snapshots)) }, emptySet(), false, actions)
+                SnapshotsScreen(Section(listOf(Dataset("tank/fotos", false, 1, 1, path = "/mnt/tank/fotos"))), { flowOf(Section(snapshots)) }, emptySet(), false, actions) { done += it }
             }
         }
         compose.onNodeWithText("fotos").performClick()
+    }
+
+    @Test
+    fun seeWhatIsInside() {
+        compose.onNodeWithText("Ver sus archivos").performClick()
+        assertEquals(listOf("/mnt/tank/fotos/.zfs/snapshot/b"), done)
     }
 
     @Test

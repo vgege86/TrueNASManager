@@ -364,6 +364,9 @@
     <string name="x_has_been_expanded">%1$s se ha ampliado</string>
 
     <!-- ui/DiskScreen.kt -->
+    <string name="from_now_on_the_app_writes">Desde hoy la app guarda estos datos para decirte si van a más.</string>
+    <string name="since_x_it_has_got_worse">Desde el %1$s ha empeorado: %2$s. Ten una copia al día y prepara el recambio.</string>
+    <string name="no_worse_since_x">Sin cambios a peor desde el %1$s.</string>
     <string name="model">Modelo</string>
     <string name="serial_number">Número de serie</string>
     <string name="size">Tamaño</string>
@@ -398,7 +401,13 @@
     <string name="all_well">Todo bien</string>
     <string name="x_of_x_apps_running">%1$s de %2$s apps en marcha</string>
 
+    <!-- watch/Findings.kt -->
+    <string name="the_disk_x_is_too_hot">El disco %1$s está demasiado caliente: %2$s</string>
+    <string name="the_disk_x_is_getting_worse">El disco %1$s va a peor: %2$s</string>
+
     <!-- ui/DatasetsScreen.kt -->
+    <string name="its_files">Sus archivos</string>
+    <string name="the_datasets_inside">Los datasets de dentro</string>
     <string name="dataset_locked">Bloqueado</string>
     <string name="lock_dataset_x">Bloquear %1$s</string>
     <string name="encrypted">cifrado</string>
@@ -501,6 +510,11 @@
     <string name="use_this_one">Usar esta</string>
 
     <!-- ui/FilesScreen.kt -->
+    <string name="recovered_in_x">Recuperado en %1$s</string>
+    <string name="recover">Devolver a su sitio</string>
+    <string name="what_takes_up_space">Qué ocupa</string>
+    <string name="this_is_how_it_was">Esto es un snapshot: los archivos tal como estaban. Al devolver uno a su sitio no se pisa el que haya ahora.</string>
+    <string name="adding_it_up">Sumando lo que ocupa cada carpeta. Con muchos archivos puede tardar minutos…</string>
     <string name="viewing_files_needs_ssh_access_the">Para ver los ficheros hace falta el acceso SSH, el mismo de la consola.</string>
     <string name="it_could_not_be_done">No se ha podido</string>
     <string name="hidden">Ocultos</string>
@@ -608,6 +622,10 @@
     <string name="error">Error</string>
 
     <!-- ui/MoreScreens.kt -->
+    <string name="by_date">Por fecha</string>
+    <string name="by_size">Por tamaño</string>
+    <string name="see_its_files">Ver sus archivos</string>
+    <string name="what_each_one_frees">Es lo que se libera al borrar solo ese snapshot. Lo que comparten varios no se libera hasta borrarlos todos.</string>
     <string name="install_an_app">Instalar una app</string>
     <string name="change_an_app">Cambiar una app</string>
     <string name="update_an_app">Actualizar una app</string>
@@ -810,6 +828,7 @@
     <string name="accept_this_certificate">Aceptar este certificado</string>
 
     <!-- ui/Screens.kt -->
+    <string name="look_each_day_at_the_health">Mirar cada día la salud de los discos por SSH, y avisar si empeora</string>
     <string name="mains">Corriente</string>
     <string name="ups">SAI</string>
     <string name="on_battery">Con batería: no hay corriente</string>
@@ -880,7 +899,7 @@
     <string name="alert">Urgente</string>
     <string name="emergency">Emergencia</string>
     <string name="alert_me_on_the_phone">Avisarme en el móvil</string>
-    <string name="of_new_alerts_that_are_more">De las alertas nuevas que no sean solo informativas, de las apps que se paran por un error, y de si el NAS deja de responder mientras estás en la red desde la que lo usas. Se comprueba cada 15 minutos más o menos; con el móvil en reposo, menos.</string>
+    <string name="of_new_alerts_that_are_more">De las alertas nuevas que no sean solo informativas, de las apps que se paran por un error, de los discos demasiado calientes, de los pools que se llenarán en menos de un mes, de las copias que llevan días sin hacerse, y de si el NAS deja de responder mientras estás en la red desde la que lo usas. Se comprueba cada 15 minutos más o menos; con el móvil en reposo, menos.</string>
     <string name="there_are_no_alerts_all_in">No hay alertas. Todo en orden.</string>
     <string name="restore_recuperar">Recuperar</string>
 
@@ -1023,6 +1042,10 @@
     <string name="the_nas_is_not_responding">El NAS no responde</string>
 
     <!-- ui/SettingsScreen.kt -->
+    <string name="quiet_hours">Horas de silencio</string>
+    <string name="quiet_hours_hint">Solo suena lo grave, como un pool averiado o un disco demasiado caliente. Lo demás espera a que terminen.</string>
+    <string name="from_hour">Desde las</string>
+    <string name="to_hour">Hasta las</string>
     <string name="colours_of_the_phone">Colores del móvil</string>
     <string name="colours_of_the_phone_hint">Los que Android saca del fondo de pantalla, en lugar de los de la app. Los que indican si algo va bien o mal no cambian.</string>
     <string name="icons_of_the_apps">Iconos de las apps</string>
@@ -1448,6 +1471,16 @@
         <item quantity="one">Se puede actualizar %1$s app: %2$s</item>
         <item quantity="many">Se pueden actualizar %1$s apps: %2$s</item>
         <item quantity="other">Se pueden actualizar %1$s apps: %2$s</item>
+    </plurals>
+    <plurals name="the_backup_x_has_not_run">
+        <item quantity="one">La copia «%1$s» lleva %2$s día sin hacerse</item>
+        <item quantity="many">La copia «%1$s» lleva %2$s días sin hacerse</item>
+        <item quantity="other">La copia «%1$s» lleva %2$s días sin hacerse</item>
+    </plurals>
+    <plurals name="x_will_be_full_in">
+        <item quantity="one">A este ritmo, %1$s se llenará en %2$s día</item>
+        <item quantity="many">A este ritmo, %1$s se llenará en %2$s días</item>
+        <item quantity="other">A este ritmo, %1$s se llenará en %2$s días</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app actualizada</item>

@@ -1,0 +1,5 @@
+* Avisos de discos demasiado calientes o que van a peor, de pools que se llenan y de copias sin hacer
+* Recuperar archivos sueltos de un snapshot
+* Qué carpetas y qué snapshots ocupan más
+* Historial de la salud de los discos
+* Horas de silencio para los avisos

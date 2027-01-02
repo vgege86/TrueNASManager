@@ -215,6 +215,10 @@ data class Dataset(
     val locked: Boolean = false,
     /** Whether it has a key of its own, instead of that of the one it is in. */
     val ownKey: Boolean = false,
+    /** Of what it uses, its own files, its snapshots and the datasets inside it. */
+    val byFiles: Long? = null,
+    val bySnapshots: Long? = null,
+    val byInside: Long? = null,
 ) {
     /** The pool itself. */
     val isRoot get() = '/' !in id

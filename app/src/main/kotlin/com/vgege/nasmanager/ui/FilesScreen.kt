@@ -49,6 +49,7 @@ import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.HostKeyException
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SshFiles
+import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.files.Carried
 import com.vgege.nasmanager.files.ChosenFolder
@@ -62,6 +63,7 @@ import com.vgege.nasmanager.files.TransferKind
 import com.vgege.nasmanager.files.datasetTie
 import com.vgege.nasmanager.files.fileProblem
 import com.vgege.nasmanager.files.fits
+import com.vgege.nasmanager.files.original
 import com.vgege.nasmanager.files.parent
 import com.vgege.nasmanager.files.sorted
 import com.vgege.nasmanager.files.textual
@@ -97,6 +99,10 @@ interface FileActions {
     fun delete(files: List<NasFile>)
     /** Takes them, to leave them in another folder. */
     fun carry(files: List<NasFile>, move: Boolean)
+    /** From a snapshot to where they were. */
+    fun recover(files: List<NasFile>)
+    /** Finds out what each folder takes up, or forgets it. */
+    fun measure(on: Boolean)
     /** Leaves here those taken. */
     fun leave()
     fun drop()
@@ -140,6 +146,8 @@ fun FilesTab(
     val shown = transfer?.takeIf { it.serverId == server.id }
     val edit by manager.edit.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var measuring by rememberSaveable { mutableStateOf(false) }
+    var sizes by remember { mutableStateOf(Section<Map<String, Long>>()) }
 
     DisposableEffect(manager) { onDispose(manager::release) }
     LaunchedEffect(server.ssh, server.host, folder, round, shown?.result, edit == null) {
@@ -163,6 +171,18 @@ fun FilesTab(
     BackHandler(folder != ROOT) {
         listing = Listing.Loading
         folder = parent(folder) ?: ROOT
+    }
+
+    LaunchedEffect(measuring, folder, shown?.result) {
+        sizes = Section()
+        if (!measuring) return@LaunchedEffect
+        sizes = try {
+            Section(manager.sizes(server, folder))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Section(error = fileProblem(server, e))
+        }
     }
 
     fun work(block: suspend () -> Unit) {
@@ -215,6 +235,11 @@ fun FilesTab(
         override fun rename(file: NasFile, name: String) = change { it.rename(file.path, "${parent(file.path)}/$name") }
         override fun delete(files: List<NasFile>) = change { nas -> files.forEach { nas.delete(it) } }
         override fun carry(files: List<NasFile>, move: Boolean) = manager.carry(Carried(server.id, files, move))
+        override fun recover(files: List<NasFile>) = manager.recover(server, files, folder)
+        override fun measure(on: Boolean) {
+            measuring = on
+        }
+
         override fun leave() = manager.place(server, folder)
         override fun drop() = manager.carry(null)
         override fun place() {
@@ -227,11 +252,14 @@ fun FilesTab(
         override fun dismiss() = manager.dismiss()
         override fun view(transfer: FileTransfer) = onView(transfer)
     }
-    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size, carried?.takeIf { it.serverId == server.id && !server.readOnly })
+    FilesScreen(folder, listing, shown, transfer?.let { it.result == null } == true, changing, datasets, server.readOnly, actions, incoming.size, carried?.takeIf { it.serverId == server.id && !server.readOnly }, sizes.takeIf { measuring })
     problem?.let { Notice(tr(R.string.it_could_not_be_done), it) { problem = null } }
 }
 
-/** @param copying something, maybe of another NAS, so that nothing else can be copied. */
+/**
+ * @param copying something, maybe of another NAS, so that nothing else can be copied.
+ * @param sizes what each folder takes up, by its name, or null when it is not to be shown.
+ */
 @Composable
 fun FilesScreen(
     folder: String,
@@ -244,6 +272,7 @@ fun FilesScreen(
     actions: FileActions,
     incoming: Int = 0,
     carried: Carried? = null,
+    sizes: Section<Map<String, Long>>? = null,
 ) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     // In this folder only.
@@ -253,9 +282,15 @@ fun FilesScreen(
     var deleting by remember { mutableStateOf(emptyList<NasFile>()) }
     // By path, since the list is loaded again now and then.
     var chosen by remember(folder) { mutableStateOf(emptySet<String>()) }
-    val files = remember(listing, hidden, search) {
-        sorted((listing as? Listing.Ready)?.files.orEmpty(), hidden).filter { it.name.contains(search.orEmpty().trim(), ignoreCase = true) }
+    val measured = sizes?.value
+    fun taken(file: NasFile) = if (!file.folder || file.link) file.size else measured?.get(file.name)
+    val files = remember(listing, hidden, search, measured) {
+        val found = sorted((listing as? Listing.Ready)?.files.orEmpty(), hidden).filter { it.name.contains(search.orEmpty().trim(), ignoreCase = true) }
+        if (measured == null) found else found.sortedByDescending { taken(it) ?: 0 }
     }
+    // Of all there is, even what is not shown.
+    val whole = if (measured == null) 0 else (listing as? Listing.Ready)?.files.orEmpty().sumOf { taken(it) ?: 0 }
+    val old = original(folder) != null
     val some = (listing as? Listing.Ready)?.files.orEmpty().filter { it.path in chosen }
     BackHandler(some.isNotEmpty()) { chosen = emptySet() }
     BackHandler(some.isEmpty() && search != null) { search = null }
@@ -273,6 +308,10 @@ fun FilesScreen(
                         },
                         enabled = !copying,
                     ) { Text(tr(R.string.save_to_the_phone)) }
+                    if (old && !readOnly) {
+                        TextButton({ actions.recover(some); chosen = emptySet() }, enabled = !copying) { Text(tr(R.string.recover)) }
+                        TextButton({ actions.carry(some, false); chosen = emptySet() }) { Text(tr(R.string.copy)) }
+                    }
                     if (changeable) {
                         TextButton({ actions.carry(some, false); chosen = emptySet() }) { Text(tr(R.string.copy)) }
                         TextButton({ actions.carry(some, true); chosen = emptySet() }) { Text(tr(R.string.move)) }
@@ -284,10 +323,18 @@ fun FilesScreen(
             }
         } else FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             FilterChip(hidden, { hidden = !hidden }, { Text(tr(R.string.hidden)) })
+            if (folder != ROOT) FilterChip(sizes != null, { actions.measure(sizes == null) }, { Text(tr(R.string.what_takes_up_space)) })
             FilterChip(search != null, { search = if (search == null) "" else null }, { Text(tr(R.string.search)) })
             if (changeable && listing is Listing.Ready) {
                 TextButton({ creating = true }, enabled = !changing) { Text(tr(R.string.new_folder)) }
                 TextButton(actions::upload, enabled = !copying) { Text(tr(R.string.upload)) }
+            }
+        }
+        if (old) Text(tr(R.string.this_is_how_it_was), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = Status.warning)
+        if (sizes != null && measured == null) {
+            sizes.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = Status.bad) } ?: Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(tr(R.string.adding_it_up), style = MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
         search?.let {
@@ -350,7 +397,7 @@ fun FilesScreen(
                         // The same for all that can be done to it.
                         val own = changeable && tie == null
                         // Downloading them does not need to change anything.
-                        val choosable = writable(folder) && tie == null
+                        val choosable = (writable(folder) || old) && tie == null
                         val text = !file.folder && !file.link && textual(file.name)
                         val toggle = { chosen = if (file.path in chosen) chosen - file.path else chosen + file.path }
                         FileRow(
@@ -371,6 +418,10 @@ fun FilesScreen(
                                     add(MenuItem(tr(R.string.save_to_the_phone)) { actions.download(file) })
                                 }
                                 if (choosable) add(MenuItem(tr(R.string.choose_it)) { toggle() })
+                                if (old && choosable && !readOnly) {
+                                    if (!copying) add(MenuItem(tr(R.string.recover)) { actions.recover(listOf(file)) })
+                                    add(MenuItem(tr(R.string.copy)) { actions.carry(listOf(file), false) })
+                                }
                                 if (own) {
                                     add(MenuItem(tr(R.string.copy)) { actions.carry(listOf(file), false) })
                                     add(MenuItem(tr(R.string.move)) { actions.carry(listOf(file), true) })
@@ -381,6 +432,8 @@ fun FilesScreen(
                                     add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = listOf(file) })
                                 }
                             }.takeIf { some.isEmpty() }.orEmpty(),
+                            size = if (measured == null) null else taken(file),
+                            share = taken(file)?.takeIf { measured != null && whole > 0 }?.let { (it.toDouble() / whole).toFloat() },
                         )
                     }
                     if (files.isEmpty()) {
@@ -405,20 +458,28 @@ fun FilesScreen(
     }
 }
 
-/** @param chosen null when it cannot be, or none is. */
+/**
+ * @param chosen null when it cannot be, or none is.
+ * @param share how much of the folder is taken up by this.
+ */
 @Composable
-private fun FileRow(file: NasFile, tie: DatasetTie?, chosen: Boolean?, onLongClick: (() -> Unit)?, onClick: () -> Unit, menu: List<MenuItem>) {
+private fun FileRow(file: NasFile, tie: DatasetTie?, chosen: Boolean?, onLongClick: (() -> Unit)?, onClick: () -> Unit, menu: List<MenuItem>, size: Long?, share: Float?) {
     val details = listOfNotNull(
         when {
             file.link -> tr(R.string.link)
-            file.folder -> tie?.label?.ifEmpty { null }
+            file.folder -> listOfNotNull(tie?.label?.ifEmpty { null }, size?.let(::bytes)).joinToString(" · ").ifEmpty { null }
             else -> bytes(file.size)
         },
         if (file.modified > 0) date(file.modified * 1000) else null,
     )
     ListItem(
         headlineContent = { Text(file.name) },
-        supportingContent = { Text(details.joinToString(" · ")) },
+        supportingContent = {
+            Column {
+                Text(details.joinToString(" · "))
+                if (share != null) Box(Modifier.padding(top = 4.dp)) { Progress(share) }
+            }
+        },
         leadingContent = {
             if (chosen != null) return@ListItem Checkbox(chosen, null)
             val icon = if (file.folder) R.drawable.ic_folder else R.drawable.ic_file

@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.data.NasState
+import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.files.Carried
 import com.vgege.nasmanager.files.DatasetTie
 import com.vgege.nasmanager.files.FileTransfer
@@ -79,6 +81,8 @@ class FilesScreenTest {
         override fun rename(file: NasFile, name: String) { done += "rename ${file.name} $name" }
         override fun delete(files: List<NasFile>) { done += "delete ${files.joinToString { it.name }}" }
         override fun carry(files: List<NasFile>, move: Boolean) { done += "carry ${files.joinToString { it.name }} $move" }
+        override fun recover(files: List<NasFile>) { done += "recover ${files.joinToString { it.name }}" }
+        override fun measure(on: Boolean) { done += "measure $on" }
         override fun leave() { done += "leave" }
         override fun drop() { done += "drop" }
         override fun cancel() { done += "cancel" }
@@ -103,6 +107,33 @@ class FilesScreenTest {
 
     private fun showFiles(readOnly: Boolean = false, transfer: FileTransfer? = null, sets: List<Dataset>? = datasets, files: List<NasFile> = this.files) =
         show { FilesScreen(folder, Listing.Ready(files), transfer, transfer != null && transfer.result == null, false, sets, readOnly, actions) }
+
+    @Test
+    fun whatIsInASnapshotCanOnlyGoBack() {
+        val old = "/mnt/tank/fotos/.zfs/snapshot/auto-1"
+        show { FilesScreen(old, Listing.Ready(listOf(NasFile("$old/notas.txt", false, false, 4, 1_790_000_000))), null, false, false, datasets, false, actions) }
+        compose.onNodeWithText("Esto es un snapshot", substring = true).assertExists()
+        compose.onNodeWithText("Subir").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Opciones de notas.txt")).performClick()
+        for (text in listOf("Borrar", "Mover", "Cambiar nombre", "Editar")) compose.onNodeWithText(text).assertDoesNotExist()
+        compose.onNodeWithText("Devolver a su sitio").performClick()
+        assertEquals(listOf("recover notas.txt"), done)
+    }
+
+    @Test
+    fun whatTakesUpTheMostGoesFirst() {
+        show {
+            FilesScreen(
+                folder, Listing.Ready(files), null, false, false, datasets, false, actions,
+                sizes = Section(mapOf("Apuntes" to 2_000_000_000, "fotos" to 9_000_000_000)),
+            )
+        }
+        val tops = listOf("fotos", "Apuntes", "vídeo.mp4").map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(tops.sorted(), tops)
+        compose.onNodeWithText("Qué ocupa").performClick()
+        assertEquals(listOf("measure false"), done)
+        save("archivos-espacio")
+    }
 
     private fun save(name: String) {
         val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }

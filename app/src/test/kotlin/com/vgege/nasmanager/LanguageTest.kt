@@ -14,6 +14,7 @@ import com.vgege.nasmanager.core.form.Field
 import com.vgege.nasmanager.core.form.FieldType
 import com.vgege.nasmanager.core.form.problems
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.data.Quiet
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Theme
 import com.vgege.nasmanager.ui.MoreScreen
@@ -180,6 +181,8 @@ class LanguageTest {
         tap("Lock the app")
         tap("Hide its contents")
         tap("Casa")
+        tap("Quiet hours")
+        assertEquals(Quiet(), state.quiet)
         tap("Export")
         tap("Import")
         compose.onNodeWithText("1.2.3").assertExists()

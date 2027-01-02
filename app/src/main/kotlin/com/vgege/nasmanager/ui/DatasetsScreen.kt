@@ -345,6 +345,10 @@ private fun DatasetPanel(
             style = MaterialTheme.typography.bodyMedium,
         )
     }
+    val parts = listOf(dataset.byFiles to R.string.its_files, dataset.byInside to R.string.the_datasets_inside, dataset.bySnapshots to R.string.snapshots)
+        .filter { (bytes, _) -> bytes != null && bytes > 0 }
+    // With only its files there is nothing to tell apart.
+    if (parts.size > 1) parts.forEach { (bytes, what) -> Labelled(tr(what), bytes(bytes!!)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (dataset.locked && dataset.ownKey && !readOnly && !working) Button({ onUnlock(dataset) }) { Text(tr(R.string.unlock)) }
         if (dataset.path != null) Button({ actions.files(dataset) }) { Text(tr(R.string.view_files)) }

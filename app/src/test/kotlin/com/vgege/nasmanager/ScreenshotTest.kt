@@ -76,6 +76,8 @@ import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.Outcome
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SmartDay
+import com.vgege.nasmanager.data.SmartGrowth
 import com.vgege.nasmanager.ui.AlertsScreen
 import com.vgege.nasmanager.ui.AppAction
 import com.vgege.nasmanager.ui.AppActions
@@ -188,6 +190,7 @@ class ScreenshotTest {
         override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(31.0, 46.0, 38.0)))
         override val sshReady = true
         override fun configureSsh() = Unit
+        override fun growth(disk: Disk) = SmartGrowth(20_700, SmartDay(20_714, 8, 0, 0, 2), 3, 0, 0, 0)
         override fun smart(disk: Disk) = flowOf(Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true)))
     }
 

@@ -1,10 +1,13 @@
 package com.vgege.nasmanager.core
 
 import com.vgege.nasmanager.core.api.Alert
+import com.vgege.nasmanager.core.api.BackupKind
+import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.ReadOnlyException
+import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.UnlockException
@@ -190,6 +193,30 @@ class StorageTest(release: Release) {
             assertEquals(1, problem.index)
             assertFalse((problem.cause as UntrustedCertificateException).changed)
         }
+    }
+
+    @Test
+    fun `a backup that should have run is missed`() {
+        val day = 86_400_000L
+        fun task(schedule: Schedule?, daysAgo: Long, enabled: Boolean = true, state: BackupTask.State = BackupTask.State.DONE) =
+            BackupTask(BackupKind.SNAPSHOT, 1, "a", "a", "", schedule, enabled, state, 100 * day - daysAgo * day, null, null).overdue(100 * day)
+        assertNull(task(Schedule(hour = "0"), 2))
+        assertEquals(3L, task(Schedule(hour = "0"), 3))
+        assertNull(task(Schedule(hour = "0", dow = "sun"), 14))
+        assertEquals(15L, task(Schedule(hour = "0", dow = "sun"), 15))
+        assertNull(task(Schedule(hour = "0", dom = "1"), 62))
+        assertNull("only in January", task(Schedule(month = "1"), 90))
+        assertNull("by hand", task(null, 90))
+        assertNull(task(Schedule(), 90, enabled = false))
+        assertNull(task(Schedule(), 90, state = BackupTask.State.RUNNING))
+        assertNull("never", task(Schedule(), 100))
+    }
+
+    @Test
+    fun `what takes up the space of a dataset`() = runBlocking {
+        val photos = api().datasets().first { it.id == "tank/fotos" }
+        assertEquals(photos.used, photos.byFiles!! + photos.bySnapshots!! + photos.byInside!!)
+        assertEquals(300_000_000L, photos.bySnapshots)
     }
 
     companion object {

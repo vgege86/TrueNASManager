@@ -553,6 +553,8 @@ fun AlertsScreen(
     onRestore: (Alert) -> Unit,
     updates: Boolean = true,
     onUpdates: (Boolean) -> Unit = {},
+    disks: Boolean? = null,
+    onDisks: (Boolean) -> Unit = {},
 ) {
     CardGrid {
         item(key = "notify", span = StaggeredGridItemSpan.FullLine) {
@@ -567,6 +569,7 @@ fun AlertsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (notify) Check(tr(R.string.also_of_the_apps_that_can), updates, onUpdates)
+                if (notify && disks != null) Check(tr(R.string.look_each_day_at_the_health), disks, onDisks)
             }
         }
         val alerts = data.alerts.value.orEmpty()

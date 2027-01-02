@@ -1,0 +1,5 @@
+* Notifications of disks that are too hot or getting worse, of pools filling up and of backups not run
+* Recover single files from a snapshot
+* Which folders and snapshots take up the most
+* History of the health of the disks
+* Quiet hours for notifications

@@ -15,6 +15,7 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 * Apps: what each one uses, updating several at once and going back to an earlier version
 * Virtual machines and containers: create, change and delete
 * Datasets, snapshots, shares and backups
+* Recover a single file from a snapshot
 * Users, folder permissions, network and services
 * Scheduled tasks
 * Create and expand pools, and replace a failed disk
@@ -25,6 +26,7 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 <b>Console and files</b>
 * SSH console with several sessions, and the console of each app or machine
 * Open, upload, download, copy, move, rename and delete files over SSH, one or several
+* See which folders take up the most
 * Edit text files: YAML, settings, XML…
 * Upload to the NAS from the share menu of other apps
 

@@ -18,17 +18,26 @@ import androidx.core.net.toUri
 import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SmartDay
+import com.vgege.nasmanager.data.SmartStore
 import com.vgege.nasmanager.data.UsageStore
+import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import com.vgege.nasmanager.ui.Opening
 import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.AppsWidget
+import com.vgege.nasmanager.widget.DiskName
 import com.vgege.nasmanager.widget.NasWidget
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
 import com.vgege.nasmanager.widget.summary
+import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +47,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 /** Looks at each NAS with a widget, or with notifications on, every quarter of an hour, the least Android allows. */
 object Watch {
@@ -62,7 +72,9 @@ object Watch {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         scheduler.cancel(OLD_PERIODIC)
         val servers = servers(context)
-        UsageStore(context).keepOnly((context.applicationContext as App).store.state.value.servers.map { it.id }.toSet())
+        val known = (context.applicationContext as App).store.state.value.servers.map { it.id }.toSet()
+        UsageStore(context).keepOnly(known)
+        SmartStore(context).keepOnly(known)
         WidgetStore(context).keepOnly(servers.map { it.id }.toSet())
         if (servers.isEmpty()) {
             scheduler.cancel(PERIODIC)
@@ -95,17 +107,19 @@ object Watch {
     }
 
     /** Remembers how a look went and tells the user what is new. */
-    fun report(context: Context, server: Server, data: WidgetData, now: Long) {
+    fun report(context: Context, server: Server, data: WidgetData, now: Long, quiet: Boolean = false) {
         val store = WidgetStore(context)
         val before = store.watched(server.id)
         val outdated = data.apps?.takeIf { data.failure == null }?.filter { it.outdated }?.map { it.name }?.toSet()
-        val verdict = before.look(data.warnings.keys.takeIf { data.failure == null }, network(context), now)
-        store.setWatched(server.id, verdict.next.copy(outdated = outdated ?: before.outdated))
+        val verdict = before.look(data.warnings.keys.takeIf { data.failure == null }, network(context), now, quiet, data.critical)
+        val newlyOutdated = server.notifyUpdates && before.newlyOutdated(outdated).isNotEmpty()
+        // What has not been told yet is still news after the quiet hours.
+        store.setWatched(server.id, verdict.next.copy(outdated = if (outdated == null || quiet && newlyOutdated) before.outdated else outdated))
         val notices = Notices(context, server)
         verdict.gone.forEach(notices::cancel)
         verdict.fresh.forEach { notices.show(it, data.warnings.getValue(it)) }
         if (outdated?.isEmpty() == true) notices.cancel(Notices.UPDATES)
-        if (server.notifyUpdates && before.newlyOutdated(outdated).isNotEmpty()) {
+        if (newlyOutdated && !quiet) {
             val names = outdated.orEmpty().sorted()
             notices.show(Notices.UPDATES, trn(R.plurals.apps_can_be_updated, names.size, names.size, names.joinToString()))
         }
@@ -118,6 +132,12 @@ object Watch {
 class Notices(private val context: Context, private val server: Server) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
+    private fun opening(id: String) = when {
+        id == SILENT -> null
+        id.startsWith(APP) -> Opening.Apps
+        else -> Finding.of(id)?.opens ?: Opening.Alerts
+    }
+
     private fun tag(id: String) = "${server.id} $id"
 
     fun cancel(id: String) = manager.cancel(tag(id), NOTICE)
@@ -128,7 +148,7 @@ class Notices(private val context: Context, private val server: Server) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.nas_alerts), NotificationManager.IMPORTANCE_DEFAULT))
         // The address only makes each one different for Android.
         val open = Intent(context, MainActivity::class.java).setData("nas:${tag(id)}".toUri())
-            .putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.OPEN, if (id == SILENT) null else if (id.startsWith(APP)) Opening.Apps.name else Opening.Alerts.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.OPEN, opening(id)?.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         manager.notify(
             tag(id), NOTICE,
             Notification.Builder(context, CHANNEL)
@@ -181,17 +201,42 @@ class WatchJob : JobService() {
         super.onDestroy()
     }
 
+    /** Once a day, one after another. Those asleep are left alone. */
+    private suspend fun lookAtDisks(server: Server, disks: List<DiskName>, smart: SmartStore) {
+        // Its identity is only accepted with the app open.
+        if (!server.ssh.ready || server.ssh.hostFingerprint == null || disks.isEmpty() || !smart.claim(server.id, UsageStore.today())) return
+        val now = Routes.of(server)
+        for (disk in disks) {
+            val report = try {
+                runInterruptible { readSmart(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, disk.name, wake = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: HostKeyException) {
+                return
+            } catch (_: Exception) {
+                // Asleep, or one that does not tell its health.
+                continue
+            }
+            smart.add(server.id, disk.serial, SmartDay(UsageStore.today(), report))
+        }
+    }
+
     private suspend fun update() = coroutineScope {
         val context = this@WatchJob
         val store = WidgetStore(context)
         val servers = Watch.servers(context)
         val withApps = AppsWidget.ids(context).toList().mapNotNull(store::server).toSet()
+        val usage = UsageStore(context)
+        val smart = SmartStore(context)
+        val quiet = (application as App).store.state.value.quiet?.covers(LocalTime.now().hour) == true
         servers.map { server ->
             async {
-                val data = summary(server, store.data(server.id), apps = server.id in withApps)
+                var data = summary(server, store.data(server.id), apps = server.id in withApps)
+                if (data.failure == null) usage.add(server.id, data.pools.mapNotNull { pool -> pool.usedBytes?.let { pool.name to it } }.toMap())
+                if (data.failure == null && server.notify && server.watchDisks) lookAtDisks(server, data.disks, smart)
+                data = data.withHistory(server.id, usage, smart)
                 store.setData(server.id, data)
-                if (data.failure == null) UsageStore(context).add(server.id, data.pools.mapNotNull { pool -> pool.usedBytes?.let { pool.name to it } }.toMap())
-                if (server.notify) Watch.report(context, server, data, System.currentTimeMillis())
+                if (server.notify) Watch.report(context, server, data, System.currentTimeMillis(), quiet)
             }
         }.awaitAll()
         NasWidget.drawAll(context)

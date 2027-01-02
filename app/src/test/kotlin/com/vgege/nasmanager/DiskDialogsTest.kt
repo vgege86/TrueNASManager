@@ -25,6 +25,8 @@ import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.ssh.NasFile
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.data.SmartDay
+import com.vgege.nasmanager.data.SmartGrowth
 import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.DiskActions
 import com.vgege.nasmanager.ui.DiskScreen
@@ -70,12 +72,21 @@ class DiskDialogsTest {
         override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(30.0, 46.0, 38.0)))
         override val sshReady get() = withSsh
         override fun configureSsh() { done += "ssh" }
+        override fun growth(disk: Disk) = growth
         override fun smart(disk: Disk) = flowOf(health)
     }
 
     private var withSsh = true
+    private var growth: SmartGrowth? = null
     private var health = Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true))
     private fun exists(text: String) = compose.onAllNodesWithText(text, substring = true).onLast().assertExists()
+
+    @Test
+    fun aDiskThatGetsWorseSaysSo() {
+        growth = SmartGrowth(20_700, SmartDay(20_714, 8, 0, 0, 2), 3, 0, 0, 0)
+        compose.setContent { NasTheme(true) { DiskScreen(DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0), actions(disks)) {} } }
+        exists("ha empeorado: sectores dañados ya sustituidos +3")
+    }
 
     @Test
     fun aPoolIsMadeOnlyOnceEverythingIsSaid() {

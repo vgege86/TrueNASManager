@@ -53,13 +53,17 @@ class SmartException(val reason: Reason, detail: String = "") : IOException(deta
     }
 }
 
-/** Blocks. Reads it with smartctl, as TrueNAS no longer offers it in any other way. Nothing is changed in the disk. */
-fun readSmart(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, disk: String): SmartReport {
+/**
+ * Blocks. Reads it with smartctl, as TrueNAS no longer offers it in any other way. Nothing is changed in the disk.
+ *
+ * @param wake whether to read it even if it is asleep. If not, it is as if it did not tell its health.
+ */
+fun readSmart(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, disk: String, wake: Boolean = true): SmartReport {
     // It goes in a command, and comes from elsewhere.
     require(DISK_NAME.matches(disk)) { "Not a disk: $disk" }
     return openSsh(host, port, username, auth, confirmedFingerprint) { connection ->
         try {
-            val command = "/usr/sbin/smartctl -a -j /dev/$disk"
+            val command = "/usr/sbin/smartctl -a -j ${if (wake) "" else "-n standby "}/dev/$disk"
             val first = connection.run(if (username == "root") command else "sudo -n $command", null)
             val password = (auth as? SshAuth.Password)?.password
             val answer = if ('{' in first || username == "root" || password == null) first else connection.run("sudo -S -p '' $command", password)

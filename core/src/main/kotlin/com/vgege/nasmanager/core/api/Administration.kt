@@ -113,6 +113,14 @@ data class BackupTask(
     enum class State { NEVER, RUNNING, WAITING, DONE, FAILED, ABORTED, HELD }
 
     val active get() = state == State.RUNNING || state == State.WAITING
+
+    /** How many days it has been without running, if it is clearly more than it should, or null. */
+    fun overdue(now: Long): Long? {
+        if (!enabled || active || state == State.HELD || lastRun <= 0) return null
+        val every = schedule?.days ?: return null
+        // Having missed one may be because the NAS was off.
+        return ((now - lastRun) / 86_400_000).takeIf { it > every * 2 }
+    }
 }
 
 data class Retention(val value: Int, val unit: String)
@@ -125,7 +133,15 @@ data class Schedule(
     val dom: String = "*",
     val month: String = "*",
     val dow: String = "*",
-)
+) {
+    /** The most days there should be between two times, or null for those of only some months. */
+    val days: Long? get() = when {
+        month != "*" -> null
+        dom != "*" -> 31
+        dow != "*" -> 7
+        else -> 1
+    }
+}
 
 data class SnapshotPlan(val dataset: String, val recursive: Boolean, val schedule: Schedule, val retention: Retention)
 

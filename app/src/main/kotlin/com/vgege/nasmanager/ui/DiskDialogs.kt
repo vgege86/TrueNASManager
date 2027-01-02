@@ -18,6 +18,7 @@ import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.data.SmartGrowth
 import com.vgege.nasmanager.tr
 import kotlinx.coroutines.flow.Flow
 
@@ -41,6 +42,9 @@ interface DiskActions {
     val sshReady: Boolean
     fun configureSsh()
     fun smart(disk: Disk): Flow<Section<SmartReport>>
+
+    /** How it has changed, or null if it is the first time. */
+    fun growth(disk: Disk): SmartGrowth?
 }
 
 fun poolKey(pool: Pool) = "pool:${pool.id}"

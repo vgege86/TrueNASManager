@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasViewModel
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.SmartStore
 import com.vgege.nasmanager.data.UsageStore
 import com.vgege.nasmanager.files.Documents
 import com.vgege.nasmanager.files.sharedFiles
@@ -66,7 +67,7 @@ fun ComponentActivity.edgeToEdge(dark: Boolean) = enableEdgeToEdge(
 class MainActivity : FragmentActivity() {
     private val app get() = application as App
     private val model: NasViewModel by viewModels {
-        viewModelFactory { initializer { NasViewModel(app.store, UsageStore(app)) } }
+        viewModelFactory { initializer { NasViewModel(app.store, UsageStore(app), SmartStore(app)) } }
     }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val action = onAllowed

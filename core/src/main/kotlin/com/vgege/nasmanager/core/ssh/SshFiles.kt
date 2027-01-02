@@ -133,6 +133,51 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
         }
     }
 
+    /**
+     * What each folder in [folder] takes up in the disks, by its name, with all it has inside. Those that cannot be
+     * read in full count for what can be.
+     *
+     * @param waiting is called now and then, and cancels by throwing.
+     */
+    fun sizes(folder: String, waiting: () -> Unit): Map<String, Long> {
+        val session = connection.openSession()
+        var process: String? = null
+        try {
+            val quoted = "'" + folder.replace("'", "'\\''") + "'"
+            session.execCommand("sh -c 'echo \"nas-manager $$\"; exec du -0 --block-size=1 --max-depth=1 -- \"$1\" 2>/dev/null' sh $quoted".oneByteEach())
+            val output = session.stdout
+            val piece = ByteArrayOutputStream()
+            val found = mutableListOf<Pair<String, Long>>()
+            while (true) {
+                val state = session.waitForCondition(ChannelCondition.STDOUT_DATA or ChannelCondition.EOF, 500)
+                while (output.available() > 0) {
+                    val byte = output.read()
+                    if (byte != (if (process == null) '\n'.code else 0)) {
+                        piece.write(byte)
+                        continue
+                    }
+                    val text = piece.toString("UTF-8")
+                    piece.reset()
+                    if (process == null) {
+                        if (text.startsWith("nas-manager ")) process = text.substringAfter(' ')
+                    } else {
+                        text.substringBefore('\t').toLongOrNull()?.let { found += text.substringAfterLast('/') to it }
+                    }
+                }
+                if (state and ChannelCondition.EOF != 0 && output.available() == 0) break
+                waiting()
+            }
+            if (process == null) throw NoCommandsException()
+            // The last one is the folder itself.
+            return found.dropLast(1).toMap()
+        } catch (e: CancellationException) {
+            process?.let { id -> runCatching { stop(id, session) } }
+            throw e
+        } finally {
+            session.close()
+        }
+    }
+
     private fun ended(code: String, problem: String) {
         if (code == "0") return
         if (code == "3") throw OriginalLeftException(problem)

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.LANGUAGES
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.data.Quiet
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Theme
 import com.vgege.nasmanager.languageName
@@ -101,6 +102,11 @@ fun SettingsScreen(app: AppState, language: String?, version: String, actions: S
                 Panel(title = tr(R.string.alert_me_on_the_phone)) {
                     app.servers.forEach { server -> Setting(server.name, null, server.notify) { actions.notify(server, it) } }
                     Hint(tr(R.string.of_new_alerts_that_are_more))
+                    Setting(tr(R.string.quiet_hours), tr(R.string.quiet_hours_hint), app.quiet != null) { on -> actions.change { it.copy(quiet = if (on) Quiet() else null) } }
+                    app.quiet?.let { quiet ->
+                        Choice(tr(R.string.from_hour), quiet.from, (0..23).toList(), { "%d:00".format(it) }) { hour -> actions.change { it.copy(quiet = quiet.copy(from = hour)) } }
+                        Choice(tr(R.string.to_hour), quiet.to, (0..23).toList(), { "%d:00".format(it) }) { hour -> actions.change { it.copy(quiet = quiet.copy(to = hour)) } }
+                    }
                 }
             }
             Panel(title = tr(R.string.saved_nas)) {

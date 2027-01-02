@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Badge
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.files.snapshotFolder
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import java.time.LocalDateTime
@@ -187,6 +190,7 @@ fun SnapshotsScreen(
     busy: Set<String>,
     readOnly: Boolean,
     actions: SnapshotActions,
+    onFiles: (String) -> Unit = {},
 ) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val dataset = chosen
@@ -210,19 +214,30 @@ fun SnapshotsScreen(
     val section by remember(dataset) { snapshots(dataset) }.collectAsStateWithLifecycle(Section())
     var request by remember(dataset) { mutableStateOf<SnapshotRequest?>(null) }
     val working = snapshotKey(dataset) in busy
+    // Those of a locked one, or of the disk of a machine, cannot be seen.
+    val place = datasets.value?.find { it.id == dataset }?.path
+    var bySize by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(dataset, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
             if (!readOnly) TextButton({ request = SnapshotRequest.Create }, enabled = !working) { Text(tr(R.string.create_snapshot)) }
         }
         val list = section.value.orEmpty()
-        ItemList(section, tr(R.string.this_dataset_has_no_snapshots), key = { it.id }) { snapshot ->
+        if (list.size > 1) {
+            FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FilterChip(!bySize, { bySize = false }, { Text(tr(R.string.by_date)) })
+                FilterChip(bySize, { bySize = true }, { Text(tr(R.string.by_size)) })
+            }
+            if (bySize) Text(tr(R.string.what_each_one_frees), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        ItemList(if (bySize) section.copy(value = section.value?.sortedByDescending { it.used ?: 0 }) else section, tr(R.string.this_dataset_has_no_snapshots), key = { it.id }) { snapshot ->
             ItemCard(
                 title = snapshot.name,
                 state = snapshot.used?.let(::bytes).orEmpty(),
                 color = MaterialTheme.colorScheme.primary,
                 detail = snapshot.created.takeIf { it > 0 }?.let(::date),
                 busy = working,
+                buttons = { if (place != null) OutlinedButton({ onFiles(snapshotFolder(place, snapshot.name)) }) { Text(tr(R.string.see_its_files)) } },
                 menu = if (readOnly || working) emptyList() else listOf(
                     MenuItem(tr(R.string.copy_to_a_new_dataset)) { request = SnapshotRequest.Clone(snapshot) },
                     MenuItem(tr(R.string.restore), dangerous = true) {

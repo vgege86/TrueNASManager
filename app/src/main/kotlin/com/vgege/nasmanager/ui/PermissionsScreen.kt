@@ -32,12 +32,13 @@ import com.vgege.nasmanager.core.api.NasUser
 import com.vgege.nasmanager.core.api.NewOwners
 import com.vgege.nasmanager.core.api.Permissions
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.files.inSnapshot
 import com.vgege.nasmanager.tr
 
 fun permissionsKey(path: String) = "permissions:$path"
 
 /** TrueNAS does not let those of a pool itself be changed. */
-fun hasPermissions(path: String) = path.startsWith("/mnt/") && path.count { it == '/' } >= 3
+fun hasPermissions(path: String) = path.startsWith("/mnt/") && path.count { it == '/' } >= 3 && !inSnapshot(path)
 
 private fun Access.Level.label() = when (this) {
     Access.Level.FULL -> tr(R.string.full_control)

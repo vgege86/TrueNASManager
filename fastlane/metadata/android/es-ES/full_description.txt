@@ -15,6 +15,7 @@ Disponible en español y en inglés.
 * Apps: lo que gasta cada una, actualizar varias a la vez y volver a una versión anterior
 * Máquinas virtuales y contenedores: crear, cambiar y borrar
 * Datasets, snapshots, carpetas compartidas y copias
+* Recuperar un archivo suelto de un snapshot
 * Usuarios, permisos de carpetas, red y servicios
 * Tareas programadas
 * Crear y ampliar pools, y cambiar un disco averiado
@@ -25,6 +26,7 @@ Disponible en español y en inglés.
 <b>Consola y archivos</b>
 * Consola SSH con varias sesiones, y consola de cada app o máquina
 * Abrir, subir, descargar, copiar, mover, renombrar y borrar archivos por SSH, uno o varios
+* Ver qué carpetas ocupan más
 * Editar ficheros de texto: YAML, configuración, XML…
 * Subir al NAS desde el menú Compartir de otras apps
 

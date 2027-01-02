@@ -43,9 +43,17 @@ data class Server(
     val notify: Boolean = false,
     /** And whether also of the apps that can be updated. */
     val notifyUpdates: Boolean = true,
+    /** Whether to look each day, through SSH, at the health of its disks. */
+    val watchDisks: Boolean = false,
     /** Of its network cards, learnt while it is on, to turn it on. */
     val macs: List<String> = emptyList(),
 )
+
+/** From one hour of the day to another, which may be of the next day. */
+@Serializable
+data class Quiet(val from: Int = 23, val to: Int = 8) {
+    fun covers(hour: Int) = if (from <= to) hour in from until to else hour >= from || hour < to
+}
 
 @Serializable
 data class SshConfig(
@@ -94,6 +102,8 @@ data class AppState(
     val cards: List<Card> = Card.entries,
     /** Whether to use the colours Android takes from the wallpaper instead of those of the app. */
     val phoneColours: Boolean = false,
+    /** When only what is serious may be notified, or null for never. */
+    val quiet: Quiet? = null,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
 

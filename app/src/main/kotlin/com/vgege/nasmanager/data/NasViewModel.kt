@@ -62,6 +62,7 @@ import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
+import com.vgege.nasmanager.watch.withHistory
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.summary
 import kotlinx.coroutines.CancellationException
@@ -126,7 +127,7 @@ sealed interface NasState {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class NasViewModel(private val store: Store, private val usage: UsageStore? = null) : ViewModel() {
+class NasViewModel(private val store: Store, private val usage: UsageStore? = null, private val history: SmartStore? = null) : ViewModel() {
     private class Target(val server: Server, val attempt: Int) {
         private val identity = listOf(
             attempt, server.id, server.host, server.port, server.username, server.apiKey,
@@ -202,7 +203,9 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
         emit(Section())
         val now = Routes.of(server)
         val report = try {
-            Section(readSmart(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, disk.name))
+            val read = readSmart(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, disk.name)
+            history?.add(server.id, disk.serial, SmartDay(UsageStore.today(), read))
+            Section(read)
         } catch (e: CancellationException) {
             throw e
         } catch (e: SmartException) {
@@ -216,6 +219,9 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
         emit(report)
     }.flowOn(Dispatchers.IO)
 
+    /** How a disk has changed since it is being looked at. */
+    fun growth(server: Server, disk: Disk): SmartGrowth? = history?.let { growth(it.of(server.id)[disk.serial].orEmpty()) }
+
     /** What is known of every NAS, by its id, looked at while it is on screen. */
     val overview: StateFlow<Map<String, WidgetData>> = store.state.map { it.servers }.distinctUntilChanged().flatMapLatest { servers ->
         channelFlow {
@@ -228,7 +234,8 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
                         servers.forEach { server ->
                             launch {
                                 val data = summary(server, known.value[server.id] ?: WidgetData(), apps = true)
-                                known.update { it + (server.id to data) }
+                                val whole = if (usage == null || history == null) data else data.withHistory(server.id, usage, history)
+                                known.update { it + (server.id to whole) }
                             }
                         }
                     }

@@ -41,6 +41,7 @@ import com.vgege.nasmanager.files.TextEdit
 import com.vgege.nasmanager.files.everything
 import com.vgege.nasmanager.files.save
 import com.vgege.nasmanager.files.textual
+import com.vgege.nasmanager.files.writable
 import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.MockSsh
 import com.vgege.nasmanager.ui.EditorScreen
@@ -53,6 +54,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -207,6 +209,31 @@ class EditorTest {
         assertTrue(runCatching { manager.edit(server, file.copy(size = 10_000_000)) }.exceptionOrNull() is FileTooBigException)
         manager.closeEdit()
         assertNull(manager.edit.value)
+    }
+
+    @Test
+    fun aFileComesBackFromASnapshot() = withNas { nas, manager, server ->
+        val snapshot = "/mnt/tank/fotos/.zfs/snapshot/auto-1"
+        Files.createDirectories(nas.real("$snapshot/viajes/2023"))
+        Files.writeString(nas.real("$snapshot/notas.txt"), "Antes\n")
+        Files.writeString(nas.real("$snapshot/viajes/2023/ruta.txt"), "Norte\n")
+        suspend fun recover(folder: String) {
+            manager.recover(server, manager.list(server, folder).filter { !it.folder }, folder)
+            assertEquals(false, manager.transfer.first { it?.result != null }!!.failed)
+            manager.dismiss()
+        }
+        recover(snapshot)
+        assertEquals("what there is now stays", "Hola\n", Files.readString(nas.real("/mnt/tank/fotos/notas.txt")))
+        assertEquals("Antes\n", Files.readString(nas.real("/mnt/tank/fotos/notas (1).txt")))
+        // Its folders were deleted too.
+        recover("$snapshot/viajes/2023")
+        assertEquals("Norte\n", Files.readString(nas.real("/mnt/tank/fotos/viajes/2023/ruta.txt")))
+        manager.recover(server, manager.list(server, "/mnt/tank/fotos"), "/mnt/tank/fotos")
+        assertNull("only from a snapshot", manager.transfer.value)
+        assertFalse(writable(snapshot))
+        assertFalse(writable("/mnt/tank/fotos/.zfs"))
+        assertTrue(writable("/mnt/tank/.zfsnotas"))
+        assertTrue(manager.sizes(server, "/mnt/tank/fotos").getValue("viajes") > 0)
     }
 
     @Test

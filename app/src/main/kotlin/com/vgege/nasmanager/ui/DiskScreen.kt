@@ -25,13 +25,15 @@ import com.vgege.nasmanager.Texts
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
+import com.vgege.nasmanager.data.SmartGrowth
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
+import com.vgege.nasmanager.watch.describe
+import com.vgege.nasmanager.watch.limits
 
-/** Flash runs hotter than spinning disks without that being a problem. */
 @Composable
 internal fun heat(celsius: Double, type: String?): Color {
-    val (warm, hot) = if (type == "HDD") 45 to 55 else 65 to 75
+    val (warm, hot) = limits(type)
     return if (celsius >= hot) Status.bad else if (celsius >= warm) Status.warning else Status.good
 }
 
@@ -66,7 +68,7 @@ fun DiskScreen(status: DiskStatus, actions: DiskActions, onBack: () -> Unit) {
                     var round by remember { mutableStateOf(0) }
                     key(round) {
                         val report by remember { actions.smart(disk) }.collectAsStateWithLifecycle(Section())
-                        SectionContent(report) { Health(it) }
+                        SectionContent(report) { Health(it, remember(it) { actions.growth(disk) }) }
                         if (report.error != null) OutlinedButton({ round++ }) { Text(tr(R.string.try_again)) }
                     }
                 }
@@ -75,14 +77,24 @@ fun DiskScreen(status: DiskStatus, actions: DiskActions, onBack: () -> Unit) {
     }
 }
 
+private const val DAY = 86_400_000L
+
 @Composable
-private fun Health(report: SmartReport) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Health(report: SmartReport, growth: SmartGrowth?) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val (color, text) = when (report.verdict) {
         SmartReport.Verdict.GOOD -> Status.good to tr(R.string.the_disk_is_fine)
         SmartReport.Verdict.WATCH -> Status.warning to tr(R.string.it_works_but_it_shows_signs)
         SmartReport.Verdict.BAD -> Status.bad to tr(R.string.the_disk_says_it_is_about)
     }
     Text(text, color = color, style = MaterialTheme.typography.titleSmall)
+    when {
+        growth == null -> Hint(tr(R.string.from_now_on_the_app_writes))
+        growth.worse -> Text(tr(R.string.since_x_it_has_got_worse, day(growth.since * DAY), describe(growth)), color = Status.bad, style = MaterialTheme.typography.bodyMedium)
+        else -> Hint(tr(R.string.no_worse_since_x, day(growth.since * DAY)))
+    }
     @Composable
     fun count(label: Int, value: Long?) {
         if (value != null) Labelled(tr(label), "%,d".format(Texts.locale, value), if (value > 0) Status.warning else MaterialTheme.colorScheme.onSurface)
@@ -96,5 +108,5 @@ private fun Health(report: SmartReport) = Column(verticalArrangement = Arrangeme
     count(R.string.errors_without_solution, report.unreadable)
     count(R.string.cable_errors, report.cableErrors)
     report.lastTest?.let { Labelled(tr(R.string.last_self_test), if (it) tr(R.string.passed) else tr(R.string.failed), if (it) MaterialTheme.colorScheme.onSurface else Status.bad) }
-    if ((report.cableErrors ?: 0) > 0) Text(tr(R.string.cable_errors_are_usually_old), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if ((report.cableErrors ?: 0) > 0) Hint(tr(R.string.cable_errors_are_usually_old))
 }

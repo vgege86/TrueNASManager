@@ -155,7 +155,7 @@ enum class Tab(@StringRes private val title: Int, @DrawableRes val icon: Int) {
 }
 
 /** Where to go from outside the app. */
-enum class Opening { Alerts, Apps, Files, Console }
+enum class Opening { Alerts, Apps, Files, Console, Storage, Backups }
 
 private const val NEW = "new"
 
@@ -241,12 +241,17 @@ fun Root(
             seeingAll = false
             when (opening) {
                 Opening.Console -> tab = Tab.Console
+                Opening.Storage -> tab = Tab.Storage
                 Opening.Apps -> {
                     workloads = Workloads.Apps
                     tab = Tab.Apps
                 }
-                Opening.Files, Opening.Alerts -> {
-                    more = if (opening == Opening.Files) MoreItem.Files else MoreItem.Alerts
+                Opening.Files, Opening.Alerts, Opening.Backups -> {
+                    more = when (opening) {
+                        Opening.Files -> MoreItem.Files
+                        Opening.Backups -> MoreItem.Backups
+                        else -> MoreItem.Alerts
+                    }
                     tab = Tab.More
                 }
             }
@@ -362,7 +367,12 @@ fun Root(
                                 }
                             } }
                             Tab.More -> MoreTab(
-                                model, data, server, more, onOpenUrl, { onNotify(server, it) }, { on -> store.updateServer(server.id) { it.copy(notifyUpdates = on) } }, documents,
+                                model, data, server, more, onOpenUrl, { onNotify(server, it) }, { change -> store.updateServer(server.id, change) },
+                                { path ->
+                                    files.places[server.id] = path
+                                    more = MoreItem.Files
+                                },
+                                documents,
                                 files = { datasets, onPermissions ->
                                     val context = LocalContext.current
                                     FilesTab(
@@ -478,7 +488,8 @@ private fun MoreTab(
     item: MoreItem?,
     onOpenUrl: (String) -> Unit,
     onNotify: (Boolean) -> Unit,
-    onNotifyUpdates: (Boolean) -> Unit,
+    onServer: ((Server) -> Server) -> Unit,
+    onFolder: (String) -> Unit,
     documents: Documents,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     editor: @Composable () -> Unit,
@@ -505,7 +516,8 @@ private fun MoreTab(
                 data, readOnly, server.notify, onNotify,
                 onDismissAlert = { alert -> model.act(tr(R.string.alert_dismissed)) { dismissAlert(alert.uuid) } },
                 onRestore = { alert -> model.act(tr(R.string.alert_restored)) { restoreAlert(alert.uuid) } },
-                server.notifyUpdates, onNotifyUpdates,
+                server.notifyUpdates, { on -> onServer { it.copy(notifyUpdates = on) } },
+                server.watchDisks.takeIf { server.ssh.ready }, { on -> onServer { it.copy(watchDisks = on) } },
             )
             MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
             MoreItem.Datasets -> {
@@ -611,7 +623,7 @@ private fun MoreTab(
             }
             MoreItem.Snapshots -> {
                 val datasets by model.datasets.collectAsStateWithLifecycle()
-                SnapshotsScreen(datasets, model::snapshots, busy, readOnly, remember(model) { ModelSnapshotActions(model) })
+                SnapshotsScreen(datasets, model::snapshots, busy, readOnly, remember(model) { ModelSnapshotActions(model) }, onFolder)
             }
             MoreItem.Advanced -> {
                 val open = service
@@ -737,6 +749,7 @@ private class ModelDiskActions(private val model: NasViewModel, private val serv
     override val sshReady get() = server.ssh.ready
     override fun configureSsh() = onConfigure()
     override fun smart(disk: Disk) = model.smart(server, disk)
+    override fun growth(disk: Disk) = model.growth(server, disk)
 }
 
 private class ModelMachineActions(private val model: NasViewModel, private val server: Server, private val onOpenUrl: (String) -> Unit) : MachineActions {
