@@ -421,10 +421,11 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
     fun appStats(): Flow<Map<String, AppStats>> {
         var before = emptyMap<String, AppStatsEntry>()
         var at = 0L
-        return subscription("app.stats:" + buildJsonObject { put("interval", 5) }).map { fields ->
+        return subscription("app.stats:" + buildJsonObject { put("interval", APP_STATS_SECONDS) }).map { fields ->
             val entries = NasJson.decodeFromJsonElement<List<AppStatsEntry>>(fields).associateBy { it.name }
             val now = System.nanoTime()
-            val seconds = ((now - at) / 1e9).coerceAtLeast(0.001)
+            // Held up on their way, two may arrive together, but there was still that time between them.
+            val seconds = ((now - at) / 1e9).coerceAtLeast(APP_STATS_SECONDS.toDouble())
             entries.mapValues { (name, entry) -> entry.toStats(before[name], seconds) }.also {
                 before = entries
                 at = now
@@ -915,6 +916,7 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
         private const val REALTIME = "reporting.realtime"
         private const val ALERTS = "alert.list"
         internal const val SLOW = 120_000L
+        private const val APP_STATS_SECONDS = 5
         private val ANSI = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
         private val CATALOG_FIELDS = listOf(
             "name", "title", "description", "train", "categories", "installed", "recommended", "home", "latest_app_version", "healthy",
