@@ -281,6 +281,15 @@
     <string name="add">Add</string>
 
     <!-- ui/DatasetsScreen.kt -->
+    <string name="as_a_tree">Tree</string>
+    <string name="by_levels">Levels</string>
+    <string name="create_here">Create here</string>
+    <string name="no_datasets_inside">No datasets inside</string>
+    <string name="quota_of_x">quota of %1$s</string>
+    <string name="view_files">View files</string>
+    <string name="fold_x">Fold %1$s</string>
+    <string name="unfold_x">Unfold %1$s</string>
+    <string name="x_used">%1$s used</string>
     <string name="that_of_the_dataset_it_is">That of the dataset it is in</string>
     <string name="lz4_the_usual_one">LZ4, the usual one</string>
     <string name="zstd_takes_less_space_and_is">ZSTD, takes less space and is slower</string>
@@ -1159,6 +1168,10 @@
     <plurals name="update_apps">
         <item quantity="one">Update %1$s</item>
         <item quantity="other">Update %1$s</item>
+    </plurals>
+    <plurals name="datasets_inside">
+        <item quantity="one">%1$s dataset inside</item>
+        <item quantity="other">%1$s datasets inside</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app updated</item>

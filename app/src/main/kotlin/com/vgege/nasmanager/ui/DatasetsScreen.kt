@@ -1,18 +1,44 @@
 package com.vgege.nasmanager.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
@@ -22,6 +48,7 @@ import com.vgege.nasmanager.core.api.DatasetPurpose
 import com.vgege.nasmanager.core.api.Dependents
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +60,7 @@ interface DatasetActions {
     fun update(dataset: Dataset, quota: Long?, compression: String?)
     fun delete(dataset: Dataset)
     fun permissions(dataset: Dataset)
+    fun files(dataset: Dataset)
     fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>>
 }
 
@@ -63,50 +91,253 @@ internal fun quotaBytes(text: String): Long? =
 internal fun quotaText(bytes: Long?): String =
     if (bytes == null) "" else DecimalFormat("0.###", DecimalFormatSymbols(Texts.locale)).format(bytes.toDouble() / GIB)
 
+/**
+ * By levels, as folders, or all in a tree, as each one prefers.
+ *
+ * @param at the one being looked at, or null for the list of pools.
+ */
 @Composable
-fun DatasetsScreen(datasets: Section<List<Dataset>>, busy: Set<String>, readOnly: Boolean, actions: DatasetActions) {
+fun DatasetsScreen(
+    datasets: Section<List<Dataset>>,
+    busy: Set<String>,
+    readOnly: Boolean,
+    asTree: Boolean,
+    onAsTree: (Boolean) -> Unit,
+    at: String?,
+    onAt: (String?) -> Unit,
+    actions: DatasetActions,
+) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dataset?>(null) }
     var deleting by remember { mutableStateOf<Dataset?>(null) }
     val list = datasets.value.orEmpty()
+    if (list.isEmpty()) {
+        ItemList(datasets, tr(R.string.there_are_no_datasets), key = { it.id }) {}
+        return
+    }
+    val tree = remember(list) { DatasetTree(list) }
+    // What was being looked at may have just been deleted.
+    val current = remember(tree, at) { tree.nearest(at) }
+    val panel: @Composable (Dataset, Modifier) -> Unit = { dataset, modifier ->
+        DatasetPanel(dataset, datasetKey(dataset.id) in busy, readOnly, { editing = it }, { deleting = it }, actions, modifier)
+    }
+
     Column(Modifier.fillMaxSize()) {
-        if (!readOnly && list.isNotEmpty()) ListBar(tr(R.string.create_a_dataset), { creating = true }) {}
-        ItemList(datasets, tr(R.string.there_are_no_datasets), key = { it.id }) { dataset ->
-            val working = datasetKey(dataset.id) in busy
-            ItemCard(
-                title = dataset.id,
-                state = dataset.used?.let(::bytes) ?: "—",
-                color = MaterialTheme.colorScheme.primary,
-                detail = listOfNotNull(
-                    if (dataset.isVolume) tr(R.string.volume_the_disk_of_a_machine) else null,
-                    dataset.available?.takeIf { !dataset.isVolume }?.let { tr(R.string.x_free, bytes(it)) },
-                    dataset.compression?.let { if (it == "OFF") tr(R.string.not_compressed) else tr(R.string.x_compression, it) },
-                ).joinToString(" · "),
-                busy = working,
-                buttons = { if (!readOnly && !working) OutlinedButton({ editing = dataset }) { Text(tr(R.string.adjust)) } },
-                menu = buildList {
-                    if (dataset.path?.let(::hasPermissions) == true) add(MenuItem(tr(R.string.permissions)) { actions.permissions(dataset) })
-                    if (!readOnly && !working && !dataset.isRoot) add(MenuItem(tr(R.string.delete), dangerous = true) { deleting = dataset })
-                },
-            ) {
-                val quota = dataset.quota
-                val used = dataset.used
-                if (quota != null && used != null) {
-                    Usage((used.toDouble() / quota).toFloat())
-                    Text(tr(R.string.x_of_a_quota_of_x, bytes(used), bytes(quota)), style = MaterialTheme.typography.bodySmall)
-                }
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (!asTree) Trail(current, onAt) else if (!readOnly) TextButton({ creating = true }) { Text(tr(R.string.create_a_dataset)) }
+            }
+            TextButton({ onAsTree(!asTree) }) {
+                Icon(painterResource(if (asTree) R.drawable.ic_folder else R.drawable.ic_list), null, Modifier.size(18.dp))
+                Text(tr(if (asTree) R.string.by_levels else R.string.as_a_tree), Modifier.padding(start = 8.dp))
             }
         }
+        if (asTree) Branches(tree, current, onAt, panel) else Level(tree, current, onAt, panel, if (readOnly) null else ({ creating = true }))
     }
-    if (creating) NewDatasetDialog(list, { creating = false }, actions)
+    if (creating) NewDatasetDialog(list, current, { creating = false }, actions)
     editing?.let { EditDatasetDialog(it, { editing = null }, actions) }
     deleting?.let { DeleteDatasetDialog(it, list, { deleting = null }, actions) }
 }
 
+private fun parentId(id: String) = id.substringBeforeLast('/', "").ifEmpty { null }
+
+/** What each one has inside, with what takes up the most first. */
+private class DatasetTree(list: List<Dataset>) {
+    private val byId = list.associateBy { it.id }
+    private val inside = list.sortedByDescending { it.used ?: 0 }.groupBy { dataset -> parentId(dataset.id)?.takeIf { it in byId } }
+
+    val pools get() = inside(null)
+    fun inside(id: String?) = inside[id].orEmpty()
+
+    /** That one, or else the closest to it of those it was in. */
+    fun nearest(id: String?) = generateSequence(id, ::parentId).firstNotNullOfOrNull { byId[it] }
+
+    /** With how deep each one is, leaving out what is in those not [open]. */
+    fun visible(open: Set<String>): List<Pair<Dataset, Int>> {
+        fun from(id: String?, depth: Int): List<Pair<Dataset, Int>> =
+            inside(id).flatMap { listOf(it to depth) + if (it.id in open) from(it.id, depth + 1) else emptyList() }
+        return from(null, 0)
+    }
+}
+
+/** How much of what it can take up is taken. */
+private fun fullness(dataset: Dataset): Float? {
+    val used = dataset.used ?: return null
+    val most = dataset.quota ?: dataset.available?.let { used + it } ?: return null
+    return if (most > 0) (used.toDouble() / most).toFloat() else null
+}
+
+/** Where one is, to go back to any of those before. */
 @Composable
-private fun NewDatasetDialog(datasets: List<Dataset>, onDismiss: () -> Unit, actions: DatasetActions) {
+private fun Trail(current: Dataset?, onAt: (String?) -> Unit) {
+    val ids = generateSequence(current?.id, ::parentId).toList().reversed()
+    val scroll = rememberScrollState()
+    // The end is what matters when it does not fit.
+    LaunchedEffect(current?.id, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        (listOf<String?>(null) + ids).forEach { id ->
+            if (id != null) Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(
+                { onAt(id) }, enabled = id != current?.id, contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurface),
+            ) {
+                Text(id?.substringAfterLast('/') ?: tr(R.string.pools), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Level(
+    tree: DatasetTree,
+    current: Dataset?,
+    onAt: (String?) -> Unit,
+    panel: @Composable (Dataset, Modifier) -> Unit,
+    onCreate: (() -> Unit)?,
+) {
+    BackHandler(current != null) { onAt(current?.let { parentId(it.id) }) }
+    val inside = if (current == null) tree.pools else tree.inside(current.id)
+    // Each level from its top.
+    key(current?.id) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (current != null) {
+                item("panel") { panel(current, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) }
+                if (!current.isVolume) {
+                    item("inside") {
+                        ListBar(onCreate?.let { tr(R.string.create_here) }, { onCreate?.invoke() }) { Text(datasetsInside(inside.size), style = MaterialTheme.typography.titleMedium) }
+                    }
+                }
+            }
+            items(inside, key = { "in " + it.id }) { dataset ->
+                DatasetRow(dataset, tree.inside(dataset.id).size, if (current == null) fullness(dataset) else share(dataset, current)) { onAt(dataset.id) }
+            }
+        }
+    }
+}
+
+private fun share(dataset: Dataset, of: Dataset): Float? {
+    val all = of.used ?: return null
+    return dataset.used?.takeIf { all > 0 }?.let { (it.toDouble() / all).toFloat() }
+}
+
+private fun datasetsInside(count: Int) = if (count == 0) tr(R.string.no_datasets_inside) else trn(R.plurals.datasets_inside, count, count)
+
+@Composable
+private fun DatasetRow(dataset: Dataset, inside: Int, share: Float?, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Icon(
+        painterResource(if (dataset.isRoot || dataset.isVolume) R.drawable.ic_storage else R.drawable.ic_folder), null,
+        tint = MaterialTheme.colorScheme.primary,
+    )
+    Column(Modifier.weight(1f)) {
+        Text(dataset.name, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            listOfNotNull(
+                if (dataset.isVolume) tr(R.string.volume_the_disk_of_a_machine) else datasetsInside(inside),
+                dataset.quota?.let { tr(R.string.quota_of_x, bytes(it)) },
+                dataset.available?.takeIf { dataset.isRoot }?.let { tr(R.string.x_free, bytes(it)) },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // Of a pool, how full it is; of the rest, how much of what it is in.
+        if (share != null) Box(Modifier.padding(top = 6.dp)) { if (dataset.isRoot) Usage(share) else Progress(share) }
+    }
+    Text(dataset.used?.let(::bytes) ?: "—", style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun Branches(tree: DatasetTree, current: Dataset?, onAt: (String?) -> Unit, panel: @Composable (Dataset, Modifier) -> Unit) {
+    // From the start, the pools and the way to what was being looked at.
+    var open by rememberSaveable { mutableStateOf(tree.pools.map { it.id } + generateSequence(current?.id, ::parentId)) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        items(tree.visible(open.toSet()), key = { it.first.id }) { (dataset, depth) ->
+            val chosen = dataset.id == current?.id
+            val start = (minOf(depth, 7) * 20).dp
+            Column {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable {
+                            onAt(dataset.id.takeIf { !chosen })
+                            if (!chosen && dataset.id !in open) open = open + dataset.id
+                        }
+                        .padding(start = start + 4.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val isOpen = dataset.id in open
+                    Box(Modifier.size(48.dp), Alignment.Center) {
+                        if (tree.inside(dataset.id).isNotEmpty()) {
+                            Box(Modifier.rotate(if (isOpen) 0f else -90f)) {
+                                IconAction(R.drawable.ic_expand, tr(if (isOpen) R.string.fold_x else R.string.unfold_x, dataset.id)) {
+                                    open = if (isOpen) open - dataset.id else open + dataset.id
+                                }
+                            }
+                        }
+                    }
+                    Text(dataset.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(dataset.used?.let(::bytes) ?: "—", style = MaterialTheme.typography.labelLarge)
+                }
+                if (chosen) panel(dataset, Modifier.padding(start = start + 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
+            }
+        }
+    }
+}
+
+/** One of them, with all that can be done to it. */
+@Composable
+private fun DatasetPanel(
+    dataset: Dataset,
+    working: Boolean,
+    readOnly: Boolean,
+    onEdit: (Dataset) -> Unit,
+    onDelete: (Dataset) -> Unit,
+    actions: DatasetActions,
+    modifier: Modifier,
+) = Panel(modifier) {
+    val menu = buildList {
+        if (dataset.path?.let(::hasPermissions) == true) add(MenuItem(tr(R.string.permissions)) { actions.permissions(dataset) })
+        if (!readOnly && !working && !dataset.isRoot) add(MenuItem(tr(R.string.delete), dangerous = true) { onDelete(dataset) })
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(dataset.name, style = MaterialTheme.typography.titleLarge)
+            Text(
+                listOfNotNull(
+                    if (dataset.isVolume) tr(R.string.volume_the_disk_of_a_machine) else null,
+                    dataset.compression?.let { if (it == "OFF") tr(R.string.not_compressed) else tr(R.string.x_compression, it) },
+                ).joinToString(" · ").replaceFirstChar { it.titlecase(Texts.locale) },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (menu.isNotEmpty()) OptionsMenu(tr(R.string.options_for_x, dataset.id), menu)
+    }
+    if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val used = dataset.used
+    val quota = dataset.quota
+    val available = dataset.available
+    if (!dataset.isVolume) fullness(dataset)?.let { Usage(it) }
+    if (used != null) {
+        Text(
+            when {
+                quota != null -> tr(R.string.x_of_a_quota_of_x, bytes(used), bytes(quota))
+                available != null && !dataset.isVolume -> tr(R.string.x_used_x_free, bytes(used), bytes(available))
+                else -> tr(R.string.x_used, bytes(used))
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (dataset.path != null) Button({ actions.files(dataset) }) { Text(tr(R.string.view_files)) }
+        if (!readOnly && !working) OutlinedButton({ onEdit(dataset) }) { Text(tr(R.string.adjust)) }
+    }
+}
+
+@Composable
+private fun NewDatasetDialog(datasets: List<Dataset>, within: Dataset?, onDismiss: () -> Unit, actions: DatasetActions) {
     val parents = datasets.filter { !it.isVolume }
-    var parent by remember { mutableStateOf(parents.firstOrNull()) }
+    var parent by remember { mutableStateOf(within?.takeIf { it in parents } ?: parents.firstOrNull()) }
     var name by remember { mutableStateOf("") }
     var purpose by remember { mutableStateOf(DatasetPurpose.GENERIC) }
     var quota by remember { mutableStateOf("") }

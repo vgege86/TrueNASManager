@@ -279,6 +279,15 @@
     <string name="add">Añadir</string>
 
     <!-- ui/DatasetsScreen.kt -->
+    <string name="as_a_tree">Árbol</string>
+    <string name="by_levels">Niveles</string>
+    <string name="create_here">Crear aquí</string>
+    <string name="no_datasets_inside">Sin datasets dentro</string>
+    <string name="quota_of_x">cuota de %1$s</string>
+    <string name="view_files">Ver archivos</string>
+    <string name="fold_x">Plegar %1$s</string>
+    <string name="unfold_x">Desplegar %1$s</string>
+    <string name="x_used">%1$s usados</string>
     <string name="that_of_the_dataset_it_is">La del dataset que lo contiene</string>
     <string name="lz4_the_usual_one">LZ4, la habitual</string>
     <string name="zstd_takes_less_space_and_is">ZSTD, ocupa menos y es más lenta</string>
@@ -1177,6 +1186,11 @@
         <item quantity="one">Actualizar %1$s</item>
         <item quantity="many">Actualizar %1$s</item>
         <item quantity="other">Actualizar %1$s</item>
+    </plurals>
+    <plurals name="datasets_inside">
+        <item quantity="one">%1$s dataset dentro</item>
+        <item quantity="many">%1$s datasets dentro</item>
+        <item quantity="other">%1$s datasets dentro</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app actualizada</item>

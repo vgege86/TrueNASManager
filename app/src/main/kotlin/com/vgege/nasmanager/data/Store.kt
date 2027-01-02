@@ -70,6 +70,8 @@ data class AppState(
     val keepAwake: Boolean = false,
     /** Whether others, such as the list of recent apps, cannot see what is on screen. */
     val hidden: Boolean = false,
+    /** Whether the datasets are shown all in a tree instead of by levels. */
+    val datasetTree: Boolean = false,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
 

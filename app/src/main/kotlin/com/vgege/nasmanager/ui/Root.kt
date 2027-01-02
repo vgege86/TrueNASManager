@@ -209,6 +209,8 @@ fun Root(
     var tab by rememberSaveable { mutableStateOf(Tab.Dashboard) }
     var workloads by rememberSaveable { mutableStateOf(Workloads.Apps) }
     var more by rememberSaveable { mutableStateOf<MoreItem?>(null) }
+    // Here, as the screen goes away whenever the app connects again.
+    var dataset by rememberSaveable(server.id) { mutableStateOf<String?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
 
     if (opening != null) {
@@ -328,7 +330,20 @@ fun Root(
                                     )
                                 },
                                 editor = { EditorTab(server, files) },
+                                datasets = { list, busy, onPermissions ->
+                                    val actions = remember(model, server.id) {
+                                        ModelDatasetActions(model, onPermissions) { path ->
+                                            files.places[server.id] = path
+                                            more = MoreItem.Files
+                                        }
+                                    }
+                                    DatasetsScreen(
+                                        list, busy, server.readOnly, app.datasetTree, { tree -> store.update { it.copy(datasetTree = tree) } },
+                                        dataset, { dataset = it }, actions,
+                                    )
+                                },
                             ) {
+                                dataset = null
                                 if (it == MoreItem.Machines) {
                                     workloads = Workloads.Machines
                                     tab = Tab.Apps
@@ -440,6 +455,7 @@ private fun MoreTab(
     documents: Documents,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     editor: @Composable () -> Unit,
+    datasets: @Composable (Section<List<Dataset>>, busy: Set<String>, onPermissions: (String) -> Unit) -> Unit,
     onItem: (MoreItem?) -> Unit,
 ) {
     val readOnly = server.readOnly
@@ -462,12 +478,12 @@ private fun MoreTab(
             )
             MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
             MoreItem.Datasets -> {
-                val datasets by model.datasets.collectAsStateWithLifecycle()
-                DatasetsScreen(datasets, busy, readOnly, remember(model) { ModelDatasetActions(model) { permissionsOf = it } })
+                val list by model.datasets.collectAsStateWithLifecycle()
+                datasets(list, busy) { permissionsOf = it }
             }
             MoreItem.Files -> {
-                val datasets by model.datasets.collectAsStateWithLifecycle()
-                files(datasets.value) { permissionsOf = it }
+                val list by model.datasets.collectAsStateWithLifecycle()
+                files(list.value) { permissionsOf = it }
             }
             // It is next to the apps.
             MoreItem.Machines -> Unit
@@ -675,7 +691,15 @@ private class ModelTaskActions(private val model: NasViewModel) : TaskActions {
     override fun delete(task: StartupTask) = model.act(tr(R.string.x_deleted_x_eliminada, taskName(task)), taskKey(task)) { deleteStartupTask(task) }
 }
 
-private class ModelDatasetActions(private val model: NasViewModel, private val onPermissions: (String) -> Unit) : DatasetActions {
+private class ModelDatasetActions(
+    private val model: NasViewModel,
+    private val onPermissions: (String) -> Unit,
+    private val onFiles: (String) -> Unit,
+) : DatasetActions {
+    override fun files(dataset: Dataset) {
+        dataset.path?.let(onFiles)
+    }
+
     override fun permissions(dataset: Dataset) {
         dataset.path?.let(onPermissions)
     }

@@ -17,7 +17,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   las que elijas. Buscar entre las instaladas, y ver lo que gasta cada una: CPU, memoria, disco y red.
 - Máquinas virtuales y contenedores Linux: crear, cambiar y borrar; añadir y quitar discos, CD, red, pantalla y carpetas
   del NAS; iniciar, apagar, reiniciar, pausar y forzar el apagado. La pantalla de una máquina se abre en el navegador.
-- Datasets: crear, poner cuota y compresión, y borrar, mostrando antes qué se perdería.
+- Datasets: por niveles, como carpetas, o en árbol, según prefieras. Ver sus archivos, crear, poner cuota y compresión, y
+  borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
 - Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar, buscar y borrar, uno o varios, por SSH.

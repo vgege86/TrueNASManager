@@ -1,9 +1,15 @@
 package com.vgege.nasmanager
 
 import android.graphics.Bitmap
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -35,8 +41,8 @@ import com.vgege.nasmanager.core.api.JobProgress
 import com.vgege.nasmanager.core.api.Series
 import com.vgege.nasmanager.core.api.UpdateStatus
 import com.vgege.nasmanager.data.Section
-import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.data.beforeUpdating
+import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.ui.DatasetActions
 import com.vgege.nasmanager.ui.DatasetsScreen
 import com.vgege.nasmanager.ui.HistoryScreen
@@ -50,6 +56,7 @@ import java.io.File
 import kotlin.math.sin
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -89,6 +96,7 @@ class UpkeepScreensTest {
     )
 
     private val actions = object : DatasetActions {
+        override fun files(dataset: Dataset) { done += "archivos ${dataset.id}" }
         override fun permissions(dataset: Dataset) { done += "permisos ${dataset.id}" }
         override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) { done += "create $name $purpose $quota $compression" }
         override fun update(dataset: Dataset, quota: Long?, compression: String?) { done += "update ${dataset.id} $quota $compression" }
@@ -96,12 +104,72 @@ class UpkeepScreensTest {
         override fun dependents(dataset: Dataset) = flowOf(Section(listOf(Dependents("SMB Share", listOf("Fotos")))))
     }
 
-    private fun showDatasets(readOnly: Boolean = false) = show { DatasetsScreen(Section(datasets), emptySet(), readOnly, actions) }
+    private var asTree by mutableStateOf(false)
+    private var shown by mutableStateOf(Section(datasets))
+
+    private fun showDatasets(readOnly: Boolean = false, at: String? = null, tree: Boolean = false) {
+        asTree = tree
+        show {
+            var current by remember { mutableStateOf(at) }
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            DatasetsScreen(shown, emptySet(), readOnly, asTree, { asTree = it }, current, { current = it }, actions)
+        }
+    }
+
+    private var back: OnBackPressedDispatcher? = null
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun datasetsAreGoneThroughByLevels() {
+        showDatasets()
+        compose.onNodeWithText("2 datasets dentro · 2,9 TiB libres").assertExists()
+        compose.onNodeWithText("fotos").assertDoesNotExist()
+        tap("tank")
+        compose.onNodeWithText("4,9 TiB usados · 2,9 TiB libres").assertExists()
+        compose.onNodeWithText("2024").assertDoesNotExist()
+        save("datasets-niveles")
+        tap("fotos")
+        tap("2024")
+        compose.onNodeWithText("Sin datasets dentro").assertExists()
+        tap("Ver archivos")
+        assertEquals(listOf("archivos tank/fotos/2024"), done)
+        compose.runOnUiThread { back!!.onBackPressed() }
+        compose.onNodeWithText("1 dataset dentro").assertExists()
+        // By the trail.
+        tap("Pools")
+        compose.onNodeWithText("fotos").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(back!!.hasEnabledCallbacks()) }
+    }
+
+    @Test
+    fun deletingOneGoesBackToWhatItWasIn() {
+        showDatasets(at = "tank/fotos/2024")
+        shown = Section(datasets.filter { "fotos" !in it.id })
+        compose.onNodeWithText("1 dataset dentro").assertExists()
+        compose.onNodeWithText("debian").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
+    fun datasetsAsATree() {
+        showDatasets(at = "tank/fotos")
+        tap("Árbol")
+        // Open where it was.
+        compose.onNodeWithText("2024").assertExists()
+        compose.onNodeWithText("1,7 TiB de una cuota de 2,0 TiB").assertExists()
+        save("datasets-arbol")
+        compose.onNode(hasContentDescription("Plegar tank/fotos")).performClick()
+        compose.onNodeWithText("2024").assertDoesNotExist()
+        tap("debian")
+        compose.onNodeWithText("Ver archivos").assertDoesNotExist()
+        tap("Niveles")
+        compose.onNodeWithText("30,0 GiB usados").assertExists()
+    }
 
     @Test
     fun aDatasetIsCreated() {
-        showDatasets()
-        tap("Crear un dataset")
+        showDatasets(at = "tank")
+        tap("Crear aquí")
         type("Nombre", "fotos")
         compose.onNodeWithText("Crear").assertIsNotEnabled()
         type("Nombre", "vídeos")
@@ -117,8 +185,8 @@ class UpkeepScreensTest {
 
     @Test
     fun onlyWhatChangesIsSent() {
-        showDatasets()
-        compose.onAllNodesWithText("Ajustar")[1].performClick()
+        showDatasets(at = "tank/fotos")
+        tap("Ajustar")
         compose.onNodeWithText("Guardar").assertIsNotEnabled()
         type("Cuota en GiB", "")
         tap("Guardar")
@@ -127,9 +195,10 @@ class UpkeepScreensTest {
 
     @Test
     fun deletingTakesWritingTheName() {
-        showDatasets()
+        showDatasets(at = "tank")
         // The pool itself is not deleted from here.
         compose.onNode(hasContentDescription("Opciones de tank")).assertDoesNotExist()
+        tap("fotos")
         compose.onNode(hasContentDescription("Opciones de tank/fotos")).performClick()
         tap("Borrar")
         compose.onNodeWithText("• tank/fotos/2024", substring = true).assertExists()
@@ -144,12 +213,14 @@ class UpkeepScreensTest {
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xhdpi")
     fun nothingCanBeDoneInReadOnlyMode() {
-        showDatasets(readOnly = true)
-        compose.onNodeWithText("tank").assertExists()
+        showDatasets(readOnly = true, at = "tank", tree = true)
         save("datasets")
         compose.onNodeWithText("Ajustar").assertDoesNotExist()
         compose.onNodeWithText("Crear un dataset").assertDoesNotExist()
         compose.onNode(hasContentDescription("Opciones de tank")).assertDoesNotExist()
+        tap("Niveles")
+        compose.onNodeWithText("Crear aquí").assertDoesNotExist()
+        tap("fotos")
         compose.onNode(hasContentDescription("Opciones de tank/fotos")).performClick()
         compose.onNodeWithText("Borrar").assertDoesNotExist()
         compose.onNodeWithText("Permisos").performClick()
