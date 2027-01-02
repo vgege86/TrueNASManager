@@ -167,9 +167,11 @@ class SshFilesTest {
     @Test
     fun `what takes up the most is known`() {
         files.createFolder("$photos/con 'comillas' y ñ")
+        Files.createDirectories(real("$photos/.zfs/snapshot/a/dentro"))
         val sizes = files.sizes(photos) {}
         assertEquals(setOf("2024", "con 'comillas' y ñ"), sizes.keys)
         assertTrue(sizes.getValue("2024") >= 3_000_000)
+        assertEquals(setOf("dentro"), files.sizes("$photos/.zfs/snapshot/a") {}.keys)
         assertEquals(emptyMap<String, Long>(), files.sizes("$photos/2024") {})
         nas.refuseCommands = true
         assertThrows(NoCommandsException::class.java) { files.sizes(photos) {} }

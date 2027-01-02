@@ -135,7 +135,7 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
 
     /**
      * What each folder in [folder] takes up in the disks, by its name, with all it has inside. Those that cannot be
-     * read in full count for what can be.
+     * read in full count for what can be, and the snapshots, which may be seen as a folder, do not count.
      *
      * @param waiting is called now and then, and cancels by throwing.
      */
@@ -144,7 +144,7 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
         var process: String? = null
         try {
             val quoted = "'" + folder.replace("'", "'\\''") + "'"
-            session.execCommand("sh -c 'echo \"nas-manager $$\"; exec du -0 --block-size=1 --max-depth=1 -- \"$1\" 2>/dev/null' sh $quoted".oneByteEach())
+            session.execCommand("sh -c 'echo \"nas-manager $$\"; exec du -0 --exclude=.zfs --block-size=1 --max-depth=1 -- \"$1\" 2>/dev/null' sh $quoted".oneByteEach())
             val output = session.stdout
             val piece = ByteArrayOutputStream()
             val found = mutableListOf<Pair<String, Long>>()
