@@ -1,0 +1,8 @@
+* Apps: usage, sorting, search and icons; go back to an earlier version and delete unused images
+* Notification if an app stops because of an error
+* Datasets by levels or as a tree
+* Compact dashboard, and choose its cards
+* "More" in groups and with a search
+* Pull down to refresh
+* Wallpaper colours, if you like
+* Better on tablets and in landscape

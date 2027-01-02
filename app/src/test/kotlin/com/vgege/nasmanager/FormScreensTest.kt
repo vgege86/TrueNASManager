@@ -37,6 +37,7 @@ import com.vgege.nasmanager.ui.FormScreen
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.ServiceActions
 import com.vgege.nasmanager.ui.ServiceScreen
+import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.summary
 import kotlinx.coroutines.runBlocking
@@ -263,6 +264,11 @@ class FormScreensTest {
         assertNull(known.failure)
         assertTrue(known.pools.isNotEmpty() && known.at > 0)
         assertTrue(known.pools.all { it.used != null })
+        // Apps are only looked at if something is to be said of them.
+        nas.crash("jellyfin")
+        assertTrue(summary(server, known).warnings.keys.none { it.startsWith(APP) })
+        val stopped = summary(server.copy(notify = true), known)
+        assertEquals("${APP}jellyfin", stopped.warnings.keys.single { it.startsWith(APP) })
         val failed = summary(server.copy(apiKey = "1-mal"), known)
         assertEquals("Usuario o clave API incorrectos", failed.failure)
         assertEquals(known, failed.copy(failure = null))

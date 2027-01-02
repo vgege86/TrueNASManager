@@ -1,5 +1,6 @@
 package com.vgege.nasmanager.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -70,13 +71,18 @@ fun SettingsScreen(app: AppState, language: String?, version: String, actions: S
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Header(tr(R.string.settings), onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).readable().padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Panel(title = tr(R.string.language)) {
                 Chips(listOf(null) + LANGUAGES, language, { it?.let(::languageName) ?: tr(R.string.same_as_the_phone) }, actions::language)
                 Hint(tr(R.string.language_hint))
             }
             Panel(title = tr(R.string.appearance)) {
                 Chips(Theme.entries, app.theme, { it.label() }) { chosen -> actions.change { it.copy(theme = chosen) } }
+                // Android takes them from the wallpaper, since version 12.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Setting(tr(R.string.colours_of_the_phone), tr(R.string.colours_of_the_phone_hint), app.phoneColours) { on -> actions.change { it.copy(phoneColours = on) } }
+                }
+                Setting(tr(R.string.icons_of_the_apps), tr(R.string.icons_of_the_apps_hint), app.appIcons == true) { on -> actions.change { it.copy(appIcons = on) } }
                 Text(tr(R.string.temperature), style = MaterialTheme.typography.bodyMedium)
                 Chips(listOf(false, true), app.fahrenheit, { if (it) "°F" else "°C" }) { chosen -> actions.change { it.copy(fahrenheit = chosen) } }
             }

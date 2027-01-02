@@ -107,7 +107,7 @@ class MainActivity : FragmentActivity() {
                 window.setFlags(if (state.hidden) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
             }
             fahrenheit = state.fahrenheit
-            NasTheme(dark) {
+            NasTheme(dark, state.phoneColours) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     if (locked) {
                         Centered {

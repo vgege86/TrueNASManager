@@ -1,8 +1,10 @@
 package com.vgege.nasmanager.core
 
 import com.vgege.nasmanager.core.api.AppStatsEntry
+import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.JobException
 import com.vgege.nasmanager.core.api.Machine
+import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.ShellDeniedException
@@ -10,6 +12,7 @@ import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.WebShell
+import com.vgege.nasmanager.core.rpc.NasJson
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
@@ -99,6 +102,42 @@ class WorkloadsTest(private val release: Release) {
         assertEquals(3, lines.size)
         assertEquals("[WARN] Hardware acceleration is not available", lines[1])
         assertTrue("core.unsubscribe" in nas.calls)
+    }
+
+    @Test
+    fun `an app goes back to an earlier version`() = runBlocking {
+        val api = api()
+        assertEquals(listOf("1.2.0", "1.1.0"), api.rollbackVersions("nextcloud"))
+        api.rollbackApp("nextcloud", "1.2.0", withData = false)
+        assertTrue(api.apps().first { it.name == "nextcloud" }.upgradeAvailable)
+    }
+
+    @Test
+    fun `only images that are not in use are offered`() = runBlocking {
+        val api = api()
+        val images = api.unusedImages()
+        // That of the app that is stopped is among them.
+        assertEquals(setOf("demo/mi-web:latest", "demo/jellyfin:10.8", "viejo/programa:1", null), images.map { it.name }.toSet())
+        val failure = failure<SomeFailedException> { api.deleteImages(images) }
+        assertEquals(3, failure.done)
+        assertEquals(setOf("viejo/programa:1"), failure.failures.keys)
+        assertEquals(listOf("viejo/programa:1"), api.unusedImages().map { it.name })
+    }
+
+    @Test
+    fun `the picture of an app is only that of the catalog`() {
+        fun icon(custom: Boolean, address: String) =
+            NasJson.decodeFromString<NasApp>("""{"id": "a", "name": "a", "state": "RUNNING", "custom_app": $custom, "metadata": {"icon": "$address"}}""").icon
+        assertEquals("https://x/a.png", icon(false, "https://x/a.png"))
+        assertEquals(null, icon(false, "http://x/a.png"))
+        assertEquals(null, icon(true, "https://x/a.png"))
+    }
+
+    @Test
+    fun `images are told by any of their names`() {
+        val image = DockerImage("sha256:1", listOf("library/redis:7", "ghcr.io/a/b:latest"), listOf("ghcr.io/a/b@sha256:9"))
+        listOf("redis:7", "docker.io/library/redis:7", "ghcr.io/a/b", "ghcr.io/a/b@sha256:9", "sha256:1").forEach { assertTrue(it, image.isFor(it)) }
+        listOf("redis", "ghcr.io/a/b:2", "a/b").forEach { assertTrue(it, !image.isFor(it)) }
     }
 
     @Test
@@ -207,7 +246,7 @@ class WorkloadsTest(private val release: Release) {
         val service = api.services().first()
         val before = nas.calls.size
         val changes = listOf<suspend () -> Unit>(
-            { api.startApp("a") }, { api.stopApp("a") }, { api.restartApp("a") }, { api.redeployApp("a") }, { api.upgradeApp("a") }, { api.upgradeApps(listOf("a")) },
+            { api.startApp("a") }, { api.stopApp("a") }, { api.restartApp("a") }, { api.redeployApp("a") }, { api.upgradeApp("a") }, { api.upgradeApps(listOf("a")) }, { api.rollbackApp("a", "1", true) }, { api.deleteImages(listOf(DockerImage("a"))) },
             { api.startMachine(vm) }, { api.stopMachine(vm) }, { api.stopMachine(vm, true) }, { api.restartMachine(vm) },
             { api.suspendMachine(vm) }, { api.resumeMachine(vm) },
             { api.startMachine(guest) }, { api.stopMachine(guest) }, { api.restartMachine(guest) },

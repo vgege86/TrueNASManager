@@ -9,12 +9,13 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 
 - En español y en inglés. Usa el idioma del móvil, o el que elijas en los ajustes de la app.
 - Varios NAS, con modo de solo lectura por cada uno.
-- Panel en directo: CPU, temperatura, memoria, red y discos.
+- Panel en directo: CPU, temperatura, memoria, red y discos. Con detalle o compacto, y con las tarjetas que elijas.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
 - Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
   catálogo de TrueNAS o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
-  las que elijas. Buscar entre las instaladas, y ver lo que gasta cada una: CPU, memoria, disco y red.
+  las que elijas, y volver a una versión anterior. Buscar entre las instaladas, ver lo que gasta cada una (CPU, memoria,
+  disco y red) y ordenarlas por ello. Borrar las imágenes de Docker que ya no se usan.
 - Máquinas virtuales y contenedores Linux: crear, cambiar y borrar; añadir y quitar discos, CD, red, pantalla y carpetas
   del NAS; iniciar, apagar, reiniciar, pausar y forzar el apagado. La pantalla de una máquina se abre en el navegador.
 - Datasets: por niveles, como carpetas, o en árbol, según prefieras. Ver sus archivos, crear, poner cuota y compresión, y
@@ -25,7 +26,7 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   También se pueden subir desde otra app del móvil con *Compartir*.
 - Editor de ficheros de texto (YAML, configuración, XML, JSON…), que avisa si algo los ha cambiado mientras tanto.
 - Encender el NAS por la red (Wake-on-LAN).
-- Avisos en el móvil de las alertas nuevas y de si el NAS deja de responder.
+- Avisos en el móvil de las alertas nuevas, de las apps que se paran por un error y de si el NAS deja de responder.
 - Snapshots: crear, restaurar, borrar y copiar a un dataset nuevo.
 - Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
   adecuados.
@@ -44,7 +45,8 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Modo avanzado: todo lo demás que ofrece la API de tu TrueNAS, con formularios hechos a partir de su propia
   descripción, en inglés. Solo queda fuera lo que necesita enviar o recibir ficheros.
 - Exportar los NAS guardados a un fichero cifrado con contraseña, e importarlo en otro móvil.
-- Ajustes: idioma, tema, grados Celsius o Fahrenheit, tamaño del texto de la consola, bloqueo con huella y ocultar el
+- En tabletas y con el móvil tumbado, las tarjetas van en columnas. Tirando hacia abajo se actualiza lo que se ve.
+- Ajustes: idioma, tema, colores de la app o del fondo de pantalla, iconos de las apps, grados Celsius o Fahrenheit, tamaño del texto de la consola, bloqueo con huella y ocultar el
   contenido en las apps recientes.
 - Widgets para la pantalla de inicio, al día cada 15 minutos: uno con el estado, el espacio y las alertas, y otro con las
   apps en marcha y por actualizar. Al mantener pulsado el icono, accesos a la consola, los archivos y las apps.

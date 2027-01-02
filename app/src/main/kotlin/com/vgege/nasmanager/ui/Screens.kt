@@ -1,14 +1,18 @@
 package com.vgege.nasmanager.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,6 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.Texts
@@ -30,20 +37,49 @@ import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.data.Card
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 
-private val ScreenPadding = PaddingValues(16.dp)
 private val Gap = Arrangement.spacedBy(12.dp)
 
+private fun Card.label() = when (this) {
+    Card.CPU -> tr(R.string.cpu)
+    Card.MEMORY -> tr(R.string.memory)
+    Card.TRAFFIC -> tr(R.string.network_and_disks)
+    Card.STORAGE -> tr(R.string.storage)
+    Card.SYSTEM -> tr(R.string.system)
+}
 
+/**
+ * @param compact with only the figures, so that it all fits without scrolling.
+ * @param cards what to show, in that order.
+ */
 @Composable
-fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
+fun DashboardScreen(
+    data: NasData,
+    compact: Boolean = false,
+    cards: List<Card> = Card.entries,
+    onCompact: (Boolean) -> Unit = {},
+    onCards: (List<Card>) -> Unit = {},
+    onOpenAlerts: () -> Unit,
+) {
+    var choosing by remember { mutableStateOf(false) }
+    val line = StaggeredGridItemSpan.FullLine
+    CardGrid(if (compact) 150.dp else 340.dp) {
+        item("view", span = line) {
+            Row(Modifier.fillMaxWidth(), Arrangement.End, Alignment.CenterVertically) {
+                TextButton({ onCompact(!compact) }) {
+                    Icon(painterResource(if (compact) R.drawable.ic_list else R.drawable.ic_dashboard), null, Modifier.size(18.dp))
+                    Text(tr(if (compact) R.string.in_detail else R.string.compact), Modifier.padding(start = 8.dp))
+                }
+                IconAction(R.drawable.ic_tune, tr(R.string.choose_what_is_seen)) { choosing = true }
+            }
+        }
         val active = data.alerts.value.orEmpty().filter { !it.dismissed }
         if (active.any { it.severity >= 2 }) {
-            item {
+            item("alerts", span = line) {
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Dot(alertColor(active.first()))
@@ -58,56 +94,137 @@ fun DashboardScreen(data: NasData, onOpenAlerts: () -> Unit) {
                 }
             }
         }
-        item {
-            Panel(title = "CPU") {
-                val now = data.realtime
-                Labelled(tr(R.string.usage), now?.let { "%.0f %%".format(Texts.locale, it.cpuPercent) } ?: "—")
-                Sparkline(data.cpuHistory, slots = 60, max = 100f)
-                now?.cpuTemperature?.let {
-                    Labelled(tr(R.string.temperature), temperature(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurface)
+        cards.forEach { card ->
+            if (!compact) {
+                item(card) { CardInDetail(card, data) }
+            } else if (card == Card.TRAFFIC) {
+                item("network") { TrafficTile(tr(R.string.network), data.realtime?.let { "↓ ${bytes(it.receivedPerSecond)}/s" to "↑ ${bytes(it.sentPerSecond)}/s" }) }
+                item("disks") {
+                    TrafficTile(tr(R.string.disks), data.realtime?.let { tr(R.string.reads_x, bytes(it.diskReadPerSecond) + "/s") to tr(R.string.writes_x, bytes(it.diskWritePerSecond) + "/s") })
                 }
+            } else {
+                item(card, span = if (card == Card.STORAGE || card == Card.SYSTEM) line else StaggeredGridItemSpan.SingleLane) { Tile(card, data) }
             }
         }
-        item {
-            Panel(title = tr(R.string.memory)) {
-                val now = data.realtime
-                if (now == null || now.memoryTotal == 0L) {
-                    Text("—")
-                } else {
-                    Labelled(tr(R.string.in_use), tr(R.string.x_of_x, bytes(now.memoryUsed), bytes(now.memoryTotal)))
-                    // Plain colour: memory filled by the ZFS cache is normal, not a warning.
-                    Progress(now.memoryUsed.toFloat() / now.memoryTotal)
-                    Labelled(tr(R.string.of_which_zfs_cache), bytes(now.arcSize))
-                }
+    }
+    if (choosing) CardsDialog(cards, { choosing = false }, onCards)
+}
+
+@Composable
+private fun CardInDetail(card: Card, data: NasData) = Panel(title = card.label()) {
+    val now = data.realtime
+    when (card) {
+        Card.CPU -> {
+            Labelled(tr(R.string.usage), now?.let { "%.0f %%".format(Texts.locale, it.cpuPercent) } ?: "—")
+            Sparkline(data.cpuHistory, slots = 60, max = 100f)
+            now?.cpuTemperature?.let {
+                Labelled(tr(R.string.temperature), temperature(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurface)
             }
         }
-        item {
-            Panel(title = tr(R.string.network_and_disks)) {
-                val now = data.realtime
-                Labelled(tr(R.string.receiving), now?.let { bytes(it.receivedPerSecond) + "/s" } ?: "—")
-                Sparkline(data.networkHistory, slots = 60, max = null)
-                Labelled(tr(R.string.sending_enviando), now?.let { bytes(it.sentPerSecond) + "/s" } ?: "—")
-                Labelled(tr(R.string.disk_reads), now?.let { bytes(it.diskReadPerSecond) + "/s" } ?: "—")
-                Labelled(tr(R.string.disk_writes), now?.let { bytes(it.diskWritePerSecond) + "/s" } ?: "—")
+        Card.MEMORY -> if (now == null || now.memoryTotal == 0L) {
+            Text("—")
+        } else {
+            Labelled(tr(R.string.in_use), tr(R.string.x_of_x, bytes(now.memoryUsed), bytes(now.memoryTotal)))
+            // Plain colour: memory filled by the ZFS cache is normal, not a warning.
+            Progress(now.memoryUsed.toFloat() / now.memoryTotal)
+            Labelled(tr(R.string.of_which_zfs_cache), bytes(now.arcSize))
+        }
+        Card.TRAFFIC -> {
+            Labelled(tr(R.string.receiving), now?.let { bytes(it.receivedPerSecond) + "/s" } ?: "—")
+            Sparkline(data.networkHistory, slots = 60, max = null)
+            Labelled(tr(R.string.sending_enviando), now?.let { bytes(it.sentPerSecond) + "/s" } ?: "—")
+            Labelled(tr(R.string.disk_reads), now?.let { bytes(it.diskReadPerSecond) + "/s" } ?: "—")
+            Labelled(tr(R.string.disk_writes), now?.let { bytes(it.diskWritePerSecond) + "/s" } ?: "—")
+        }
+        Card.STORAGE -> SectionContent(data.pools) { pools ->
+            Column(verticalArrangement = Gap) { pools.forEach { PoolSummary(it) } }
+        }
+        Card.SYSTEM -> SectionContent(data.info) { info ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Labelled(tr(R.string.name), info.hostname)
+                Labelled("TrueNAS", info.version)
+                Labelled(tr(R.string.up_for), duration(info.uptimeSeconds.toLong()))
+                Labelled(tr(R.string.processor), tr(R.string.x_x_threads, info.model, info.cores))
             }
         }
-        item {
-            Panel(title = tr(R.string.storage)) {
-                SectionContent(data.pools) { pools ->
-                    Column(verticalArrangement = Gap) { pools.forEach { PoolSummary(it) } }
-                }
+    }
+}
+
+@Composable
+private fun TileFrame(title: String, content: @Composable ColumnScope.() -> Unit) = Panel(Modifier.heightIn(min = TILE)) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    content()
+}
+
+private val TILE = 124.dp
+
+@Composable
+private fun Hint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+
+@Composable
+private fun TrafficTile(title: String, rates: Pair<String, String>?) = TileFrame(title) {
+    Text(rates?.first ?: "—", style = MaterialTheme.typography.titleSmall)
+    Text(rates?.second.orEmpty(), style = MaterialTheme.typography.titleSmall)
+}
+
+@Composable
+private fun Tile(card: Card, data: NasData) {
+    val now = data.realtime
+    when (card) {
+        Card.CPU -> TileFrame(card.label()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(now?.let { "%.0f %%".format(Texts.locale, it.cpuPercent) } ?: "—", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                now?.cpuTemperature?.let { Hint(temperature(it), if (it >= 80) Status.bad else MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            Progress(((now?.cpuPercent ?: 0.0) / 100).toFloat())
         }
-        item {
-            Panel(title = tr(R.string.system)) {
-                SectionContent(data.info) { info ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Labelled(tr(R.string.name), info.hostname)
-                        Labelled("TrueNAS", info.version)
-                        Labelled(tr(R.string.up_for), duration(info.uptimeSeconds.toLong()))
-                        Labelled(tr(R.string.processor), tr(R.string.x_x_threads, info.model, info.cores))
+        Card.MEMORY -> TileFrame(card.label()) {
+            val share = now?.takeIf { it.memoryTotal > 0 }?.let { it.memoryUsed.toFloat() / it.memoryTotal }
+            Text(share?.let { "%.0f %%".format(Texts.locale, it * 100) } ?: "—", style = MaterialTheme.typography.titleLarge)
+            Progress(share ?: 0f)
+            if (now != null && share != null) Hint(tr(R.string.x_of_x, bytes(now.memoryUsed), bytes(now.memoryTotal)))
+        }
+        Card.STORAGE -> Panel {
+            SectionContent(data.pools) { pools ->
+                Column(verticalArrangement = Gap) {
+                    pools.forEach { status ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Dot(poolColor(status))
+                                Text(status.pool.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                if (status.pool.healthy && !status.pool.warning) {
+                                    status.space?.let { Hint(tr(R.string.x_free, bytes(it.available))) }
+                                } else {
+                                    Hint(poolStatus(status.pool.status), poolColor(status))
+                                }
+                            }
+                            status.space?.let { Usage(it.fraction) }
+                        }
                     }
                 }
+            }
+        }
+        Card.SYSTEM -> Panel {
+            SectionContent(data.info) { Text("${it.hostname} · TrueNAS ${it.version} · ${duration(it.uptimeSeconds.toLong())}", style = MaterialTheme.typography.bodySmall) }
+        }
+        Card.TRAFFIC -> Unit
+    }
+}
+
+@Composable
+private fun CardsDialog(cards: List<Card>, onDismiss: () -> Unit, onConfirm: (List<Card>) -> Unit) {
+    var order by remember { mutableStateOf(cards + (Card.entries - cards.toSet())) }
+    var shown by remember { mutableStateOf(cards.toSet()) }
+    fun move(card: Card, by: Int) {
+        val at = order.indexOf(card)
+        order = (order - card).toMutableList().apply { add(at + by, card) }
+    }
+    FormDialog(tr(R.string.choose_what_is_seen), tr(R.string.save), shown.isNotEmpty(), onDismiss, { onConfirm(order.filter { it in shown }) }) {
+        order.forEachIndexed { index, card ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Check(card.label(), card in shown) { on -> shown = if (on) shown + card else shown - card } }
+                if (index > 0) Box(Modifier.rotate(180f)) { IconAction(R.drawable.ic_expand, tr(R.string.move_x_up, card.label())) { move(card, -1) } }
+                if (index < order.lastIndex) IconAction(R.drawable.ic_expand, tr(R.string.move_x_down, card.label())) { move(card, 1) } else Box(Modifier.size(48.dp))
             }
         }
     }
@@ -156,7 +273,7 @@ private fun poolStatus(status: String) = when (status) {
 fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null, busy: Set<String> = emptySet(), onScrub: (pool: String, start: Boolean) -> Unit) {
     var confirm by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var step by remember { mutableStateOf<Triple<Pool, Vdev, DiskStep>?>(null) }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
+    CardGrid {
         val pools = data.pools.value
         if (pools == null) {
             item { Panel(title = tr(R.string.pools)) { SectionContent(data.pools) {} } }
@@ -348,8 +465,8 @@ fun AlertsScreen(
     onDismissAlert: (Alert) -> Unit,
     onRestore: (Alert) -> Unit,
 ) {
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Gap) {
-        item(key = "notify") {
+    CardGrid {
+        item(key = "notify", span = StaggeredGridItemSpan.FullLine) {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(R.string.alert_me_on_the_phone), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)

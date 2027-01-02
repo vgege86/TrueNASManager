@@ -12,6 +12,7 @@ import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
 import java.text.DateFormat
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -26,6 +27,16 @@ fun bytes(value: Number): String {
     }
     val format = if (unit == 0 || amount >= 100) "%.0f %s" else "%.1f %s"
     return format.format(Texts.locale, amount, UNITS[unit])
+}
+
+private val ACCENTS = Regex("\\p{Mn}+")
+
+private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
+
+/** Whether each word is in some of the [texts], whichever its case and accents. */
+fun matches(words: String, vararg texts: String): Boolean {
+    val all = texts.joinToString("\n", transform = ::plain)
+    return plain(words).split(' ').all { it in all }
 }
 
 fun duration(seconds: Long): String {

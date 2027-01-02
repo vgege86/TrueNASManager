@@ -54,7 +54,7 @@ fun FormScreen(draft: FormDraft, folders: Folders, onSubmit: () -> Unit, onClose
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Header(draft.title) { leave() }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.weight(1f).readable(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (draft.help.isNotBlank()) {
                 item { Text(plainText(draft.help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }

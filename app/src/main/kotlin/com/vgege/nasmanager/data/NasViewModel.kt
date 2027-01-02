@@ -11,6 +11,7 @@ import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Dependents
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.GraphKind
 import com.vgege.nasmanager.core.api.History
@@ -188,10 +189,36 @@ class NasViewModel(private val store: Store) : ViewModel() {
 
     fun refresh() = refresh.update { it + 1 }
 
-    fun upgradeSummary(app: String): Flow<Section<UpgradeSummary>> = flow {
-        val current = api.value ?: return@flow
-        emit(load { current.upgradeSummary(app) })
-    }.flowOn(Dispatchers.IO)
+    private val _asked = MutableStateFlow(0)
+
+    /** How many times the user has asked for everything to be looked at again. */
+    val asked: StateFlow<Int> = _asked.asStateFlow()
+
+    fun ask() = _asked.update { it + 1 }
+
+    /** What is being asked to the NAS right now. */
+    private val loading = MutableStateFlow(0)
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** As the user wants to see it happen, until all has been answered. */
+    fun refreshAll() {
+        if (_refreshing.value) return
+        _refreshing.value = true
+        ask()
+        refresh()
+        viewModelScope.launch {
+            delay(600)
+            withTimeoutOrNull(15_000) { loading.first { it == 0 } }
+            _refreshing.value = false
+        }
+    }
+
+    fun upgradeSummary(app: String): Flow<Section<UpgradeSummary>> = once { upgradeSummary(app) }
+
+    fun rollbackVersions(app: String): Flow<Section<List<String>>> = once { rollbackVersions(app) }
+
+    fun unusedImages(): Flow<Section<List<DockerImage>>> = once { unusedImages() }
 
     /** The latest lines, oldest first. */
     fun logs(app: String, containerId: String): Flow<Section<List<String>>> = flow {
@@ -456,11 +483,14 @@ class NasViewModel(private val store: Store) : ViewModel() {
     }
 
     private suspend fun <T> load(block: suspend () -> T): Section<T> = try {
+        loading.update { it + 1 }
         Section(block())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Section(error = describe(e))
+    } finally {
+        loading.update { it - 1 }
     }
 
     /** For extras whose absence the screen already shows, such as live graphs with a restricted key. */
@@ -513,9 +543,9 @@ fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String 
     is JobException -> clean(e.message, label)
     is NotInstallableException -> e.version?.let { tr(R.string.not_supported_here, e.title, it) } ?: tr(R.string.not_in_the_catalog, e.title)
     is SomeFailedException -> listOfNotNull(
-        trn(R.plurals.apps_updated, e.done, e.done).takeIf { e.done > 0 },
+        trn(if (e.method == "app.upgrade") R.plurals.apps_updated else R.plurals.images_deleted, e.done, e.done).takeIf { e.done > 0 },
         // All of them would not fit.
-        tr(R.string.not_updated) + "\n" + e.failures.entries.take(3).joinToString("\n") { (name, why) -> "$name: ${clean(why, label).take(150)}" },
+        tr(if (e.method == "app.upgrade") R.string.not_updated else R.string.not_deleted) + "\n" + e.failures.entries.take(3).joinToString("\n") { (name, why) -> "$name: ${clean(why, label).take(150)}" },
         trn(R.plurals.and_more, e.failures.size - 3, e.failures.size - 3).takeIf { e.failures.size > 3 },
     ).joinToString("\n")
     is NotInstalledException -> tr(R.string.no_longer_installed, e.name)

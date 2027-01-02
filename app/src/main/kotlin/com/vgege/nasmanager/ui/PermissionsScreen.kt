@@ -83,7 +83,7 @@ fun PermissionsScreen(
 
     Column(Modifier.fillMaxSize()) {
         Header(tr(R.string.permissions), leave)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.weight(1f).readable(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text(path, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item {
                 Panel(title = tr(R.string.owners)) {

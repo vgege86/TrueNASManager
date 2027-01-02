@@ -5,11 +5,12 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.vgege.nasmanager.data.Server
-import com.vgege.nasmanager.watch.PATIENCE_MILLIS
 import com.vgege.nasmanager.watch.Notices
+import com.vgege.nasmanager.watch.PATIENCE_MILLIS
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.watch.Watched
 import com.vgege.nasmanager.watch.look
+import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
 import org.junit.Assert.assertEquals
@@ -18,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +62,19 @@ class WatchTest {
     fun aNasNeverReachedIsNotMissed() {
         val never = Watched().look(null, home, 1)
         assertFalse(never.next.look(null, home, PATIENCE_MILLIS * 3).silent)
+    }
+
+    @Test
+    fun anAppThatStopsByItselfIsToldAndOpensTheApps() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancelAll()
+        val server = Server(id = "2", name = "Casa", host = "nas", username = "u", apiKey = "k", notify = true)
+        Watch.report(context, server, WidgetData(), 1)
+        Watch.report(context, server, WidgetData(warnings = mapOf("${APP}jellyfin" to "Jellyfin se ha parado por un error")), 2)
+        val notice = manager.activeNotifications.single().notification
+        assertEquals("Jellyfin se ha parado por un error", notice.extras.getCharSequence("android.text").toString())
+        assertEquals("Apps", shadowOf(notice.contentIntent).savedIntent.getStringExtra(MainActivity.OPEN))
     }
 
     @Test

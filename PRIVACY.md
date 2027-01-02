@@ -4,6 +4,9 @@ NAS Manager no recoge ningún dato. No tiene cuentas, publicidad, analíticas ni
 
 - **Con quién se conecta:** solo con los NAS que añades, en la dirección que escribes. Los enlaces que abres (las webs de
   tus apps o las notas de una versión) se abren en otra app.
+- **La única excepción, si tú quieres:** los iconos de las apps no están en el NAS. La app pregunta si los quieres, y solo
+  si dices que sí los descarga de la dirección que da el catálogo de cada app, normalmente la web de TrueNAS, que ve tu
+  dirección IP y qué iconos pides. Se guardan en la memoria temporal de la app, y se puede quitar en los ajustes.
 - **Qué guarda en el móvil:** la dirección de tus NAS, tus claves y contraseñas, cifradas con una clave del Android
   Keystore, tus comandos guardados y lo último que mostró el widget. Queda fuera de las copias de seguridad de Android.
 - **Qué sale del móvil:** lo que haces en tu NAS, y los ficheros que tú subes, exportas o compartes.

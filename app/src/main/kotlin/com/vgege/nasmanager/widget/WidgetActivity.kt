@@ -52,7 +52,7 @@ class WidgetActivity : ComponentActivity() {
         setContent {
             val dark = state.theme.dark()
             LaunchedEffect(dark) { edgeToEdge(dark) }
-            NasTheme(dark) {
+            NasTheme(dark, state.phoneColours) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     WidgetChoice(state, onChoose = { choose(id, it) }) {
                         startActivity(Intent(this, MainActivity::class.java))

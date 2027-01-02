@@ -56,6 +56,12 @@ data class SshConfig(
 @Serializable
 enum class Theme { SYSTEM, LIGHT, DARK }
 
+/** What the apps of a NAS are sorted by. */
+enum class AppSort { NAME, CPU, MEMORY, DISK, NETWORK }
+
+/** What the dashboard is made of. */
+enum class Card { CPU, MEMORY, TRAFFIC, STORAGE, SYSTEM }
+
 @Serializable
 data class AppState(
     val servers: List<Server> = emptyList(),
@@ -72,6 +78,15 @@ data class AppState(
     val hidden: Boolean = false,
     /** Whether the datasets are shown all in a tree instead of by levels. */
     val datasetTree: Boolean = false,
+    val appSort: AppSort = AppSort.NAME,
+    /** Whether to download the pictures of the apps, which are not in the NAS. Null until the user says. */
+    val appIcons: Boolean? = null,
+    /** Whether the dashboard has only the figures. */
+    val compact: Boolean = false,
+    /** Those of the dashboard, in their order. */
+    val cards: List<Card> = Card.entries,
+    /** Whether to use the colours Android takes from the wallpaper instead of those of the app. */
+    val phoneColours: Boolean = false,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
 

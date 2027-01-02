@@ -52,7 +52,7 @@ class JobException(message: String) : Exception(message)
 class NotInstallableException(val title: String, val version: String?) : Exception("$title ${version ?: "has no version"}")
 
 /** @param failures why, by what it was for. */
-class SomeFailedException(val done: Int, val failures: Map<String, String>) : Exception(failures.toString())
+class SomeFailedException(val method: String, val done: Int, val failures: Map<String, String>) : Exception(failures.toString())
 
 /** It was there a moment ago. */
 class NotInstalledException(val name: String) : Exception(name)
@@ -344,15 +344,44 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
     suspend fun upgradeApp(name: String) = job("app.upgrade", JsonPrimitive(name))
 
     /** One after another, by the NAS itself, so that it goes on without the phone. One that fails does not stop the rest. */
-    suspend fun upgradeApps(names: List<String>) {
-        val id = job("core.bulk", JsonPrimitive("app.upgrade"), JsonArray(names.map { JsonArray(listOf(JsonPrimitive(it))) }))
+    suspend fun upgradeApps(names: List<String>) = bulk("app.upgrade", names) { listOf(JsonPrimitive(it)) }
+
+    /** @param items what to do it to, each with the name to tell of it. */
+    private suspend fun <T> bulk(method: String, items: List<T>, arguments: (T) -> List<JsonElement>, name: (T) -> String) {
+        val id = job("core.bulk", JsonPrimitive(method), JsonArray(items.map { JsonArray(arguments(it)) }))
         // The job itself always ends well.
         val results = jobResult(id) as? JsonArray ?: return
-        val failures = names.zip(results).mapNotNull { (name, result) ->
-            ((result as? JsonObject)?.get("error") as? JsonPrimitive)?.contentOrNull?.let { name to it }
+        val failures = items.zip(results).mapNotNull { (item, result) ->
+            ((result as? JsonObject)?.get("error") as? JsonPrimitive)?.contentOrNull?.let { name(item) to it }
         }
-        if (failures.isNotEmpty()) throw SomeFailedException(names.size - failures.size, failures.toMap())
+        if (failures.isNotEmpty()) throw SomeFailedException(method, items.size - failures.size, failures.toMap())
     }
+
+    private suspend fun bulk(method: String, names: List<String>, arguments: (String) -> List<JsonElement>) = bulk(method, names, arguments) { it }
+
+    /** The versions an app can go back to, the latest first. */
+    suspend fun rollbackVersions(name: String): List<String> =
+        NasJson.decodeFromJsonElement<List<String>>(rpc.call("app.rollback_versions", JsonPrimitive(name))).reversed()
+
+    /** @param withData whether what it keeps in its own storage also goes back to how it was before updating. */
+    suspend fun rollbackApp(name: String, version: String, withData: Boolean) = job(
+        "app.rollback", JsonPrimitive(name),
+        buildJsonObject {
+            put("app_version", version)
+            put("rollback_snapshot", withData)
+        },
+    )
+
+    /** The images that no container is made from, the largest first. Those of the apps that are stopped are among them. */
+    suspend fun unusedImages(): List<DockerImage> {
+        val used = apps().flatMap { it.containers }.map { it.image }
+        return NasJson.decodeFromJsonElement<List<DockerImage>>(rpc.call("app.image.query", timeoutMillis = SLOW))
+            .filter { image -> used.none(image::isFor) }.sortedByDescending { it.size }
+    }
+
+    /** Docker itself refuses to delete one that is in use. */
+    suspend fun deleteImages(images: List<DockerImage>) =
+        bulk("app.image.delete", images, { listOf(JsonPrimitive(it.id), buildJsonObject { put("force", false) }) }) { it.name ?: it.id.take(19) }
 
     /** The last lines of a container and then the new ones, until it stops. */
     fun appLogs(app: String, containerId: String): Flow<String> {

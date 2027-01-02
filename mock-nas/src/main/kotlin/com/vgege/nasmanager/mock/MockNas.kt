@@ -76,6 +76,9 @@ class MockNas(
     val calls = CopyOnWriteArrayList<String>()
     val port get() = server.port
 
+    /** As when one of its containers ends with an error. */
+    fun crash(app: String) = workloads.crash(app)
+
     /** The parameters last given to a method that changes something. */
     fun sent(method: String): JsonArray = administration.sent[method] ?: upkeep.sent[method] ?: advanced.sent.getValue(method)
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -334,7 +335,7 @@ fun FilesScreen(
             }
             is Listing.Unknown -> HostIdentity(listing.fingerprint, listing.algorithm, listing.changed, actions::trust)
             is Listing.Ready -> {
-                LazyColumn {
+                Refreshable(false, actions::retry) { LazyColumn(Modifier.fillMaxSize()) {
                     parent(folder)?.let { up ->
                         item {
                             ListItem(
@@ -387,7 +388,7 @@ fun FilesScreen(
                             Text(if (!search.isNullOrBlank()) tr(R.string.nothing_matches) else if (listing.files.isNotEmpty()) tr(R.string.there_are_only_hidden_files) else tr(R.string.it_is_empty), Modifier.padding(16.dp))
                         }
                     }
-                }
+                } }
             }
         }
     }

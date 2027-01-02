@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import com.vgege.nasmanager.core.api.Retention
 import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.core.form.Field
@@ -100,6 +101,7 @@ class LanguageTest {
     @Test
     fun speaksEnglish() {
         compose.setContent { NasTheme { MoreScreen(0) {} } }
+        compose.onNodeWithText("Search an option").performTextInput("SHARED")
         compose.onNodeWithText("Shared folders").assertExists()
         assertEquals("every 15 minutes", schedule(Schedule("*/15", "*", "*", "*", "*")))
         assertEquals("every day at 3:05", schedule(Schedule("5", "3", "*", "*", "*")))

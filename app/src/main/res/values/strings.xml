@@ -132,6 +132,30 @@
     <string name="no">No</string>
 
     <!-- ui/AppsScreen.kt -->
+    <string name="sorted_by_x">Sort: %1$s</string>
+    <string name="free_up_space">Free up space</string>
+    <string name="show_the_icon_of_each_app">Show the icon of each app?</string>
+    <string name="icons_hint">They are not in your NAS: the phone would download them from the internet, from the TrueNAS site, which could then tell which apps you have. You can change it in the settings.</string>
+    <string name="show_them">Show them</string>
+    <string name="no_thanks">No, thanks</string>
+    <string name="go_back_to_an_earlier_version">Go back to an earlier version</string>
+    <string name="go_back_x">Go back with %1$s</string>
+    <string name="go_back">Go back</string>
+    <string name="no_earlier_versions">TrueNAS keeps no earlier version of this app.</string>
+    <string name="version">Version</string>
+    <string name="and_its_data">And its data?</string>
+    <string name="leave_the_data">Leave them as they are</string>
+    <string name="leave_the_data_hint">Nothing is lost, but the earlier version may not be able to read them.</string>
+    <string name="data_go_back_too">Go back to those of then too</string>
+    <string name="data_go_back_too_hint">What the app has saved since it was updated is lost forever.</string>
+    <string name="folders_of_the_nas_are_left">It only affects the app\'s own storage. The folders of the NAS it uses are not touched.</string>
+    <string name="x_is_back_to_x">%1$s is back to version %2$s</string>
+    <string name="delete_x_of_images">Delete %1$s</string>
+    <string name="no_unused_images">There are no unused images.</string>
+    <string name="unused_images_hint">These are the Docker downloads that no running app is using, such as those of earlier versions. No data of your apps is deleted.</string>
+    <string name="stopped_images_hint">You have stopped apps: their images are here too. If you delete them, they will be downloaded again when starting the apps.</string>
+    <string name="replaced_image">Unnamed, replaced by another</string>
+    <string name="not_deleted">Not deleted:</string>
     <string name="there_are_no_apps_installed_you">There are no apps installed. You can choose one in “Catalog”.</string>
     <string name="custom">custom</string>
     <string name="open">Open</string>
@@ -474,6 +498,56 @@
     <string name="error">Error</string>
 
     <!-- ui/MoreScreens.kt -->
+    <string name="install_an_app">Install an app</string>
+    <string name="change_an_app">Change an app</string>
+    <string name="update_an_app">Update an app</string>
+    <string name="delete_an_app">Delete an app</string>
+    <string name="start_an_app">Start an app</string>
+    <string name="stop_an_app">Stop an app</string>
+    <string name="redeploy_an_app">Redeploy an app</string>
+    <string name="go_back_with_an_app">Go back to an earlier version of an app</string>
+    <string name="update_the_images_of_an_app">Update the images of an app</string>
+    <string name="download_an_image">Download an image</string>
+    <string name="sync_the_catalog">Bring the app catalog up to date</string>
+    <string name="change_the_apps_settings">Change the settings of the apps</string>
+    <string name="several_at_once">Several operations in a row</string>
+    <string name="cloud_copy">Copy to the cloud</string>
+    <string name="cloud_backup_copy">Backup to the cloud</string>
+    <string name="cloud_restore">Restore from the cloud</string>
+    <string name="replication_job">Replication</string>
+    <string name="replication_restore">Restore a replication</string>
+    <string name="rsync_copy">Copy with rsync</string>
+    <string name="run_a_scheduled_task">Run a scheduled task</string>
+    <string name="check_of_a_pool">Check of a pool</string>
+    <string name="check_of_the_boot_disk">Check of the boot disk</string>
+    <string name="resilver_of_a_pool">Rebuild of a pool</string>
+    <string name="create_a_pool">Create a pool</string>
+    <string name="change_a_pool">Change a pool</string>
+    <string name="export_a_pool">Export a pool</string>
+    <string name="import_a_pool">Import a pool</string>
+    <string name="wipe_a_disk">Wipe a disk</string>
+    <string name="lock_a_dataset">Lock a dataset</string>
+    <string name="unlock_a_dataset">Unlock a dataset</string>
+    <string name="read_a_file">Read a file</string>
+    <string name="write_a_file">Write a file</string>
+    <string name="save_the_truenas_settings">Save the TrueNAS settings</string>
+    <string name="restore_the_truenas_settings">Restore the TrueNAS settings</string>
+    <string name="update_truenas_job">Update TrueNAS</string>
+    <string name="download_an_update">Download a TrueNAS update</string>
+    <string name="restart_the_nas_job">Restart the NAS</string>
+    <string name="shut_down_the_nas_job">Shut down the NAS</string>
+    <string name="control_a_service">Start or stop a service</string>
+    <string name="stop_a_machine">Shut down a virtual machine</string>
+    <string name="restart_a_machine">Restart a virtual machine</string>
+    <string name="create_a_container">Create a container</string>
+    <string name="start_a_container">Start a container</string>
+    <string name="stop_a_container">Stop a container</string>
+    <string name="create_a_certificate">Create a certificate</string>
+    <string name="send_an_email">Send an email</string>
+    <string name="state_of_the_nas">Status</string>
+    <string name="backups_and_tasks">Backups and tasks</string>
+    <string name="network_and_services">Network and services</string>
+    <string name="search_an_option">Search an option</string>
     <string name="alerts">Alerts</string>
     <string name="warnings_from_the_nas">Warnings from the NAS</string>
     <string name="graphs">Graphs</string>
@@ -625,6 +699,11 @@
     <string name="accept_this_certificate">Accept this certificate</string>
 
     <!-- ui/Screens.kt -->
+    <string name="in_detail">In detail</string>
+    <string name="compact">Compact</string>
+    <string name="choose_what_is_seen">Choose what is seen</string>
+    <string name="move_x_up">Move %1$s up</string>
+    <string name="move_x_down">Move %1$s down</string>
     <string name="view_x">View %1$s</string>
     <string name="view">View</string>
     <string name="usage">Usage</string>
@@ -677,7 +756,7 @@
     <string name="alert">Alert</string>
     <string name="emergency">Emergency</string>
     <string name="alert_me_on_the_phone">Alert me on the phone</string>
-    <string name="of_new_alerts_that_are_more">Of new alerts that are more than information, and of the NAS not responding while you are on the network you use it from. It checks about every 15 minutes; less often with the phone idle.</string>
+    <string name="of_new_alerts_that_are_more">Of new alerts that are more than information, of apps that stop because of an error, and of the NAS not responding while you are on the network you use it from. It checks about every 15 minutes; less often with the phone idle.</string>
     <string name="there_are_no_alerts_all_in">There are no alerts. All in order.</string>
     <string name="restore_recuperar">Restore</string>
 
@@ -814,9 +893,14 @@
     <string name="the_fingerprint_lock_does_not_hide">The fingerprint lock does not hide it: anyone who sees the home screen will see its state.</string>
 
     <!-- widget/WidgetData.kt -->
+    <string name="x_has_stopped_by_itself">%1$s has stopped because of an error</string>
     <string name="the_nas_is_not_responding">The NAS is not responding</string>
 
     <!-- ui/SettingsScreen.kt -->
+    <string name="colours_of_the_phone">Colours of the phone</string>
+    <string name="colours_of_the_phone_hint">Those Android takes from the wallpaper, instead of those of the app. The ones that tell whether something is right or wrong do not change.</string>
+    <string name="icons_of_the_apps">Icons of the apps</string>
+    <string name="icons_of_the_apps_hint">They are downloaded from the internet, from the TrueNAS site, as they are not in your NAS.</string>
     <string name="settings_of_the_app">App settings</string>
     <string name="language">Language</string>
     <string name="language_hint">What TrueNAS and its apps write is mostly in English, whatever you choose.</string>
@@ -1172,6 +1256,10 @@
     <plurals name="datasets_inside">
         <item quantity="one">%1$s dataset inside</item>
         <item quantity="other">%1$s datasets inside</item>
+    </plurals>
+    <plurals name="images_deleted">
+        <item quantity="one">%1$s image deleted</item>
+        <item quantity="other">%1$s images deleted</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app updated</item>

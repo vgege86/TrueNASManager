@@ -26,7 +26,7 @@ data class AppSummary(val name: String, val state: String, val outdated: Boolean
 /**
  * What a widget shows. Nothing here opens the NAS, so it is kept without encrypting.
  *
- * @param warnings the alerts that are more than information, by their id.
+ * @param warnings the alerts that are more than information, by their id, and the apps that have stopped by themselves.
  * @param at when it was true, or 0 if it has never been known.
  * @param failure why it could not be brought up to date, if that is the case.
  */
@@ -69,7 +69,10 @@ class WidgetStore(context: Context) {
     }
 }
 
-/** Asks the NAS, and for its [apps] only if they are to be shown. When it cannot be reached, what was known stays, with the reason. */
+/** Before the name of an app, in place of the id of an alert. */
+const val APP = "app:"
+
+/** Asks the NAS, and for its [apps] only if they are to be shown or told of. When it cannot be reached, what was known stays, with the reason. */
 suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): WidgetData {
     var rpc: RpcClient? = null
     return try {
@@ -78,19 +81,22 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
             val api = TrueNasApi(rpc, readOnly = true)
             api.login(server.username, server.apiKey)
             val alerts = api.alerts().filter { !it.dismissed }
+            // Without permission for them, or with the apps not set up, the rest is still good.
+            val programs = if (!apps && !server.notify) null else try {
+                api.apps()
+            } catch (_: RpcException) {
+                null
+            }
             WidgetData(
                 pools = api.pools().map { status ->
                     PoolSummary(status.pool.name, status.pool.healthy, status.space?.fraction, status.space?.available)
                 },
                 alerts = alerts.map { plainText(it.message) },
-                warnings = alerts.filter { it.severity >= 2 }.associate { it.uuid to plainText(it.message) },
+                warnings = alerts.filter { it.severity >= 2 }.associate { it.uuid to plainText(it.message) } +
+                    // Not knowing now does not mean that it is over.
+                    (programs?.filter { it.crashed }?.associate { APP + it.name to tr(R.string.x_has_stopped_by_itself, it.title) } ?: last.warnings.filterKeys { it.startsWith(APP) }),
                 at = System.currentTimeMillis(),
-                // Without permission for them, or with the apps not set up, the rest is still good.
-                apps = if (!apps) null else try {
-                    api.apps().map { AppSummary(it.title, it.state, it.upgradeAvailable) }
-                } catch (_: RpcException) {
-                    null
-                },
+                apps = programs?.map { AppSummary(it.title, it.state, it.upgradeAvailable) },
             )
         }
     } catch (_: TimeoutCancellationException) {

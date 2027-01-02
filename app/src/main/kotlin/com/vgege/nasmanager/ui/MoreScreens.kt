@@ -6,12 +6,15 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -44,40 +47,58 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.Flow
 
-enum class MoreItem(@StringRes private val title: Int, @StringRes private val about: Int, @DrawableRes val icon: Int) {
-    Alerts(R.string.alerts, R.string.warnings_from_the_nas, R.drawable.ic_alerts),
-    History(R.string.graphs, R.string.cpu_memory_network_disks_and_temperatures, R.drawable.ic_chart),
-    Files(R.string.files, R.string.view_download_upload_and_delete, R.drawable.ic_file),
-    Shares(R.string.shared_folders, R.string.those_seen_from_other_devices, R.drawable.ic_folder),
-    Machines(R.string.machines_and_containers, R.string.machines_and_containers_about, R.drawable.ic_apps),
-    Users(R.string.users, R.string.accounts_passwords_and_groups, R.drawable.ic_person),
-    Backups(R.string.backups, R.string.automatic_snapshots_replication_cloud_and, R.drawable.ic_backup),
-    Tasks(R.string.scheduled_tasks, R.string.scheduled_tasks_about, R.drawable.ic_list),
-    Network(R.string.network, R.string.interfaces_name_gateway_and_dns, R.drawable.ic_network),
-    Services(R.string.services, R.string.smb_nfs_ssh_and_others, R.drawable.ic_list),
-    Datasets(R.string.datasets, R.string.create_set_quotas_and_delete, R.drawable.ic_storage),
-    Snapshots(R.string.snapshots, R.string.create_restore_and_delete, R.drawable.ic_backup),
-    Jobs(R.string.tasks, R.string.what_the_nas_is_doing, R.drawable.ic_dashboard),
-    Config(R.string.save_the_configuration, R.string.copy_of_the_truenas_settings, R.drawable.ic_backup),
-    Update(R.string.update_truenas, R.string.installed_version_and_whether_there_is, R.drawable.ic_update),
-    Advanced(R.string.advanced, R.string.all_the_other_truenas_options, R.drawable.ic_tune),
+private enum class MoreGroup(@StringRes private val title: Int) {
+    State(R.string.state_of_the_nas), Storage(R.string.storage), Copies(R.string.backups_and_tasks), Network(R.string.network_and_services), System(R.string.system);
+
+    val label get() = tr(title)
+}
+
+enum class MoreItem(private val group: MoreGroup, @StringRes private val title: Int, @StringRes private val about: Int, @DrawableRes val icon: Int) {
+    Alerts(MoreGroup.State, R.string.alerts, R.string.warnings_from_the_nas, R.drawable.ic_alerts),
+    History(MoreGroup.State, R.string.graphs, R.string.cpu_memory_network_disks_and_temperatures, R.drawable.ic_chart),
+    Jobs(MoreGroup.State, R.string.tasks, R.string.what_the_nas_is_doing, R.drawable.ic_dashboard),
+    Files(MoreGroup.Storage, R.string.files, R.string.view_download_upload_and_delete, R.drawable.ic_file),
+    Datasets(MoreGroup.Storage, R.string.datasets, R.string.create_set_quotas_and_delete, R.drawable.ic_storage),
+    Snapshots(MoreGroup.Storage, R.string.snapshots, R.string.create_restore_and_delete, R.drawable.ic_backup),
+    Shares(MoreGroup.Storage, R.string.shared_folders, R.string.those_seen_from_other_devices, R.drawable.ic_folder),
+    Backups(MoreGroup.Copies, R.string.backups, R.string.automatic_snapshots_replication_cloud_and, R.drawable.ic_backup),
+    Tasks(MoreGroup.Copies, R.string.scheduled_tasks, R.string.scheduled_tasks_about, R.drawable.ic_list),
+    Config(MoreGroup.Copies, R.string.save_the_configuration, R.string.copy_of_the_truenas_settings, R.drawable.ic_backup),
+    Network(MoreGroup.Network, R.string.network, R.string.interfaces_name_gateway_and_dns, R.drawable.ic_network),
+    Services(MoreGroup.Network, R.string.services, R.string.smb_nfs_ssh_and_others, R.drawable.ic_list),
+    Machines(MoreGroup.System, R.string.machines_and_containers, R.string.machines_and_containers_about, R.drawable.ic_apps),
+    Users(MoreGroup.System, R.string.users, R.string.accounts_passwords_and_groups, R.drawable.ic_person),
+    Update(MoreGroup.System, R.string.update_truenas, R.string.installed_version_and_whether_there_is, R.drawable.ic_update),
+    Advanced(MoreGroup.System, R.string.advanced, R.string.all_the_other_truenas_options, R.drawable.ic_tune),
     ;
 
     val label get() = tr(title)
     val detail get() = tr(about)
+    val section get() = group.label
 }
 
 @Composable
 fun MoreScreen(pendingAlerts: Int, onOpen: (MoreItem) -> Unit) {
-    LazyColumn {
-        items(MoreItem.entries) { item ->
-            ListItem(
-                headlineContent = { Text(item.label) },
-                supportingContent = { Text(item.detail) },
-                leadingContent = { Icon(painterResource(item.icon), null) },
-                trailingContent = { if (item == MoreItem.Alerts && pendingAlerts > 0) Badge { Text("$pendingAlerts") } },
-                modifier = Modifier.clickable { onOpen(item) },
-            )
+    var search by rememberSaveable { mutableStateOf("") }
+    val found = MoreItem.entries.filter { matches(search.trim(), it.label, it.detail, it.section) }
+    Column {
+        SearchField(search, Modifier.padding(horizontal = 16.dp), tr(R.string.search_an_option)) { search = it }
+        LazyVerticalGrid(GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (found.isEmpty()) item { Text(tr(R.string.nothing_matches), Modifier.padding(16.dp)) }
+            found.groupBy { it.section }.forEach { (section, entries) ->
+                item(section, { GridItemSpan(maxLineSpan) }) {
+                    Text(section, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                items(entries) { item ->
+                    ListItem(
+                        headlineContent = { Text(item.label) },
+                        supportingContent = { Text(item.detail) },
+                        leadingContent = { Icon(painterResource(item.icon), null) },
+                        trailingContent = { if (item == MoreItem.Alerts && pendingAlerts > 0) Badge { Text("$pendingAlerts") } },
+                        modifier = Modifier.clickable { onOpen(item) },
+                    )
+                }
+            }
         }
     }
 }
@@ -285,7 +306,7 @@ fun JobsScreen(jobs: Section<List<Job>>, readOnly: Boolean, onAbort: (Job) -> Un
     val shown = Section(jobs.value?.filter { !it.transient }, jobs.error)
     ItemList(shown, tr(R.string.there_are_no_recent_tasks), key = { it.id }) { job ->
         ItemCard(
-            title = job.description?.takeIf { it.isNotBlank() } ?: job.method,
+            title = jobTitle(job),
             state = when (job.state) {
                 "RUNNING" -> tr(R.string.in_progress)
                 "WAITING" -> tr(R.string.waiting)
@@ -301,7 +322,8 @@ fun JobsScreen(jobs: Section<List<Job>>, readOnly: Boolean, onAbort: (Job) -> Un
                 else -> MaterialTheme.colorScheme.outline
             },
             detail = listOfNotNull(
-                job.method.takeIf { !job.description.isNullOrBlank() },
+                // Whichever of the two is not the title.
+                listOf(job.description, job.method).firstOrNull { !it.isNullOrBlank() && it != jobTitle(job) },
                 job.started.takeIf { it > 0 }?.let(::date),
             ).joinToString(" · "),
             buttons = {
@@ -319,8 +341,71 @@ fun JobsScreen(jobs: Section<List<Job>>, readOnly: Boolean, onAbort: (Job) -> Un
     }
     aborting?.let { job ->
         Confirm(
-            tr(R.string.cancel_the_task), tr(R.string.x_will_stop_and_be_left, job.description?.takeIf { it.isNotBlank() } ?: job.method),
+            tr(R.string.cancel_the_task), tr(R.string.x_will_stop_and_be_left, jobTitle(job)),
             tr(R.string.stop), dangerous = true, onDismiss = { aborting = null }, onConfirm = { onAbort(job) },
         )
     }
 }
+
+/** What TrueNAS says of it often is nothing, and then there is only the method. */
+internal fun jobTitle(job: Job): String = jobNames[job.method]?.let { tr(it) } ?: job.description?.takeIf { it.isNotBlank() } ?: job.method
+
+private val jobNames = mapOf(
+    "app.create" to R.string.install_an_app,
+    "app.update" to R.string.change_an_app,
+    "app.upgrade" to R.string.update_an_app,
+    "app.delete" to R.string.delete_an_app,
+    "app.start" to R.string.start_an_app,
+    "app.stop" to R.string.stop_an_app,
+    "app.redeploy" to R.string.redeploy_an_app,
+    "app.rollback" to R.string.go_back_with_an_app,
+    "app.pull_images" to R.string.update_the_images_of_an_app,
+    "app.image.pull" to R.string.download_an_image,
+    "catalog.sync" to R.string.sync_the_catalog,
+    "docker.update" to R.string.change_the_apps_settings,
+    "core.bulk" to R.string.several_at_once,
+    "cloudsync.sync" to R.string.cloud_copy,
+    "cloudsync.sync_onetime" to R.string.cloud_copy,
+    "cloud_backup.sync" to R.string.cloud_backup_copy,
+    "cloud_backup.restore" to R.string.cloud_restore,
+    "replication.run" to R.string.replication_job,
+    "replication.run_onetime" to R.string.replication_job,
+    "replication.restore" to R.string.replication_restore,
+    "rsynctask.run" to R.string.rsync_copy,
+    "cronjob.run" to R.string.run_a_scheduled_task,
+    "pool.scrub.scrub" to R.string.check_of_a_pool,
+    "pool.scrub.run" to R.string.check_of_a_pool,
+    "boot.scrub" to R.string.check_of_the_boot_disk,
+    "pool.resilver" to R.string.resilver_of_a_pool,
+    "pool.create" to R.string.create_a_pool,
+    "pool.update" to R.string.change_a_pool,
+    "pool.export" to R.string.export_a_pool,
+    "pool.import_pool" to R.string.import_a_pool,
+    "pool.replace" to R.string.replace_a_disk,
+    "disk.wipe" to R.string.wipe_a_disk,
+    "pool.dataset.lock" to R.string.lock_a_dataset,
+    "pool.dataset.unlock" to R.string.unlock_a_dataset,
+    "filesystem.setacl" to R.string.change_permissions,
+    "filesystem.setperm" to R.string.change_permissions,
+    "filesystem.chown" to R.string.change_permissions,
+    "filesystem.get" to R.string.read_a_file,
+    "filesystem.put" to R.string.write_a_file,
+    "config.save" to R.string.save_the_truenas_settings,
+    "config.upload" to R.string.restore_the_truenas_settings,
+    "update.update" to R.string.update_truenas_job,
+    "update.run" to R.string.update_truenas_job,
+    "update.download" to R.string.download_an_update,
+    "system.reboot" to R.string.restart_the_nas_job,
+    "system.shutdown" to R.string.shut_down_the_nas_job,
+    "service.control" to R.string.control_a_service,
+    "vm.stop" to R.string.stop_a_machine,
+    "vm.restart" to R.string.restart_a_machine,
+    "virt.instance.create" to R.string.create_a_container,
+    "container.create" to R.string.create_a_container,
+    "virt.instance.start" to R.string.start_a_container,
+    "container.start" to R.string.start_a_container,
+    "virt.instance.stop" to R.string.stop_a_container,
+    "container.stop" to R.string.stop_a_container,
+    "certificate.create" to R.string.create_a_certificate,
+    "mail.send" to R.string.send_an_email,
+)

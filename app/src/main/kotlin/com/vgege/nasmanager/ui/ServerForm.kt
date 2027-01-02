@@ -80,7 +80,7 @@ fun ServerFormScreen(
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).readable().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // With another NAS already here, it is in the menu.

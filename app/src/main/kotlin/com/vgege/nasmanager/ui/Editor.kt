@@ -234,8 +234,9 @@ fun <T> PickDialog(title: String, options: List<T>, name: (T) -> String, onDismi
 }
 
 @Composable
-fun SearchField(text: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    text, onChange, modifier.fillMaxWidth(), label = { Text(tr(R.string.search)) }, singleLine = true,
+fun SearchField(text: String, modifier: Modifier = Modifier, label: String = tr(R.string.search), onChange: (String) -> Unit) = OutlinedTextField(
+    text, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+    trailingIcon = if (text.isEmpty()) null else ({ IconAction(R.drawable.ic_close, tr(R.string.clear_the_search)) { onChange("") } }),
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
 )
 

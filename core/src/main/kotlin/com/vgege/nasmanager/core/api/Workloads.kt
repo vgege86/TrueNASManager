@@ -21,6 +21,12 @@ data class NasApp(
     val title get() = (metadata["title"] as? JsonPrimitive)?.contentOrNull?.takeIf { !custom } ?: name
     val stopped get() = state == "STOPPED"
     val changing get() = state == "DEPLOYING" || state == "STOPPING"
+
+    /** One of its containers has ended with an error, which nobody asked for. */
+    val crashed get() = state == "CRASHED"
+
+    /** Where its picture is, outside of the NAS. All the custom ones have the same. */
+    val icon get() = (metadata["icon"] as? JsonPrimitive)?.contentOrNull?.takeIf { !custom && it.startsWith("https://") }
     val containers get() = workloads.containers
     val running get() = containers.filter { it.state == "running" }
 }
@@ -35,6 +41,31 @@ data class AppContainer(
     val image: String = "",
     val state: String = "",
 )
+
+/** What the containers of an app are made from, downloaded to the NAS. */
+@Serializable
+data class DockerImage(
+    val id: String,
+    @SerialName("repo_tags") val tags: List<String> = emptyList(),
+    @SerialName("repo_digests") val digests: List<String> = emptyList(),
+    val size: Long = 0,
+) {
+    private val names get() = tags.filter { !it.startsWith(NONE) }.ifEmpty { digests.filter { !it.startsWith(NONE) } }
+
+    /** Null when it was replaced by a newer one of the same name. */
+    val name get() = names.firstOrNull()?.substringBefore("@sha256:")
+
+    /** Whether it is what a container says to be made from. */
+    fun isFor(image: String) = image == id || (tags + digests).any { complete(it) == complete(image) }
+}
+
+private const val NONE = "<none>"
+
+/** Docker leaves out what is the usual. */
+private fun complete(image: String): String {
+    val short = image.removePrefix("docker.io/").removePrefix("library/")
+    return if ('@' in short || ':' in short.substringAfterLast('/')) short else "$short:latest"
+}
 
 @Serializable
 data class UpgradeSummary(

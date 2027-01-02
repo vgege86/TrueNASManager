@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -28,6 +30,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -48,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -57,13 +63,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.ApiMethod
 import com.vgege.nasmanager.core.api.ApiService
+import com.vgege.nasmanager.core.api.AppContainer
 import com.vgege.nasmanager.core.api.BackupKind
 import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.CronJob
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.DatasetPurpose
+import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.Machine
+import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.NasGroup
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
@@ -88,6 +97,7 @@ import com.vgege.nasmanager.core.api.runCronJob
 import com.vgege.nasmanager.core.api.setAcl
 import com.vgege.nasmanager.core.api.setMode
 import com.vgege.nasmanager.core.api.updatesSystem
+import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
@@ -307,17 +317,19 @@ fun Root(
                 )
             } else {
                 ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }, onWake = if (server.macs.isEmpty()) null else ({ model.wake(server) })) { data ->
+                    val refreshing by model.refreshing.collectAsStateWithLifecycle()
+                    val pulled: @Composable (@Composable () -> Unit) -> Unit = { Refreshable(refreshing, model::refreshAll, it) }
                     // Another NAS starts afresh, without what was open or half chosen in this one.
                     key(server.id) {
                         when (tab) {
-                            Tab.Apps -> WorkloadsTab(model, server, workloads, { workloads = it }, onOpenUrl, ::openConsole)
-                            Tab.Storage -> StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
+                            Tab.Apps -> pulled { WorkloadsTab(model, server, workloads, { workloads = it }, onOpenUrl, ::openConsole, app, store::update) }
+                            Tab.Storage -> pulled { StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
                                     model.act(tr(R.string.check_of_x_started, pool)) { startScrub(pool) }
                                 } else {
                                     model.act(tr(R.string.check_of_x_stopped, pool)) { stopScrub(pool) }
                                 }
-                            }
+                            } }
                             Tab.More -> MoreTab(
                                 model, data, server, more, onOpenUrl, { onNotify(server, it) }, documents,
                                 files = { datasets, onPermissions ->
@@ -330,6 +342,7 @@ fun Root(
                                     )
                                 },
                                 editor = { EditorTab(server, files) },
+                                pulled = pulled,
                                 datasets = { list, busy, onPermissions ->
                                     val actions = remember(model, server.id) {
                                         ModelDatasetActions(model, onPermissions) { path ->
@@ -351,7 +364,11 @@ fun Root(
                                     more = it
                                 }
                             }
-                            else -> DashboardScreen(data) { more = MoreItem.Alerts; tab = Tab.More }
+                            else -> pulled {
+                                DashboardScreen(
+                                    data, app.compact, app.cards, { on -> store.update { it.copy(compact = on) } }, { cards -> store.update { it.copy(cards = cards) } },
+                                ) { more = MoreItem.Alerts; tab = Tab.More }
+                            }
                         }
                     }
                 }
@@ -375,6 +392,8 @@ private fun WorkloadsTab(
     onSection: (Workloads) -> Unit,
     onOpenUrl: (String) -> Unit,
     onConsole: (ConsoleTarget) -> Unit,
+    app: AppState,
+    onSettings: ((AppState) -> AppState) -> Unit,
 ) {
     val readOnly = server.readOnly
     var devicesOf by rememberSaveable { mutableStateOf<String?>(null) }
@@ -410,35 +429,10 @@ private fun WorkloadsTab(
         } else {
             val apps by model.apps.collectAsStateWithLifecycle()
             val stats by model.appStats.collectAsStateWithLifecycle()
+            val round by model.asked.collectAsStateWithLifecycle()
             AppsScreen(
-                apps, busy, readOnly, stats,
-                logs = { app, container -> model.logs(app.name, container.id) },
-                upgradeSummary = { model.upgradeSummary(it.name) },
-                onAction = { app, action ->
-                    val done = when (action) {
-                        AppAction.Start -> tr(R.string.x_is_running, app.title)
-                        AppAction.Stop -> tr(R.string.x_has_stopped, app.title)
-                        AppAction.Restart -> tr(R.string.x_has_restarted, app.title)
-                        AppAction.Redeploy -> tr(R.string.x_has_been_redeployed, app.title)
-                        AppAction.Upgrade -> tr(R.string.x_has_been_updated, app.title)
-                    }
-                    model.act(done, appKey(app.name)) {
-                        when (action) {
-                            AppAction.Start -> startApp(app.name)
-                            AppAction.Stop -> stopApp(app.name)
-                            AppAction.Restart -> restartApp(app.name)
-                            AppAction.Redeploy -> redeployApp(app.name)
-                            AppAction.Upgrade -> upgradeApp(app.name)
-                        }
-                    }
-                },
-                onOpenUrl = onOpenUrl,
-                onShell = { app, container -> onConsole(ConsoleTarget(app.title, ShellTarget.App(app.name, container.id))) },
-                onConfigure = { app -> model.prepare(appKey(app.name)) { configureDraft(app.name, app.title, app.custom) } },
-                onDelete = { app, withData -> model.act(tr(R.string.x_has_been_deleted, app.title), appKey(app.name)) { deleteApp(app.name, withData) } },
-                onUpgradeAll = { chosen ->
-                    model.act(trn(R.plurals.apps_updated, chosen.size, chosen.size), chosen.map { appKey(it.name) }.toSet()) { upgradeApps(chosen.map { it.name }) }
-                },
+                apps, busy, readOnly, stats, app.appSort, app.appIcons,
+                remember(model) { ModelAppActions(model, onSettings, onOpenUrl, onConsole) }, round,
             )
         }
     }
@@ -455,6 +449,7 @@ private fun MoreTab(
     documents: Documents,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     editor: @Composable () -> Unit,
+    pulled: @Composable (@Composable () -> Unit) -> Unit,
     datasets: @Composable (Section<List<Dataset>>, busy: Set<String>, onPermissions: (String) -> Unit) -> Unit,
     onItem: (MoreItem?) -> Unit,
 ) {
@@ -470,7 +465,9 @@ private fun MoreTab(
     var permissionsOf by rememberSaveable { mutableStateOf<String?>(null) }
     Column {
         Header(service?.name ?: item.label, back)
-        when (item) {
+        // The files are not asked for as the rest.
+        val frame = if (item == MoreItem.Files) { inside: @Composable () -> Unit -> inside() } else pulled
+        frame { when (item) {
             MoreItem.Alerts -> AlertsScreen(
                 data, readOnly, server.notify, onNotify,
                 onDismissAlert = { alert -> model.act(tr(R.string.alert_dismissed)) { dismissAlert(alert.uuid) } },
@@ -599,7 +596,7 @@ private fun MoreTab(
                 val jobs by model.jobs.collectAsStateWithLifecycle()
                 JobsScreen(jobs, readOnly) { job -> model.act(tr(R.string.task_cancelled)) { abortJob(job.id) } }
             }
-        }
+        } }
     }
     if (item == MoreItem.Files) editor()
     permissionsOf?.let { path ->
@@ -629,6 +626,60 @@ private class ModelServiceActions(private val model: NasViewModel, private val s
 
     override fun delete(method: ApiMethod, id: JsonElement, title: String) =
         model.act(tr(R.string.x_deleted, title), "${service.name}:$title") { callMethod(method, listOf(id)) }
+}
+
+private class ModelAppActions(
+    private val model: NasViewModel,
+    private val onSettings: ((AppState) -> AppState) -> Unit,
+    private val onOpenUrl: (String) -> Unit,
+    private val onConsole: (ConsoleTarget) -> Unit,
+) : AppActions {
+    override fun act(app: NasApp, action: AppAction) {
+        val done = when (action) {
+            AppAction.Start -> tr(R.string.x_is_running, app.title)
+            AppAction.Stop -> tr(R.string.x_has_stopped, app.title)
+            AppAction.Restart -> tr(R.string.x_has_restarted, app.title)
+            AppAction.Redeploy -> tr(R.string.x_has_been_redeployed, app.title)
+            AppAction.Upgrade -> tr(R.string.x_has_been_updated, app.title)
+        }
+        model.act(done, appKey(app.name)) {
+            when (action) {
+                AppAction.Start -> startApp(app.name)
+                AppAction.Stop -> stopApp(app.name)
+                AppAction.Restart -> restartApp(app.name)
+                AppAction.Redeploy -> redeployApp(app.name)
+                AppAction.Upgrade -> upgradeApp(app.name)
+            }
+        }
+    }
+
+    override fun open(url: String) = onOpenUrl(url)
+    override fun shell(app: NasApp, container: AppContainer) = onConsole(ConsoleTarget(app.title, ShellTarget.App(app.name, container.id)))
+    override fun configure(app: NasApp) = model.prepare(appKey(app.name)) { configureDraft(app.name, app.title, app.custom) }
+
+    override fun delete(app: NasApp, withData: Boolean) =
+        model.act(tr(R.string.x_has_been_deleted, app.title), appKey(app.name)) { deleteApp(app.name, withData) }
+
+    override fun upgrade(apps: List<NasApp>) =
+        model.act(trn(R.plurals.apps_updated, apps.size, apps.size), apps.map { appKey(it.name) }.toSet()) { upgradeApps(apps.map { it.name }) }
+
+    override fun rollback(app: NasApp, version: String, withData: Boolean) =
+        model.act(tr(R.string.x_is_back_to_x, app.title, version), appKey(app.name)) { rollbackApp(app.name, version, withData) }
+
+    override fun deleteImages(images: List<DockerImage>) =
+        model.act(trn(R.plurals.images_deleted, images.size, images.size), IMAGES) { deleteImages(images) }
+
+    override fun sort(by: AppSort) {
+        onSettings { it.copy(appSort = by) }
+        // Choosing the same one sorts them again.
+        model.ask()
+    }
+
+    override fun icons(show: Boolean) = onSettings { it.copy(appIcons = show) }
+    override fun logs(app: NasApp, container: AppContainer) = model.logs(app.name, container.id)
+    override fun upgradeSummary(app: NasApp) = model.upgradeSummary(app.name)
+    override fun rollbackVersions(app: NasApp) = model.rollbackVersions(app.name)
+    override fun unusedImages() = model.unusedImages()
 }
 
 private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
@@ -804,73 +855,77 @@ fun MainScaffold(
     var optionsMenu by remember { mutableStateOf(false) }
     var power by remember { mutableStateOf<Power?>(null) }
     val pendingAlerts = (state as? NasState.Ready)?.data?.pendingAlerts ?: 0
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(Modifier.clickable { serverMenu = true }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(server.name, maxLines = 1)
-                        Icon(painterResource(R.drawable.ic_expand), tr(R.string.switch_nas))
-                        DropdownMenu(serverMenu, { serverMenu = false }) {
-                            app.servers.forEach {
-                                DropdownMenuItem({ Text(it.name) }, { serverMenu = false; onSelect(it.id) })
-                            }
-                            DropdownMenuItem({ Text(tr(R.string.add_another_nas)) }, { serverMenu = false; onAdd() })
-                        }
-                    }
-                },
-                actions = {
-                    Box {
-                        IconAction(R.drawable.ic_more, tr(R.string.more_options)) { optionsMenu = true }
-                        DropdownMenu(optionsMenu, { optionsMenu = false }) {
-                            DropdownMenuItem({ Text(tr(R.string.edit_this_nas)) }, { optionsMenu = false; onEdit() })
-                            DropdownMenuItem({ Text(tr(R.string.settings_of_the_app)) }, { optionsMenu = false; onSettings() })
-                            if (state is NasState.Ready && !server.readOnly) {
-                                DropdownMenuItem({ Text(tr(R.string.restart_the_nas)) }, { optionsMenu = false; power = Power.Reboot })
-                                DropdownMenuItem(
-                                    { Text(tr(R.string.shut_down_the_nas), color = Status.bad) },
-                                    { optionsMenu = false; power = Power.Shutdown },
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { entry ->
-                    NavigationBarItem(
-                        selected = entry == tab,
-                        onClick = { onTab(entry) },
-                        label = { Text(entry.label) },
-                        icon = {
-                            BadgedBox({ if (entry == Tab.More && pendingAlerts > 0) Badge { Text("$pendingAlerts") } }) {
-                                Icon(painterResource(entry.icon), null)
-                            }
-                        },
-                    )
-                }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) { content() }
+    // In a tablet, or a phone on its side, the height is what is scarce.
+    val wide = LocalConfiguration.current.let { it.screenWidthDp >= 600 }
+    val icon: @Composable (Tab) -> Unit = { entry ->
+        BadgedBox({ if (entry == Tab.More && pendingAlerts > 0) Badge { Text("$pendingAlerts") } }) { Icon(painterResource(entry.icon), null) }
     }
 
-    when (power) {
-        Power.Reboot -> Confirm(
-            tr(R.string.restart_x, server.name),
-            tr(R.string.backups_apps_and_connections_in_progress),
-            tr(R.string.restart), dangerous = true, onDismiss = { power = null }, onConfirm = onReboot,
-        )
-        Power.Shutdown -> Confirm(
-            tr(R.string.shut_down_x, server.name),
-            tr(R.string.you_wont_be_able_to_turn),
-            tr(R.string.shut_down), dangerous = true, onDismiss = { power = null }, onConfirm = onShutdown,
-        )
-        null -> Unit
+    Row {
+        if (wide) {
+            NavigationRail {
+                Tab.entries.forEach { entry -> NavigationRailItem(entry == tab, { onTab(entry) }, { icon(entry) }, label = { Text(entry.label) }) }
+            }
+        }
+        Scaffold(
+            Modifier.weight(1f).then(if (wide) Modifier.consumeWindowInsets(NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)) else Modifier),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(Modifier.clickable { serverMenu = true }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(server.name, maxLines = 1)
+                            Icon(painterResource(R.drawable.ic_expand), tr(R.string.switch_nas))
+                            DropdownMenu(serverMenu, { serverMenu = false }) {
+                                app.servers.forEach {
+                                    DropdownMenuItem({ Text(it.name) }, { serverMenu = false; onSelect(it.id) })
+                                }
+                                DropdownMenuItem({ Text(tr(R.string.add_another_nas)) }, { serverMenu = false; onAdd() })
+                            }
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconAction(R.drawable.ic_more, tr(R.string.more_options)) { optionsMenu = true }
+                            DropdownMenu(optionsMenu, { optionsMenu = false }) {
+                                DropdownMenuItem({ Text(tr(R.string.edit_this_nas)) }, { optionsMenu = false; onEdit() })
+                                DropdownMenuItem({ Text(tr(R.string.settings_of_the_app)) }, { optionsMenu = false; onSettings() })
+                                if (state is NasState.Ready && !server.readOnly) {
+                                    DropdownMenuItem({ Text(tr(R.string.restart_the_nas)) }, { optionsMenu = false; power = Power.Reboot })
+                                    DropdownMenuItem(
+                                        { Text(tr(R.string.shut_down_the_nas), color = Status.bad) },
+                                        { optionsMenu = false; power = Power.Shutdown },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                if (!wide) NavigationBar {
+                    Tab.entries.forEach { entry ->
+                        NavigationBarItem(selected = entry == tab, onClick = { onTab(entry) }, label = { Text(entry.label) }, icon = { icon(entry) })
+                    }
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) { content() }
+        }
+        }
+
+        when (power) {
+            Power.Reboot -> Confirm(
+                tr(R.string.restart_x, server.name),
+                tr(R.string.backups_apps_and_connections_in_progress),
+                tr(R.string.restart), dangerous = true, onDismiss = { power = null }, onConfirm = onReboot,
+            )
+            Power.Shutdown -> Confirm(
+                tr(R.string.shut_down_x, server.name),
+                tr(R.string.you_wont_be_able_to_turn),
+                tr(R.string.shut_down), dangerous = true, onDismiss = { power = null }, onConfirm = onShutdown,
+            )
+            null -> Unit
     }
 }
 

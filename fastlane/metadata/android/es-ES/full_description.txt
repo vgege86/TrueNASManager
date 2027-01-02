@@ -10,7 +10,7 @@ Disponible en español y en inglés.
 * Widgets del NAS y de sus apps, y accesos directos en el icono
 
 <b>Gestionar</b>
-* Apps, actualizando varias a la vez
+* Apps: lo que gasta cada una, actualizar varias a la vez y volver a una versión anterior
 * Máquinas virtuales y contenedores: crear, cambiar y borrar
 * Datasets, snapshots, carpetas compartidas y copias
 * Usuarios, permisos de carpetas, red y servicios

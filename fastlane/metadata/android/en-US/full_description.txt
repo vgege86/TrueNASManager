@@ -10,7 +10,7 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 * Widgets for the NAS and its apps, and shortcuts on the icon
 
 <b>Manage</b>
-* Apps, updating several at once
+* Apps: what each one uses, updating several at once and going back to an earlier version
 * Virtual machines and containers: create, change and delete
 * Datasets, snapshots, shares and backups
 * Users, folder permissions, network and services

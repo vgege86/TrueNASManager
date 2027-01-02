@@ -14,10 +14,16 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Section
@@ -152,7 +160,8 @@ fun <T : Any> SectionContent(section: Section<T>, content: @Composable (T) -> Un
 @Composable
 fun Centered(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        // Scrolled, it can also be pulled down to refresh.
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -278,15 +287,27 @@ fun <T : Any> ItemList(section: Section<List<T>>, empty: String, key: (T) -> Any
         Centered { SectionContent(section) { Text(empty, textAlign = TextAlign.Center) } }
         return
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (header != null) item("header") { header() }
+    CardGrid {
+        if (header != null) item("header", span = StaggeredGridItemSpan.FullLine) { header() }
         items(list, key = { key(it) }) { item(it) }
     }
 }
+
+/** One under another, or side by side where there is room, as in a tablet. */
+@Composable
+fun CardGrid(least: Dp = 340.dp, content: LazyStaggeredGridScope.() -> Unit) = LazyVerticalStaggeredGrid(
+    StaggeredGridCells.Adaptive(least), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+    verticalItemSpacing = 12.dp, horizontalArrangement = Arrangement.spacedBy(12.dp), content = content,
+)
+
+/** Centred and no wider than what is comfortable to read and fill in. */
+fun Modifier.readable() = fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()
+
+/** Pulled down, it looks at everything again. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) =
+    PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) { content() }
 
 @Composable
 fun OptionsMenu(description: String, items: List<MenuItem>) {
@@ -314,11 +335,16 @@ fun ItemCard(
     busy: Boolean = false,
     buttons: @Composable RowScope.() -> Unit = {},
     menu: List<MenuItem> = emptyList(),
+    picture: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Dot(color)
+            if (picture == null) Dot(color) else Box {
+                picture()
+                // Apart from whatever is behind.
+                Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape).padding(2.dp)) { Dot(color) }
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 if (!detail.isNullOrBlank()) {

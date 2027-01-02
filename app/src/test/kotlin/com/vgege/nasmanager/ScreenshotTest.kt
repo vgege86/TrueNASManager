@@ -5,12 +5,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -18,7 +26,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import com.vgege.nasmanager.core.api.Alert
 import com.vgege.nasmanager.core.api.AppContainer
 import com.vgege.nasmanager.core.api.AppStats
@@ -27,6 +40,7 @@ import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.Job
 import com.vgege.nasmanager.core.api.JobProgress
 import com.vgege.nasmanager.core.api.Machine
@@ -45,7 +59,9 @@ import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.VdevStats
 import com.vgege.nasmanager.core.form.questionField
 import com.vgege.nasmanager.core.rpc.CertificateInfo
+import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
+import com.vgege.nasmanager.data.Card
 import com.vgege.nasmanager.data.FormDraft
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
@@ -53,6 +69,9 @@ import com.vgege.nasmanager.data.Outcome
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ui.AlertsScreen
+import com.vgege.nasmanager.ui.AppAction
+import com.vgege.nasmanager.ui.AppActions
+import com.vgege.nasmanager.ui.AppIcons
 import com.vgege.nasmanager.ui.AppsScreen
 import com.vgege.nasmanager.ui.BackupsScreen
 import com.vgege.nasmanager.ui.CatalogScreen
@@ -62,14 +81,17 @@ import com.vgege.nasmanager.ui.FormScreen
 import com.vgege.nasmanager.ui.JobsScreen
 import com.vgege.nasmanager.ui.MachinesScreen
 import com.vgege.nasmanager.ui.MainScaffold
+import com.vgege.nasmanager.ui.MoreItem
 import com.vgege.nasmanager.ui.MoreScreen
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.NetworkScreen
+import com.vgege.nasmanager.ui.Refreshable
 import com.vgege.nasmanager.ui.ServerFormScreen
 import com.vgege.nasmanager.ui.ServicesScreen
 import com.vgege.nasmanager.ui.SharesScreen
 import com.vgege.nasmanager.ui.SnapshotActions
 import com.vgege.nasmanager.ui.SnapshotsScreen
+import com.vgege.nasmanager.ui.Status
 import com.vgege.nasmanager.ui.StorageScreen
 import com.vgege.nasmanager.ui.Tab
 import com.vgege.nasmanager.ui.UsersScreen
@@ -84,6 +106,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -145,20 +168,13 @@ class ScreenshotTest {
     fun more() = shoot("mas") { Main(Tab.More) }
 
     @Composable
-    private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet(), apps: List<NasApp> = APPS) = AppsScreen(
+    private fun Apps(readOnly: Boolean = false, busy: Set<String> = emptySet(), apps: List<NasApp> = APPS, sort: AppSort = AppSort.NAME, icons: Boolean? = false) = AppsScreen(
         Section(apps), busy, readOnly,
         stats = mapOf(
             "jellyfin" to AppStats(12.4, 851_443_712, 48_000, 3_900_000, 0, 1_258_291),
             "nextcloud" to AppStats(0.4, 1_412_876_800, 320, 180, null, null), "mi-web" to AppStats(0.0, 0, 0, 0, 0, 0),
         ),
-        logs = { _, _ -> flowOf(Section(listOf("[INFO] Starting server", "[INFO] Listening on port 8096"))) },
-        upgradeSummary = { flowOf(Section(UpgradeSummary("10.9.12", "Corrige la reproducción."))) },
-        onAction = { app, action -> done += "${app.name} $action" },
-        onOpenUrl = { done += it },
-        onShell = { app, container -> done += "${app.name} ${container.id}" },
-        onConfigure = { done += "${it.name} configure" },
-        onDelete = { app, withData -> done += "${app.name} delete $withData" },
-        onUpgradeAll = { chosen -> done += "upgrade ${chosen.joinToString { it.name }}" },
+        sort, icons, appActions,
     )
 
     @Test
@@ -173,6 +189,166 @@ class ScreenshotTest {
         compose.onNodeWithText("No hay nada que coincida.").assertExists()
         compose.onNodeWithContentDescription("Borrar la búsqueda").performClick()
         compose.onNodeWithText("Jellyfin").assertExists()
+    }
+
+    private val appActions = object : AppActions {
+        override fun act(app: NasApp, action: AppAction) { done += "${app.name} $action" }
+        override fun open(url: String) { done += url }
+        override fun shell(app: NasApp, container: AppContainer) { done += "${app.name} ${container.id}" }
+        override fun configure(app: NasApp) { done += "${app.name} configure" }
+        override fun delete(app: NasApp, withData: Boolean) { done += "${app.name} delete $withData" }
+        override fun upgrade(apps: List<NasApp>) { done += "upgrade ${apps.joinToString { it.name }}" }
+        override fun rollback(app: NasApp, version: String, withData: Boolean) { done += "${app.name} rollback $version $withData" }
+        override fun deleteImages(images: List<DockerImage>) { done += "images ${images.joinToString { it.id }}" }
+        override fun sort(by: AppSort) { done += "sort $by" }
+        override fun icons(show: Boolean) { done += "icons $show" }
+        override fun logs(app: NasApp, container: AppContainer) =
+            flowOf(Section(listOf("[INFO] Starting server", "[INFO] Listening on port 8096")))
+        override fun upgradeSummary(app: NasApp) = flowOf(Section(UpgradeSummary("10.9.12", "Corrige la reproducción.")))
+        override fun rollbackVersions(app: NasApp) = flowOf(Section(listOf("1.2.0", "1.1.0")))
+        override fun unusedImages() = flowOf(
+            Section(listOf(DockerImage("a", listOf("jellyfin/jellyfin:10.8"), size = 1_200_000_000), DockerImage("b", listOf("<none>:<none>"), size = 300_000_000))),
+        )
+    }
+
+    private fun saveDialog(name: String) = File("build/screenshots/$name.png").outputStream().use {
+        compose.onNode(isDialog()).captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+    }
+
+    @Test
+    fun goingBackToAnEarlierVersion() {
+        shoot("apps") { Apps() }
+        compose.onNodeWithContentDescription("Opciones de mi-web").performClick()
+        compose.onNodeWithText("Volver a una versión anterior").assertDoesNotExist()
+        compose.onNodeWithText("Borrar").performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.onNodeWithContentDescription("Opciones de Jellyfin").performClick()
+        compose.onNodeWithText("Volver a una versión anterior").performClick()
+        // What happens with the data is for the user to say.
+        compose.onNodeWithText("Volver atrás").assertIsNotEnabled()
+        compose.onNodeWithText("Dejarlos como están").performClick()
+        saveDialog("apps-volver")
+        compose.onNodeWithText("Volver atrás").performClick()
+        assertEquals(listOf("jellyfin rollback 1.2.0 false"), done)
+    }
+
+    @Test
+    fun imagesAreChosenBeforeDeletingThem() {
+        shoot("apps") { Apps() }
+        compose.onNodeWithText("Liberar espacio").performClick()
+        compose.onNodeWithText("Borrar").assertIsNotEnabled()
+        compose.onNodeWithText("Tienes apps detenidas", substring = true).assertExists()
+        compose.onNodeWithText("jellyfin/jellyfin:10.8", substring = true).performClick()
+        saveDialog("apps-imagenes")
+        compose.onNodeWithText("Borrar 1,1 GiB").performClick()
+        assertEquals(listOf("images a"), done)
+    }
+
+    @Test
+    fun appsByWhatTheyUse() {
+        shoot("apps-orden") { Apps(sort = AppSort.MEMORY, icons = true) }
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("nextcloud") < top("Jellyfin") && top("Jellyfin") < top("mi-web"))
+        compose.onNodeWithText("Orden: Memoria ▾").performClick()
+        compose.onAllNodesWithText("Red").onLast().performClick()
+        assertEquals(listOf("sort NETWORK"), done)
+    }
+
+    @Test
+    fun iconsAreAskedForFirst() {
+        shoot("apps-iconos") { Apps(icons = null) }
+        compose.onNodeWithText("No, gracias").performClick()
+        assertEquals(listOf("icons false"), done)
+    }
+
+    @Test
+    fun dashboardInShort() {
+        var cards by mutableStateOf(Card.entries.toList())
+        var compact by mutableStateOf(true)
+        shoot("panel-compacto") {
+            MainScaffold(AppState(listOf(server)), server, NasState.Ready(DATA), Tab.Dashboard, remember { SnackbarHostState() }, {}, {}, {}, {}, {}, {}) {
+                DashboardScreen(DATA, compact, cards, { compact = it }, { cards = it }) {}
+            }
+        }
+        compose.onNodeWithText("Con detalle").performClick()
+        compose.onNodeWithText("Compacto").assertExists()
+        compose.onNodeWithContentDescription("Elegir qué se ve").performClick()
+        compose.onNodeWithContentDescription("Subir Procesador").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Subir Almacenamiento").performClick()
+        compose.onNode(hasText("Red y discos") and hasAnyAncestor(isDialog())).performClick()
+        saveDialog("panel-elegir")
+        compose.onNodeWithText("Guardar").performClick()
+        assertEquals(listOf(Card.CPU, Card.MEMORY, Card.STORAGE, Card.SYSTEM), cards)
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h800dp-land-mdpi")
+    fun dashboardInATablet() {
+        shoot("tableta-panel") { Main(Tab.Dashboard) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w891dp-h411dp-land-xhdpi")
+    fun appsInAPhoneOnItsSide() = shoot("tumbado-apps") {
+        MainScaffold(AppState(listOf(server)), server, NasState.Ready(DATA), Tab.Apps, remember { SnackbarHostState() }, {}, {}, {}, {}, {}, {}) { Apps() }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w1280dp-h800dp-land-mdpi")
+    fun moreInATablet() = shoot("tableta-mas") { Main(Tab.More) }
+
+    @Test
+    fun optionsAreFoundByAnyOfTheirWords() {
+        var opened: MoreItem? = null
+        shoot("mas") { MoreScreen(2) { opened = it } }
+        compose.onNodeWithText("Busca una opción").performTextInput("gráficas")
+        compose.onAllNodesWithText("Archivos").assertCountEquals(0)
+        compose.onNodeWithText("gráficas").performTextClearance()
+        // Without its accents, and by what it is for.
+        compose.onNodeWithText("Busca una opción").performTextInput("contrasenas")
+        compose.onNodeWithText("Usuarios").performClick()
+        assertEquals(MoreItem.Users, opened)
+    }
+
+    @Test
+    fun iconsAreMadeSmallAndWhatIsNotAPictureIsLeftOut() {
+        val big = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals(256, AppIcons.decode(big.toByteArray())!!.width)
+        assertEquals(null, AppIcons.decode("<svg/>".encodeToByteArray()))
+    }
+
+    @Test
+    fun pulledDownItRefreshes() {
+        var times = 0
+        shoot("tirar") { Refreshable(false, { times++ }) { DashboardScreen(DATA) {} } }
+        compose.onRoot().performTouchInput { swipeDown(top + 100, bottom - 100) }
+        assertEquals(1, times)
+        times = 0
+        compose.onRoot().performTouchInput { swipeUp(bottom - 100, top + 100) }
+        assertEquals(0, times)
+    }
+
+    @Test
+    fun whatIsEmptyCanBePulledToo() {
+        var times = 0
+        shoot("tirar-vacio") { Refreshable(false, { times++ }) { Apps(apps = emptyList()) } }
+        compose.onRoot().performTouchInput { swipeDown(top + 200, bottom - 100) }
+        assertEquals(1, times)
+    }
+
+    @Test
+    fun coloursOfThePhoneLeaveThoseThatMeanSomething() {
+        val good = mutableListOf<Color>()
+        compose.setContent {
+            NasTheme(dark = false, phone = false) { good += Status.good }
+            NasTheme(dark = false, phone = true) { good += Status.good }
+            NasTheme(dark = true, phone = false) { good += Status.good }
+            NasTheme(dark = true, phone = true) { good += Status.good }
+        }
+        compose.waitForIdle()
+        assertEquals(good[0], good[1])
+        assertEquals(good[2], good[3])
+        assertTrue(good[0] != good[2])
     }
 
     private fun question(text: String) = questionField(kotlinx.serialization.json.Json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject)

@@ -21,6 +21,7 @@ import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.ui.Opening
+import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.AppsWidget
 import com.vgege.nasmanager.widget.NasWidget
 import com.vgege.nasmanager.widget.WidgetData
@@ -117,7 +118,7 @@ class Notices(private val context: Context, private val server: Server) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.nas_alerts), NotificationManager.IMPORTANCE_DEFAULT))
         // The address only makes each one different for Android.
         val open = Intent(context, MainActivity::class.java).setData("nas:${tag(id)}".toUri())
-            .putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.OPEN, Opening.Alerts.name.takeIf { id != SILENT }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(MainActivity.SERVER, server.id).putExtra(MainActivity.OPEN, if (id == SILENT) null else if (id.startsWith(APP)) Opening.Apps.name else Opening.Alerts.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         manager.notify(
             tag(id), NOTICE,
             Notification.Builder(context, CHANNEL)

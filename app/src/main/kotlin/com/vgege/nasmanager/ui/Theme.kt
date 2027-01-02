@@ -1,12 +1,18 @@
 package com.vgege.nasmanager.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
 private val Dark = darkColorScheme(
     primary = Color(0xFF6CC8F0),
@@ -37,10 +43,21 @@ private val Light = lightColorScheme(
     surfaceContainerLow = Color(0xFFFFFFFF),
 )
 
-@Composable
-fun NasTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+private val LocalDark = staticCompositionLocalOf { true }
 
+/** @param phone whether to use the colours Android takes from the wallpaper, where it does. */
+@Composable
+fun NasTheme(dark: Boolean = isSystemInDarkTheme(), phone: Boolean = false, content: @Composable () -> Unit) {
+    val colours = when {
+        phone && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            LocalContext.current.let { if (dark) dynamicDarkColorScheme(it) else dynamicLightColorScheme(it) }
+        dark -> Dark
+        else -> Light
+    }
+    CompositionLocalProvider(LocalDark provides dark) { MaterialTheme(colours, content = content) }
+}
+
+/** What each of these means does not change with the colours of the rest. */
 object Status {
     val good: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFF5BD18B), Color(0xFF15803D))
     val warning: Color @Composable @ReadOnlyComposable get() = pick(Color(0xFFF2B84B), Color(0xFF9A5B00))
@@ -53,5 +70,5 @@ object Status {
     @Composable
     @ReadOnlyComposable
     private fun pick(dark: Color, light: Color) =
-        if (MaterialTheme.colorScheme.surface == Dark.surface) dark else light
+        if (LocalDark.current) dark else light
 }

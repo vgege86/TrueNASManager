@@ -18,6 +18,14 @@ internal class MockWorkloads(private val release: Release) {
 
     private val apps = mutableListOf(Entry("jellyfin", "RUNNING", true), Entry("nextcloud", "RUNNING"), Entry("mi-web", "STOPPED"), Entry("paperless", "RUNNING", true))
     private val customApps = mutableSetOf("mi-web")
+    val rollbacks = mutableListOf<JsonArray>()
+
+    fun crash(app: String) {
+        apps.first { it.name == app }.state = "CRASHED"
+    }
+
+    private val images = (apps.associate { "sha256:${it.name}" to "demo/${it.name}:latest" } +
+        mapOf("sha256:init" to "demo/init:1", "sha256:jellyfin-old" to "demo/jellyfin:10.8", "sha256:lost" to "<none>:<none>", "sha256:held" to "viejo/programa:1")).toMutableMap()
     private val services = listOf(
         Entry("cifs", "RUNNING", true), Entry("ftp", "STOPPED"), Entry("nfs", "STOPPED"),
         Entry("snmp", "STOPPED"), Entry("ssh", "RUNNING", true),
@@ -43,7 +51,20 @@ internal class MockWorkloads(private val release: Release) {
             "app.stop" -> job(method) { app().state = "STOPPED" }
             "app.redeploy" -> job(method) { app().state = "RUNNING" }
             "app.upgrade" -> if (app().flag) job(method) { app().flag = false } else job(method, "[EFAULT] No upgrade available for '${text(0)}'") {}
-            "core.bulk" -> {
+            "app.rollback_versions" -> json(if (app().flag) "[]" else """["1.1.0", "1.2.0"]""")
+            "app.rollback" -> job(method) { app().flag = true }.also { rollbacks += params }
+            "app.image.query" -> json(images.entries.joinToString(",", "[", "]") { (id, tag) ->
+                """{"id": "$id", "repo_tags": ["$tag"], "repo_digests": [], "size": ${300_000_000L + id.hashCode() % 1000 * 100_000L}, "dangling": ${tag.startsWith("<")},
+                    "update_available": false, "created": "2026-01-01T10:00:00Z", "author": "", "comment": ""}"""
+            })
+            "core.bulk" -> if (text(0) == "app.image.delete") {
+                val ids = (params[1] as JsonArray).map { (it as JsonArray)[0].jsonPrimitive.content }
+                val results = ids.joinToString(",", "[", "]") { id ->
+                    val error = if (images[id] == "viejo/programa:1") "\"[EFAULT] Failed to delete image: conflict\"" else "null"
+                    """{"job_id": null, "result": true, "error": $error}"""
+                }
+                job(method) { ids.filter { images[it] != "viejo/programa:1" }.forEach(images::remove) }.also { jobs.last().result = results }
+            } else {
                 val wanted = (params[1] as JsonArray).map { one -> apps.first { it.name == (one as JsonArray)[0].jsonPrimitive.content } }
                 val results = wanted.joinToString(",", "[", "]") {
                     val error = if (it.flag) "null" else "\"[EFAULT] No upgrade available for '${it.name}'\""
