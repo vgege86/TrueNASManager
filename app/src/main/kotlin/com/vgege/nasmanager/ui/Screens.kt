@@ -341,7 +341,6 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
                 if (NEW_POOL in busy) Panel(title = tr(R.string.creating_the_pool)) { LinearProgressIndicator(Modifier.fillMaxWidth()) } else OutlinedButton({ creating = true }) { Text(tr(R.string.create_a_pool)) }
             }
         }
-        if (!readOnly && actions != null && !data.disks.value.isNullOrEmpty()) item("periodic") { Periodic(actions, PERIODIC_TEST in busy) }
         item("disks") {
             Panel(title = tr(R.string.disks)) {
                 SectionContent(data.disks) { disks ->
@@ -354,6 +353,7 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
                 }
             }
         }
+        if (!readOnly && actions != null && !data.disks.value.isNullOrEmpty()) item("periodic") { Periodic(actions, PERIODIC_TEST in busy) }
     }
     step?.let { (pool, disk, chosen) ->
         val known = data.disks.value?.firstOrNull { it.disk.name == disk.disk }?.disk
@@ -385,7 +385,7 @@ private fun Periodic(actions: DiskActions, busy: Boolean) {
         Hint(tr(R.string.periodic_test_hint))
         Chips(listOf(null) + PeriodicTest.entries, current.firstOrNull(), {
             when (it) {
-                null -> tr(R.string.none_ninguna)
+                null -> tr(R.string.none_ninguna).replaceFirstChar(Char::uppercase)
                 PeriodicTest.SHORT -> tr(R.string.short_each_week)
                 PeriodicTest.LONG -> tr(R.string.long_each_month)
             }

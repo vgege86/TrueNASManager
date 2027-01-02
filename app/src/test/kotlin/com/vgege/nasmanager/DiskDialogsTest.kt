@@ -97,9 +97,9 @@ class DiskDialogsTest {
     fun theDisksAreCheckedFromTimeToTime() {
         val disk = DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0)
         compose.setContent { NasTheme(true) { StorageScreen(NasData(pools = Section(emptyList()), disks = Section(listOf(disk))), false, actions(disks)) { _, _ -> } } }
-        compose.onNodeWithText("Corta, cada domingo").performClick()
-        compose.onNodeWithText("Larga, cada día 1").performClick()
-        compose.onNodeWithText("Ninguna", ignoreCase = true).performClick()
+        compose.onNodeWithText("Corta, cada domingo").performScrollTo().performClick()
+        compose.onNodeWithText("Larga, cada día 1").performScrollTo().performClick()
+        compose.onNodeWithText("Ninguna").performScrollTo().performClick()
         assertEquals(listOf("periodic LONG", "periodic null"), done)
     }
 
