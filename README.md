@@ -64,31 +64,11 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 
 ## Instalar
 
-1. En GitHub, pestaña **Actions**, abre la última ejecución de *Android* y descarga `nas-manager-apk`.
-2. Descomprime el archivo y abre el `.apk` en el móvil.
+1. Desde el móvil, entra en la [última versión](https://github.com/vgege86/TrueNASManager/releases/latest) y descarga el
+   fichero `.apk`.
+2. Ábrelo y, si Android lo pide, permite instalar apps desde ahí.
 
-### Firma (recomendado, una sola vez)
-
-Android solo actualiza una app si las dos versiones llevan la misma firma. Sin configurar nada, cada compilación
-de GitHub usa una distinta y habría que desinstalar antes de actualizar, perdiendo los datos guardados. Para evitarlo:
-
-```sh
-keytool -genkeypair -v -keystore release.jks -alias nasmanager -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 release.jks
-```
-
-Sin un ordenador con Java vale `openssl`, que TrueNAS ya trae. En una consola del NAS, dentro de una carpeta que solo
-puedas leer tú, hace lo mismo y deja en `firma.txt` el texto para GitHub:
-
-```sh
-umask 077
-openssl req -x509 -newkey rsa:4096 -days 10000 -nodes -subj "/CN=NAS Manager" -keyout - -out - 2>/dev/null | openssl pkcs12 -export -name nasmanager -out release.jks
-base64 -w0 release.jks > firma.txt
-```
-
-Usa la misma contraseña para el almacén y la clave. En GitHub, *Settings → Secrets and variables → Actions*, crea
-`KEYSTORE_BASE64` con la salida de `base64` y `KEYSTORE_PASSWORD` con la contraseña. Guarda `release.jks` en
-un lugar seguro y no lo subas al repositorio.
+Para actualizar, instala la nueva encima: los NAS guardados se conservan.
 
 ## Conectar con tu NAS
 
@@ -127,7 +107,8 @@ un lugar seguro y no lo subas al repositorio.
 - **Resumen semanal:** se activa en los ajustes de la app y cuenta los NAS que tienen los avisos activados.
 - **Recuperar de un snapshot:** usa el acceso SSH. Lo devuelve a la carpeta de donde era sin pisar lo que haya ahora.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
-  Wake-on-LAN en la BIOS del NAS y estar en su misma red.
+  Wake-on-LAN en la BIOS y en la tarjeta de red del NAS, y estar en su misma red. Para ver lo segundo, en la consola:
+  `sudo ethtool enp3s0 | grep Wake-on`, con el nombre de tu tarjeta. `Wake-on: g` es activado y `d`, desactivado.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo
   espacia con el móvil en reposo), sin ningún servidor intermedio. También avisa, si quieres, de las apps que se pueden actualizar. De que no responde solo avisa si el móvil está en la
   misma red desde la que lo consultó por última vez, porque fuera de casa lo normal es no llegar a él.
@@ -170,6 +151,29 @@ Desde el emulador, el NAS simulado está en `10.0.2.2:8443`, con usuario `demo` 
 Los textos están en `app/src/main/res/values/strings.xml` (inglés) y `values-es/strings.xml`. Para añadir un idioma, copia
 el primero en `values-<código>/`, tradúcelo y añade el código a `res/xml/languages.xml` y a `LANGUAGES`, en `Texts.kt`. Una
 prueba comprueba que no falte ningún texto.
+
+### Firmar tus compilaciones
+
+Android solo actualiza una app si las dos versiones llevan la misma firma. Sin configurar nada, cada compilación
+de GitHub usa una distinta y habría que desinstalar antes de actualizar, perdiendo los datos guardados. Para evitarlo:
+
+```sh
+keytool -genkeypair -v -keystore release.jks -alias nasmanager -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 release.jks
+```
+
+Sin un ordenador con Java vale `openssl`, que TrueNAS ya trae. En una consola del NAS, dentro de una carpeta que solo
+puedas leer tú, hace lo mismo y deja en `firma.txt` el texto para GitHub:
+
+```sh
+umask 077
+openssl req -x509 -newkey rsa:4096 -days 10000 -nodes -subj "/CN=NAS Manager" -keyout - -out - 2>/dev/null | openssl pkcs12 -export -name nasmanager -out release.jks
+base64 -w0 release.jks > firma.txt
+```
+
+Usa la misma contraseña para el almacén y la clave. En GitHub, *Settings → Secrets and variables → Actions*, crea
+`KEYSTORE_BASE64` con la salida de `base64` y `KEYSTORE_PASSWORD` con la contraseña. Guarda `release.jks` en
+un lugar seguro y no lo subas al repositorio.
 
 ### Publicar una versión
 
