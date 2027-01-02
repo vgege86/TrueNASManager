@@ -9,9 +9,13 @@ It needs **TrueNAS 25.04 or later** and **Android 8 or later**. It is not affili
 
 <p>
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="23%" alt="Dashboard">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="23%" alt="Disks">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="23%" alt="Apps">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="23%" alt="Pools">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/11.png" width="23%" alt="Disks and their periodic test">
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="23%" alt="Health of a disk">
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="23%" alt="Files">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="23%" alt="Console">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/12.png" width="23%" alt="Network and Wake-on-LAN">
 </p>
 
 ## What it does

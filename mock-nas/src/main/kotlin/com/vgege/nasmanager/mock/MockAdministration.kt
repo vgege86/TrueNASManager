@@ -176,7 +176,7 @@ internal class MockAdministration(private val release: Release) {
              "state": {"name": "enp3s0", "link_state": "LINK_STATE_UP", "active_media_subtype": "1000Mb/s Twisted Pair", "link_address": "aa:bb:cc:00:11:22",
                "aliases": [{"type": "LINK", "address": "aa:bb:cc:00:11:22"}, {"type": "INET", "address": "192.168.1.10", "netmask": 24, "broadcast": "192.168.1.255"},
                            {"type": "INET6", "address": "fe80::1", "netmask": 64}]}},
-            {"id": "enp4s0", "name": "enp4s0", "type": "PHYSICAL", "description": "Reserva", "ipv4_dhcp": false, "aliases": [],
+            {"id": "enp4s0", "name": "enp4s0", "type": "PHYSICAL", "description": "LAN 2", "ipv4_dhcp": false, "aliases": [],
              "state": {"name": "enp4s0", "link_state": "LINK_STATE_DOWN", "active_media_subtype": "", "link_address": "aa:bb:cc:00:11:23", "aliases": []}}]"""
     }
 }
