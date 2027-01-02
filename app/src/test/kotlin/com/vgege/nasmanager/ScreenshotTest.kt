@@ -43,27 +43,33 @@ import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.DockerImage
+import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.Job
 import com.vgege.nasmanager.core.api.JobProgress
 import com.vgege.nasmanager.core.api.Machine
 import com.vgege.nasmanager.core.api.NasApp
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.Pool
+import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.PoolScan
 import com.vgege.nasmanager.core.api.PoolSpace
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Realtime
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
+import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.Topology
 import com.vgege.nasmanager.core.api.UpgradeSummary
+import com.vgege.nasmanager.core.api.Ups
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.VdevStats
 import com.vgege.nasmanager.core.form.questionField
 import com.vgege.nasmanager.core.rpc.CertificateInfo
+import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.Card
+import com.vgege.nasmanager.data.Forecast
 import com.vgege.nasmanager.data.FormDraft
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
@@ -79,6 +85,8 @@ import com.vgege.nasmanager.ui.BackupsScreen
 import com.vgege.nasmanager.ui.CatalogScreen
 import com.vgege.nasmanager.ui.ConnectedContent
 import com.vgege.nasmanager.ui.DashboardScreen
+import com.vgege.nasmanager.ui.DiskActions
+import com.vgege.nasmanager.ui.DiskScreen
 import com.vgege.nasmanager.ui.FormScreen
 import com.vgege.nasmanager.ui.JobsScreen
 import com.vgege.nasmanager.ui.MachinesScreen
@@ -87,6 +95,8 @@ import com.vgege.nasmanager.ui.MoreItem
 import com.vgege.nasmanager.ui.MoreScreen
 import com.vgege.nasmanager.ui.NasTheme
 import com.vgege.nasmanager.ui.NetworkScreen
+import com.vgege.nasmanager.ui.NewPoolScreen
+import com.vgege.nasmanager.ui.OverviewScreen
 import com.vgege.nasmanager.ui.Refreshable
 import com.vgege.nasmanager.ui.ServerFormScreen
 import com.vgege.nasmanager.ui.ServicesScreen
@@ -162,6 +172,63 @@ class ScreenshotTest {
 
     @Test
     fun storage() = shoot("discos") { Main(Tab.Storage) }
+
+    private val diskActions = object : DiskActions {
+        private val free = listOf(
+            FreeDisk("g", "sdg", "WD-NUEVO-7", "WDC WD40EFPX", 4 * TB), FreeDisk("h", "sdh", "WD-NUEVO-8", "WDC WD40EFPX", 4 * TB, exportedPool = "viejo"),
+        )
+        override fun free() = flowOf(Section(free))
+        override fun replace(pool: Pool, old: Vdev, new: FreeDisk) = Unit
+        override fun offline(pool: Pool, disk: Vdev) = Unit
+        override fun online(pool: Pool, disk: Vdev) = Unit
+        override fun create(name: String, layout: PoolLayout, groups: List<List<FreeDisk>>) = Unit
+        override fun addGroup(pool: Pool, layout: PoolLayout, disks: List<FreeDisk>) = Unit
+        override fun attach(pool: Pool, group: Vdev, disk: FreeDisk) = Unit
+        override fun expand(pool: Pool) = Unit
+        override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(31.0, 46.0, 38.0)))
+        override val sshReady = true
+        override fun configureSsh() = Unit
+        override fun smart(disk: Disk) = flowOf(Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true)))
+    }
+
+    @Test
+    fun poolsWithForecast() = shoot("discos-prevision") {
+        val calm = DATA.pools.value!!.map { it.copy(pool = it.pool.copy(scan = null)) }
+        StorageScreen(DATA.copy(pools = Section(calm), forecasts = mapOf("tank" to Forecast.Full(125, 12 * TB / 1024), "backup" to Forecast.Learning(3))), false, diskActions) { _, _ -> }
+    }
+
+    @Test
+    fun newPool() {
+        compose.setContent { NasTheme(true) { Surface(color = MaterialTheme.colorScheme.background) { NewPoolScreen(listOf("tank"), diskActions) {} } } }
+        compose.onNodeWithText("Nombre").performTextInput("fotos")
+        compose.onNodeWithText("sdg ·", substring = true).performClick()
+        compose.onNodeWithText("sdh ·", substring = true).performClick()
+        save("pool-nuevo")
+    }
+
+    @Test
+    fun diskDetails() = shoot("disco") { DiskScreen(DATA.disks.value!!.first(), diskActions) {} }
+
+    @Test
+    fun withUps() = shoot("panel-sai") {
+        DashboardScreen(DATA.copy(ups = Ups(97.0, 2_520.0, 18.0), alerts = Section(emptyList())), cards = listOf(Card.UPS, Card.CPU, Card.SYSTEM)) {}
+    }
+
+    @Test
+    fun overview() = shoot("todos") {
+        val away = server.copy(id = "2", name = "Casa de mis padres")
+        OverviewScreen(
+            listOf(server, away, server.copy(id = "3", name = "Taller")),
+            mapOf(
+                "1" to WidgetData(
+                    listOf(PoolSummary("tank", true, 0.62f, 3 * TB), PoolSummary("backup", true, 0.86f, TB)),
+                    apps = listOf(AppSummary("Plex", "RUNNING", true), AppSummary("Immich", "RUNNING", false)),
+                ),
+                "2" to WidgetData(listOf(PoolSummary("datos", false, 0.4f, 2 * TB)), warnings = mapOf("a" to "Pool datos state is DEGRADED")),
+                "3" to WidgetData(failure = "El NAS no responde"),
+            ),
+        ) {}
+    }
 
     @Test
     fun alerts() = shoot("alertas") { AlertsScreen(DATA, false, true, {}, {}, {}) }
@@ -280,7 +347,7 @@ class ScreenshotTest {
         compose.onNode(hasText("Red y discos") and hasAnyAncestor(isDialog())).performClick()
         saveDialog("panel-elegir")
         compose.onNodeWithText("Guardar").performClick()
-        assertEquals(listOf(Card.CPU, Card.MEMORY, Card.STORAGE, Card.SYSTEM), cards)
+        assertEquals(listOf(Card.CPU, Card.MEMORY, Card.STORAGE, Card.UPS, Card.SYSTEM), cards)
     }
 
     @Test

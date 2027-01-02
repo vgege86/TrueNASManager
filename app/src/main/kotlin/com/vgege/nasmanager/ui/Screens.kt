@@ -1,9 +1,12 @@
 package com.vgege.nasmanager.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -11,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -23,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +44,9 @@ import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.core.api.onBattery
 import com.vgege.nasmanager.data.Card
+import com.vgege.nasmanager.data.Forecast
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
@@ -49,6 +58,7 @@ private fun Card.label() = when (this) {
     Card.MEMORY -> tr(R.string.memory)
     Card.TRAFFIC -> tr(R.string.network_and_disks)
     Card.STORAGE -> tr(R.string.storage)
+    Card.UPS -> tr(R.string.ups)
     Card.SYSTEM -> tr(R.string.system)
 }
 
@@ -94,7 +104,8 @@ fun DashboardScreen(
                 }
             }
         }
-        cards.forEach { card ->
+        // Most have none.
+        (if (data.ups == null) cards - Card.UPS else cards).forEach { card ->
             if (!compact) {
                 item(card) { CardInDetail(card, data) }
             } else if (card == Card.TRAFFIC) {
@@ -139,6 +150,16 @@ private fun CardInDetail(card: Card, data: NasData) = Panel(title = card.label()
         Card.STORAGE -> SectionContent(data.pools) { pools ->
             Column(verticalArrangement = Gap) { pools.forEach { PoolSummary(it) } }
         }
+        Card.UPS -> data.ups?.let { ups ->
+            val onBattery = data.alerts.value.orEmpty().onBattery
+            Labelled(tr(R.string.mains), tr(if (onBattery) R.string.on_battery else R.string.on_mains), if (onBattery) Status.bad else Status.good)
+            ups.charge?.let {
+                Labelled(tr(R.string.battery), "%.0f %%".format(Texts.locale, it))
+                Progress((it / 100).toFloat(), chargeColor(it))
+            }
+            ups.seconds?.let { Labelled(tr(R.string.would_last), duration(it.toLong())) }
+            ups.load?.let { Labelled(tr(R.string.load), "%.0f %%".format(Texts.locale, it), if (it >= 80) Status.warning else MaterialTheme.colorScheme.onSurface) }
+        }
         Card.SYSTEM -> SectionContent(data.info) { info ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Labelled(tr(R.string.name), info.hostname)
@@ -149,6 +170,9 @@ private fun CardInDetail(card: Card, data: NasData) = Panel(title = card.label()
         }
     }
 }
+
+@Composable
+private fun chargeColor(percent: Double) = if (percent < 20) Status.bad else if (percent < 50) Status.warning else Status.good
 
 @Composable
 private fun TileFrame(title: String, content: @Composable ColumnScope.() -> Unit) = Panel(Modifier.heightIn(min = TILE)) {
@@ -202,6 +226,13 @@ private fun Tile(card: Card, data: NasData) {
                         }
                     }
                 }
+            }
+        }
+        Card.UPS -> data.ups?.let { ups ->
+            TileFrame(card.label()) {
+                Text(ups.charge?.let { "%.0f %%".format(Texts.locale, it) } ?: "—", style = MaterialTheme.typography.titleLarge)
+                ups.charge?.let { Progress((it / 100).toFloat(), chargeColor(it)) }
+                if (data.alerts.value.orEmpty().onBattery) Hint(tr(R.string.on_battery), Status.bad) else ups.seconds?.let { Hint(duration(it.toLong())) }
             }
         }
         Card.SYSTEM -> Panel {
@@ -273,6 +304,20 @@ private fun poolStatus(status: String) = when (status) {
 fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null, busy: Set<String> = emptySet(), onScrub: (pool: String, start: Boolean) -> Unit) {
     var confirm by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var step by remember { mutableStateOf<Triple<Pool, Vdev, DiskStep>?>(null) }
+    var growing by remember { mutableStateOf<Pool?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    if (actions != null && creating) {
+        BackHandler { creating = false }
+        NewPoolScreen(data.pools.value.orEmpty().map { it.pool.name }, actions) { creating = false }
+        return
+    }
+    val open = data.disks.value?.find { it.disk.name == shown }
+    if (actions != null && open != null) {
+        BackHandler { shown = null }
+        DiskScreen(open, actions) { shown = null }
+        return
+    }
     CardGrid {
         val pools = data.pools.value
         if (pools == null) {
@@ -284,16 +329,22 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
                 // While it is copying data to one, moving another would be too much.
                 val free = !readOnly && actions != null && poolKey(status.pool) !in busy && !status.pool.resilvering
                 val onStep = if (free) ({ disk: Vdev, chosen: DiskStep -> step = Triple(status.pool, disk, chosen) }) else null
-                PoolCard(status, readOnly, poolKey(status.pool) in busy, onStep) { start -> confirm = status.pool.name to start }
+                val onGrow = if (free && status.pool.healthy && status.pool.scan?.running != true) ({ growing = status.pool }) else null
+                PoolCard(status, data.forecasts[status.pool.name], readOnly, poolKey(status.pool) in busy, onStep, onGrow) { start -> confirm = status.pool.name to start }
             }
         }
-        item {
+        if (!readOnly && actions != null) {
+            item("create") {
+                if (NEW_POOL in busy) Panel(title = tr(R.string.creating_the_pool)) { LinearProgressIndicator(Modifier.fillMaxWidth()) } else OutlinedButton({ creating = true }) { Text(tr(R.string.create_a_pool)) }
+            }
+        }
+        item("disks") {
             Panel(title = tr(R.string.disks)) {
                 SectionContent(data.disks) { disks ->
                     Column(verticalArrangement = Gap) {
                         disks.forEachIndexed { index, disk ->
                             if (index > 0) HorizontalDivider()
-                            DiskRow(disk)
+                            DiskRow(disk, if (actions == null) null else ({ shown = disk.disk.name }))
                         }
                     }
                 }
@@ -304,6 +355,7 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
         val known = data.disks.value?.firstOrNull { it.disk.name == disk.disk }?.disk
         if (actions != null) DiskStepDialog(chosen, pool, disk, known?.serial, known?.size, actions) { step = null }
     }
+    growing?.let { pool -> if (actions != null) GrowPoolDialog(pool, actions) { growing = null } }
     confirm?.let { (pool, start) ->
         Confirm(
             title = if (start) tr(R.string.check_x, pool) else tr(R.string.stop_the_check),
@@ -320,15 +372,26 @@ fun StorageScreen(data: NasData, readOnly: Boolean, actions: DiskActions? = null
 }
 
 @Composable
-private fun PoolCard(status: PoolStatus, readOnly: Boolean, busy: Boolean, onStep: ((Vdev, DiskStep) -> Unit)?, onScrub: (Boolean) -> Unit) {
+private fun PoolCard(
+    status: PoolStatus, forecast: Forecast?, readOnly: Boolean, busy: Boolean,
+    onStep: ((Vdev, DiskStep) -> Unit)?, onGrow: (() -> Unit)?, onScrub: (Boolean) -> Unit,
+) {
     val pool = status.pool
+    var explaining by remember { mutableStateOf(false) }
     Panel {
         PoolSummary(status)
+        forecast?.let { ForecastText(it) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         pool.statusDetail?.takeIf { !pool.healthy || pool.warning }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = poolColor(status))
         }
-        pool.fragmentation?.let { Labelled(tr(R.string.fragmentation), "$it %") }
+        pool.fragmentation?.let {
+            // Only together do they slow it down.
+            val slow = (it.toIntOrNull() ?: 0) >= 50 && (status.space?.fraction ?: 0f) > 0.8f
+            Box(Modifier.clickable(onClickLabel = tr(R.string.what_is_it)) { explaining = true }) {
+                Labelled(tr(R.string.fragmentation_what_is_it), "$it %", if (slow) Status.warning else Color.Unspecified)
+            }
+        }
         pool.scan?.let { scan ->
             val resilver = scan.function == "RESILVER"
             if (scan.running) {
@@ -355,11 +418,42 @@ private fun PoolCard(status: PoolStatus, readOnly: Boolean, busy: Boolean, onSte
         }
         val scrubbing = pool.scan?.running == true && pool.scan?.function != "RESILVER"
         if (!readOnly && !pool.resilvering) {
-            OutlinedButton(onClick = { onScrub(!scrubbing) }) {
-                Text(if (scrubbing) tr(R.string.stop_check) else tr(R.string.check_now))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onScrub(!scrubbing) }) {
+                    Text(if (scrubbing) tr(R.string.stop_check) else tr(R.string.check_now))
+                }
+                if (onGrow != null) OutlinedButton(onGrow) { Text(tr(R.string.expand)) }
             }
         }
     }
+    if (explaining) {
+        AlertDialog(
+            { explaining = false }, { TextButton({ explaining = false }) { Text(tr(R.string.close)) } },
+            title = { Text(tr(R.string.fragmentation)) }, text = { Text(tr(R.string.it_is_that_of_the_free_space), Modifier.verticalScroll(rememberScrollState())) },
+        )
+    }
+}
+
+@Composable
+private fun ForecastText(forecast: Forecast) = Text(
+    when (forecast) {
+        is Forecast.Learning -> trn(R.plurals.learning_how_fast_it_fills, forecast.days, forecast.days)
+        Forecast.Steady -> tr(R.string.it_barely_grows)
+        is Forecast.Full -> tr(R.string.at_this_rate_it_will_be, about(forecast.days), bytes(forecast.weekly))
+    },
+    style = MaterialTheme.typography.bodySmall,
+    color = if (forecast is Forecast.Full && forecast.days < 60) Status.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+/** No more exact than such a guess can be. */
+private fun about(days: Long): String {
+    val (unit, count) = when {
+        days < 14 -> R.plurals.days to days.coerceAtLeast(1)
+        days < 60 -> R.plurals.weeks to days / 7
+        days < 730 -> R.plurals.months to days / 30
+        else -> R.plurals.years to days / 365
+    }
+    return trn(unit, count.toInt(), count)
 }
 
 @Composable
@@ -408,9 +502,9 @@ private fun VdevRow(vdev: Vdev, parent: Vdev?, depth: Int, onStep: ((Vdev, DiskS
 }
 
 @Composable
-private fun DiskRow(status: DiskStatus) {
+private fun DiskRow(status: DiskStatus, onOpen: (() -> Unit)?) {
     val disk = status.disk
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(disk.name + disk.pool?.let { " · $it" }.orEmpty(), style = MaterialTheme.typography.titleSmall)
             Text(
@@ -425,14 +519,7 @@ private fun DiskRow(status: DiskStatus) {
             )
         }
         status.temperature?.let {
-            // Flash runs hotter than spinning disks without that being a problem.
-            val (warm, hot) = if (disk.type == "HDD") 45 to 55 else 65 to 75
-            val color = when {
-                it >= hot -> Status.bad
-                it >= warm -> Status.warning
-                else -> Status.good
-            }
-            Text(temperature(it), color = color, style = MaterialTheme.typography.titleMedium)
+            Text(temperature(it), color = heat(it, disk.type), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -464,6 +551,8 @@ fun AlertsScreen(
     onNotify: (Boolean) -> Unit,
     onDismissAlert: (Alert) -> Unit,
     onRestore: (Alert) -> Unit,
+    updates: Boolean = true,
+    onUpdates: (Boolean) -> Unit = {},
 ) {
     CardGrid {
         item(key = "notify", span = StaggeredGridItemSpan.FullLine) {
@@ -477,6 +566,7 @@ fun AlertsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (notify) Check(tr(R.string.also_of_the_apps_that_can), updates, onUpdates)
             }
         }
         val alerts = data.alerts.value.orEmpty()

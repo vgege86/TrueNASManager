@@ -29,6 +29,7 @@ internal class MockWorkloads(private val release: Release) {
     private val services = listOf(
         Entry("cifs", "RUNNING", true), Entry("ftp", "STOPPED"), Entry("nfs", "STOPPED"),
         Entry("snmp", "STOPPED"), Entry("ssh", "RUNNING", true),
+        Entry("ups", "RUNNING", true),
     )
     private val snapshots = mutableListOf(
         "tank/fotos@auto-2026-01-01" to 100L, "tank/fotos@auto-2026-01-02" to 200L, "tank/fotos@antes-de-ordenar" to 99L,

@@ -10,9 +10,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgege.nasmanager.R
+import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.Pool
+import com.vgege.nasmanager.core.api.PoolLayout
+import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +27,20 @@ interface DiskActions {
     fun replace(pool: Pool, old: Vdev, new: FreeDisk)
     fun offline(pool: Pool, disk: Vdev)
     fun online(pool: Pool, disk: Vdev)
+
+    /** A new pool, with its disks already shared out in [groups]. */
+    fun create(name: String, layout: PoolLayout, groups: List<List<FreeDisk>>)
+    fun addGroup(pool: Pool, layout: PoolLayout, disks: List<FreeDisk>)
+    fun attach(pool: Pool, group: Vdev, disk: FreeDisk)
+    fun expand(pool: Pool)
+
+    /** Of the last week. */
+    fun temperatures(disk: Disk): Flow<Section<TemperatureRange>>
+
+    /** TrueNAS does not tell the health of the disks, which takes SSH. */
+    val sshReady: Boolean
+    fun configureSsh()
+    fun smart(disk: Disk): Flow<Section<SmartReport>>
 }
 
 fun poolKey(pool: Pool) = "pool:${pool.id}"

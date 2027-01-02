@@ -11,6 +11,7 @@ import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.watch.Watched
 import com.vgege.nasmanager.watch.look
 import com.vgege.nasmanager.widget.APP
+import com.vgege.nasmanager.widget.AppSummary
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
 import org.junit.Assert.assertEquals
@@ -75,6 +76,27 @@ class WatchTest {
         val notice = manager.activeNotifications.single().notification
         assertEquals("Jellyfin se ha parado por un error", notice.extras.getCharSequence("android.text").toString())
         assertEquals("Apps", shadowOf(notice.contentIntent).savedIntent.getStringExtra(MainActivity.OPEN))
+    }
+
+    @Test
+    fun appsToUpdateAreToldOnceAndTogether() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancelAll()
+        val server = Server(id = "9", name = "Casa", host = "nas", username = "u", apiKey = "k", notify = true)
+        fun look(server: Server, vararg outdated: String) =
+            Watch.report(context, server, WidgetData(apps = listOf("Plex", "Immich").map { AppSummary(it, "RUNNING", it in outdated) }), 1)
+        look(server, "Plex")
+        assertTrue("those there already were are not news", manager.activeNotifications.isEmpty())
+        look(server, "Plex", "Immich")
+        assertEquals("Se pueden actualizar 2 apps: Immich, Plex", manager.activeNotifications.single().notification.extras.getCharSequence("android.text").toString())
+        Watch.report(context, server, WidgetData(failure = "nada"), 2)
+        manager.cancelAll()
+        look(server, "Plex", "Immich")
+        assertTrue("once is enough", manager.activeNotifications.isEmpty())
+        look(server)
+        look(server.copy(notifyUpdates = false), "Plex")
+        assertTrue(manager.activeNotifications.isEmpty())
     }
 
     @Test

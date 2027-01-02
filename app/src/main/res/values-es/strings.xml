@@ -322,7 +322,99 @@
     <string name="new_command">Nuevo comando</string>
     <string name="add">Añadir</string>
 
+    <!-- ui/PoolDialogs.kt -->
+    <string name="no_protection">Sin protección</string>
+    <string name="mirror">Espejo</string>
+    <string name="all_the_space_but_if_one">Todo el espacio de los discos, pero si falla uno se pierde todo el pool.</string>
+    <string name="the_same_data_in_every_disk">Los mismos datos en cada disco del grupo. Es lo más rápido y lo más fácil de ampliar.</string>
+    <string name="one_disk_may_fail_without">Puede fallar un disco de cada grupo sin perder nada.</string>
+    <string name="two_disks_may_fail_without">Pueden fallar dos discos de cada grupo sin perder nada. Lo recomendable con discos grandes.</string>
+    <string name="three_disks_may_fail_without">Pueden fallar tres discos de cada grupo sin perder nada.</string>
+    <string name="there_is_already_one_with_that">Ya hay uno con ese nombre</string>
+    <string name="letters_and_numbers_without_spaces">Letras y números, sin espacios, empezando por una letra</string>
+    <string name="free_disks">Discos libres</string>
+    <string name="protection">Protección</string>
+    <string name="disks_in_each_group">Reparto de los discos</string>
+    <string name="they_cant_be_shared_out_evenly">Con esa cantidad de discos no salen grupos iguales.</string>
+    <string name="space_for_your_data">Espacio para tus datos</string>
+    <string name="disks_that_may_fail">Discos que pueden fallar</string>
+    <string name="of_the_larger_disks_only_what">En cada grupo, de los discos más grandes solo se aprovecha lo que cabe en el más pequeño.</string>
+    <string name="erase_everything_on_them">Borrar todo lo que tengan estos discos</string>
+    <string name="create_the_pool">Crear el pool</string>
+    <string name="create_x">¿Crear %1$s?</string>
+    <string name="everything_on_these_disks_will_be">Se borrará para siempre todo lo que haya en estos discos:\n%1$s\n\nComprueba los números de serie. El cifrado, la caché y los discos de reserva se añaden desde la web de TrueNAS.</string>
+    <string name="erase_and_create">Borrar y crear</string>
+    <string name="none_if_one_fails_you_lose">Ninguno: si falla uno lo pierdes todo</string>
+    <string name="x_in_each_group">%1$s en cada grupo</string>
+    <string name="expand_x">Ampliar %1$s</string>
+    <string name="expand">Ampliar</string>
+    <string name="add_a_disk">Añadir un disco</string>
+    <string name="add_a_group">Añadir un grupo</string>
+    <string name="turn_it_into_a_mirror">Convertirlo en espejo</string>
+    <string name="one_more_disk_in_a_group">Un disco más en un grupo</string>
+    <string name="use_larger_disks">Aprovechar discos mayores</string>
+    <string name="the_pool_will_have_the_space">El pool gana el espacio del disco nuevo, pero sin protección: si falla cualquiera se pierde todo.</string>
+    <string name="if_you_have_replaced_every_disk">Si has cambiado todos los discos de un grupo por otros más grandes, esto hace que el pool use el espacio que les sobra. No borra nada.</string>
+    <string name="it_cant_be_undone_disks_added">No se puede deshacer: por lo general, los discos que se añaden a un pool ya no se pueden quitar.</string>
+    <string name="the_new_disk_will_have_a">El disco nuevo tendrá una copia de ese. No da más espacio, pero podrá fallar uno de los dos. Tiene que ser igual de grande o más.</string>
+    <string name="one_more_copy_so_that_one">Una copia más, para que pueda fallar un disco más. No da más espacio. Tiene que ser igual de grande o más.</string>
+    <string name="the_group_will_have_the_space">El grupo gana el espacio del disco nuevo y sigue protegido igual. Reparte los datos entre todos, lo que puede tardar horas o días, y mientras tanto el pool se puede usar. Tiene que ser igual de grande o más.</string>
+    <string name="creating_the_pool">Creando el pool…</string>
+    <string name="the_pool_x_is_ready">El pool %1$s está listo</string>
+    <string name="x_has_been_expanded">%1$s se ha ampliado</string>
+
+    <!-- ui/DiskScreen.kt -->
+    <string name="model">Modelo</string>
+    <string name="serial_number">Número de serie</string>
+    <string name="size">Tamaño</string>
+    <string name="no_pool_uses_it">No lo usa ninguno</string>
+    <string name="now">Ahora</string>
+    <string name="average_of_the_week">Media de la semana</string>
+    <string name="highest_of_the_week">Máxima de la semana</string>
+    <string name="health">Salud</string>
+    <string name="truenas_only_tells_it_through_ssh">TrueNAS no da este dato a las apps, así que se lee por SSH. Configura el acceso SSH de este NAS para verlo.</string>
+    <string name="the_disk_is_fine">El disco está bien</string>
+    <string name="it_works_but_it_shows_signs">Funciona, pero da señales de desgaste. Vigílalo.</string>
+    <string name="the_disk_says_it_is_about">El disco avisa de que puede fallar pronto. Cámbialo.</string>
+    <string name="time_on">Tiempo encendido</string>
+    <string name="times_turned_on">Encendidos</string>
+    <string name="life_used">Vida gastada</string>
+    <string name="written_in_all">Escrito en total</string>
+    <string name="damaged_sectors_replaced">Sectores dañados ya sustituidos</string>
+    <string name="sectors_it_cant_read">Sectores que no puede leer</string>
+    <string name="errors_without_solution">Errores sin solución</string>
+    <string name="cable_errors">Errores de cable</string>
+    <string name="last_self_test">Última autoprueba</string>
+    <string name="passed">Superada</string>
+    <string name="cable_errors_are_usually_old">Los errores de cable no se borran nunca. Solo preocupan si van a más: entonces revisa o cambia el cable del disco.</string>
+    <string name="your_ssh_user_x_may_not_read_smart">Tu usuario SSH (%1$s) no puede leer la salud de los discos. En la web de TrueNAS, edita ese usuario y añade /usr/sbin/smartctl a «Comandos sudo permitidos sin contraseña».</string>
+    <string name="this_disk_does_not_tell_its_health">Este disco no da datos de salud, como pasa en las máquinas virtuales y con algunos adaptadores USB.</string>
+    <string name="open_the_console_once_to_confirm">Abre una vez la consola SSH de este NAS para confirmar su identidad.</string>
+
+    <!-- ui/OverviewScreen.kt -->
+    <string name="all_your_nas">Todos tus NAS</string>
+    <string name="see_them_all">Ver todos a la vez</string>
+    <string name="does_not_answer">No responde</string>
+    <string name="all_well">Todo bien</string>
+    <string name="x_of_x_apps_running">%1$s de %2$s apps en marcha</string>
+
     <!-- ui/DatasetsScreen.kt -->
+    <string name="dataset_locked">Bloqueado</string>
+    <string name="lock_dataset_x">Bloquear %1$s</string>
+    <string name="encrypted">cifrado</string>
+    <string name="it_is_locked_its_files_cant">Está bloqueado: sus archivos no se pueden ver hasta que lo desbloquees.</string>
+    <string name="it_is_locked_it_opens_with">Está bloqueado. Se abre al desbloquear el dataset en el que está.</string>
+    <string name="unlock_x">Desbloquear %1$s</string>
+    <string name="encryption_password">Contraseña de cifrado</string>
+    <string name="encryption_key">Clave de cifrado</string>
+    <string name="the_one_you_chose_when_encrypting">La que elegiste al cifrarlo</string>
+    <string name="sixty_four_characters_as_in">64 caracteres, como en el archivo de claves que descargaste</string>
+    <string name="it_goes_to_the_nas_and">Se envía al NAS y la app no la guarda.</string>
+    <string name="nobody_will_get_to_its_files">Nadie podrá ver sus archivos, ni las apps que los usen, hasta que lo vuelvas a desbloquear con su contraseña.</string>
+    <string name="even_if_something_is_using_it">Aunque algo lo esté usando</string>
+    <string name="x_is_unlocked">%1$s está desbloqueado</string>
+    <string name="x_is_locked">%1$s está bloqueado</string>
+    <string name="that_does_not_open_it">Esa contraseña o clave no lo abre</string>
     <string name="as_a_tree">Árbol</string>
     <string name="by_levels">Niveles</string>
     <string name="create_here">Crear aquí</string>
@@ -634,6 +726,7 @@
     <string name="if_you_get_it_wrong_the">Si te equivocas, el NAS puede quedarse sin Internet y dejar de responder fuera de tu red local.</string>
 
     <!-- ui/Root.kt -->
+    <string name="it_is_that_of_the_second">Es el certificado de la segunda dirección. Si llegas por una VPN debería ser el mismo que en casa; si pasas por un proxy, es normal que sea otro. Acéptalo solo si lo reconoces.</string>
     <string name="more">Más</string>
     <string name="dashboard">Panel</string>
     <string name="apps">Apps</string>
@@ -717,6 +810,19 @@
     <string name="accept_this_certificate">Aceptar este certificado</string>
 
     <!-- ui/Screens.kt -->
+    <string name="mains">Corriente</string>
+    <string name="ups">SAI</string>
+    <string name="on_battery">Con batería: no hay corriente</string>
+    <string name="on_mains">Enchufado a la corriente</string>
+    <string name="battery">Batería</string>
+    <string name="would_last">Aguantaría</string>
+    <string name="load">Carga conectada</string>
+    <string name="fragmentation_what_is_it">Fragmentación · ¿qué es?</string>
+    <string name="what_is_it">¿Qué es?</string>
+    <string name="it_is_that_of_the_free_space">Es lo troceado que está el espacio libre del pool, no tus archivos. Sube con el uso y es normal.\n\nSolo importa si pasa del 50 % y el pool está además por encima del 80 % de su capacidad: entonces escribir se vuelve más lento.\n\nZFS no tiene un desfragmentador. Baja al liberar espacio, al añadir discos o al copiar los datos a un pool nuevo.</string>
+    <string name="it_barely_grows">Casi no crece: no hay riesgo de que se llene.</string>
+    <string name="at_this_rate_it_will_be">A este ritmo se llena en unos %1$s (crece %2$s por semana).</string>
+    <string name="also_of_the_apps_that_can">También de las apps que se pueden actualizar</string>
     <string name="in_detail">Con detalle</string>
     <string name="compact">Compacto</string>
     <string name="choose_what_is_seen">Elegir qué se ve</string>
@@ -779,6 +885,8 @@
     <string name="restore_recuperar">Recuperar</string>
 
     <!-- ui/ServerForm.kt -->
+    <string name="address_away_from_home">Dirección fuera de casa (opcional)</string>
+    <string name="such_as_that_of_tailscale_or">Por ejemplo, la de Tailscale o tu VPN. La app usa la que responda.</string>
     <string name="add_nas">Añadir NAS</string>
     <string name="edit_nas">Editar NAS</string>
     <string name="import_from_a_backup">Importar desde una copia</string>
@@ -1300,6 +1408,46 @@
         <item quantity="one">%1$s imagen borrada</item>
         <item quantity="many">%1$s imágenes borradas</item>
         <item quantity="other">%1$s imágenes borradas</item>
+    </plurals>
+    <plurals name="groups_of">
+        <item quantity="one">%1$s grupo de %2$s</item>
+        <item quantity="many">%1$s grupos de %2$s</item>
+        <item quantity="other">%1$s grupos de %2$s</item>
+    </plurals>
+    <plurals name="choose_at_least">
+        <item quantity="one">Elige al menos %1$s disco.</item>
+        <item quantity="many">Elige al menos %1$s discos.</item>
+        <item quantity="other">Elige al menos %1$s discos.</item>
+    </plurals>
+    <plurals name="another_group_like_those">
+        <item quantity="one">Otro grupo como los que ya tiene: %1$s disco en %2$s.</item>
+        <item quantity="many">Otro grupo como los que ya tiene: %1$s discos en %2$s. El pool gana su espacio.</item>
+        <item quantity="other">Otro grupo como los que ya tiene: %1$s discos en %2$s. El pool gana su espacio.</item>
+    </plurals>
+    <plurals name="there_are_not_enough_free_disks">
+        <item quantity="one">Hace falta %1$s disco libre.</item>
+        <item quantity="many">Hacen falta %1$s discos libres.</item>
+        <item quantity="other">Hacen falta %1$s discos libres.</item>
+    </plurals>
+    <plurals name="learning_how_fast_it_fills">
+        <item quantity="one">Previsión: falta %1$s día para saber a qué ritmo se llena.</item>
+        <item quantity="many">Previsión: faltan %1$s días para saber a qué ritmo se llena.</item>
+        <item quantity="other">Previsión: faltan %1$s días para saber a qué ritmo se llena.</item>
+    </plurals>
+    <plurals name="things_to_look_at">
+        <item quantity="one">%1$s aviso</item>
+        <item quantity="many">%1$s avisos</item>
+        <item quantity="other">%1$s avisos</item>
+    </plurals>
+    <plurals name="can_be_updated">
+        <item quantity="one">%1$s por actualizar</item>
+        <item quantity="many">%1$s por actualizar</item>
+        <item quantity="other">%1$s por actualizar</item>
+    </plurals>
+    <plurals name="apps_can_be_updated">
+        <item quantity="one">Se puede actualizar %1$s app: %2$s</item>
+        <item quantity="many">Se pueden actualizar %1$s apps: %2$s</item>
+        <item quantity="other">Se pueden actualizar %1$s apps: %2$s</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app actualizada</item>

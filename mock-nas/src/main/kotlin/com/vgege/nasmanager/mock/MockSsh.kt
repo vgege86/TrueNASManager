@@ -14,6 +14,9 @@ import org.apache.sshd.sftp.server.SftpSubsystemFactory
 class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
     val root: Path = Files.createTempDirectory("mock-nas")
     @Volatile var refuseCommands = false
+
+    /** Whether sudo asks for the password, as it does unless told otherwise. */
+    @Volatile var sudoAsks = true
     private val server = SshServer.setUpDefaultServer().apply {
         this.host = host
         this.port = port
@@ -22,7 +25,7 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
         subsystemFactories = listOf(SftpSubsystemFactory())
         // By the shell of this computer, where the files are elsewhere.
         commandFactory = CommandFactory { channel, command ->
-            val local = if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace("'/mnt/", "'$root/mnt/")
+            val local = if ("smartctl" in command) smartctl(command) else if (refuseCommands) "echo 'Not a shell'; exit 1" else command.replace("'/mnt/", "'$root/mnt/")
             ProcessShellFactory(local, listOf(local)).createShell(channel)
         }
         fileSystemFactory = VirtualFileSystemFactory(root)
@@ -38,6 +41,16 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
         server.start()
     }
 
+    /** As that of a disk with a few damaged sectors. It ends with a code other than 0 to tell of them. */
+    private fun smartctl(command: String): String {
+        val answer = "printf '%s' '$SMART'; exit 64"
+        return when {
+            "sudo -S" in command -> "read typed; if [ \"\$typed\" = $PASSWORD ]; then $answer; fi; exit 1"
+            sudoAsks -> "echo 'sudo: a password is required' >&2; exit 1"
+            else -> answer
+        }
+    }
+
     override fun close() {
         server.stop(true)
         root.toFile().deleteRecursively()
@@ -45,5 +58,15 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
 
     companion object {
         const val PASSWORD = "demo"
+
+        const val SMART = """{"smartctl": {"version": [7, 4], "exit_status": 64}, "device": {"name": "/dev/sda", "protocol": "ATA"},
+            "model_name": "WDC WD40EFPX", "smart_status": {"passed": true}, "power_on_time": {"hours": 31245}, "power_cycle_count": 87,
+            "ata_smart_attributes": {"table": [
+              {"id": 5, "name": "Reallocated_Sector_Ct", "value": 199, "raw": {"value": 8, "string": "8"}},
+              {"id": 197, "name": "Current_Pending_Sector", "value": 200, "raw": {"value": 0, "string": "0"}},
+              {"id": 198, "name": "Offline_Uncorrectable", "value": 200, "raw": {"value": 0, "string": "0"}},
+              {"id": 199, "name": "UDMA_CRC_Error_Count", "value": 200, "raw": {"value": 2, "string": "2"}}]},
+            "ata_smart_self_test_log": {"standard": {"table": [
+              {"type": {"value": 1, "string": "Short offline"}, "status": {"value": 0, "string": "Completed without error", "passed": true}}]}}}"""
     }
 }

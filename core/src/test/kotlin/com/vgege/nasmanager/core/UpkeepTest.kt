@@ -76,7 +76,7 @@ class UpkeepTest(private val release: Release) {
         assertEquals(listOf("Fotos"), api.dependents(photos).single().names)
         api.deleteDataset(api.datasets().first { it.id == "tank/vm" })
         assertEquals("""["tank/vm",{"recursive":true}]""", nas.sent("pool.dataset.delete").toString())
-        assertEquals(listOf("backup", "tank", "tank/apps", "tank/fotos", "tank/otro"), api.datasets().map { it.id })
+        assertEquals(listOf("backup", "tank", "tank/apps", "tank/fotos", "tank/otro", "tank/privado"), api.datasets().map { it.id })
     }
 
     @Test

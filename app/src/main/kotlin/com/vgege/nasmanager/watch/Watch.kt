@@ -19,7 +19,9 @@ import com.vgege.nasmanager.App
 import com.vgege.nasmanager.MainActivity
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.UsageStore
 import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import com.vgege.nasmanager.ui.Opening
 import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.AppsWidget
@@ -60,6 +62,7 @@ object Watch {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         scheduler.cancel(OLD_PERIODIC)
         val servers = servers(context)
+        UsageStore(context).keepOnly((context.applicationContext as App).store.state.value.servers.map { it.id }.toSet())
         WidgetStore(context).keepOnly(servers.map { it.id }.toSet())
         if (servers.isEmpty()) {
             scheduler.cancel(PERIODIC)
@@ -94,11 +97,18 @@ object Watch {
     /** Remembers how a look went and tells the user what is new. */
     fun report(context: Context, server: Server, data: WidgetData, now: Long) {
         val store = WidgetStore(context)
-        val verdict = store.watched(server.id).look(data.warnings.keys.takeIf { data.failure == null }, network(context), now)
-        store.setWatched(server.id, verdict.next)
+        val before = store.watched(server.id)
+        val outdated = data.apps?.takeIf { data.failure == null }?.filter { it.outdated }?.map { it.name }?.toSet()
+        val verdict = before.look(data.warnings.keys.takeIf { data.failure == null }, network(context), now)
+        store.setWatched(server.id, verdict.next.copy(outdated = outdated ?: before.outdated))
         val notices = Notices(context, server)
         verdict.gone.forEach(notices::cancel)
         verdict.fresh.forEach { notices.show(it, data.warnings.getValue(it)) }
+        if (outdated?.isEmpty() == true) notices.cancel(Notices.UPDATES)
+        if (server.notifyUpdates && before.newlyOutdated(outdated).isNotEmpty()) {
+            val names = outdated.orEmpty().sorted()
+            notices.show(Notices.UPDATES, trn(R.plurals.apps_can_be_updated, names.size, names.size, names.joinToString()))
+        }
         if (verdict.back) notices.cancel(Notices.SILENT)
         if (verdict.silent) notices.show(Notices.SILENT, tr(R.string.it_has_not_been_reachable_for, data.failure))
     }
@@ -135,6 +145,9 @@ class Notices(private val context: Context, private val server: Server) {
     companion object {
         /** In place of the id of an alert, for not answering. */
         const val SILENT = "silent"
+
+        /** And for the apps that can be updated. No app can be called so. */
+        const val UPDATES = "$APP updates"
         private const val CHANNEL = "alerts"
 
         /** The other one is that of the open consoles. */
@@ -177,6 +190,7 @@ class WatchJob : JobService() {
             async {
                 val data = summary(server, store.data(server.id), apps = server.id in withApps)
                 store.setData(server.id, data)
+                if (data.failure == null) UsageStore(context).add(server.id, data.pools.mapNotNull { pool -> pool.usedBytes?.let { pool.name to it } }.toMap())
                 if (server.notify) Watch.report(context, server, data, System.currentTimeMillis())
             }
         }.awaitAll()

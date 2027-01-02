@@ -274,6 +274,8 @@ class FormScreensTest {
         assertEquals("Usuario o clave API incorrectos", failed.failure)
         assertEquals(known, failed.copy(failure = null))
         assertEquals(known.pools, summary(server.copy(port = 1), known).pools)
+        val away = server.copy(port = 1, otherHost = server.host, otherPort = server.port)
+        assertNull("by the other address", summary(away, WidgetData()).failure)
         assertNull(known.apps)
         assertTrue(summary(server, known, apps = true).apps!!.any { it.state == "RUNNING" && it.name.isNotEmpty() })
     }

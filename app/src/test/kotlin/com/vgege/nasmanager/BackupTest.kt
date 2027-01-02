@@ -36,7 +36,7 @@ class BackupTest {
     val compose = createComposeRule()
 
     private val home = Server(
-        "1", "Casa", "nas.local", 444, "yo", "1-clave-api", "AA:BB", true, SshConfig("root", 2222, "ssh-secreta", "PRIVADA", "PUBLICA", true, "SHA256:x"), true,
+        "1", "Casa", "nas.local", 444, "yo", "1-clave-api", "AA:BB", "nas.red.ts.net", 8443, "CC:DD", true, SshConfig("root", 2222, "ssh-secreta", "PRIVADA", "PUBLICA", true, "SHA256:x"), true,
     )
 
     @Test

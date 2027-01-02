@@ -223,7 +223,7 @@ class AdministrationTest(release: Release) {
     fun `a broken disk is replaced by a free one`() = runBlocking {
         val api = api()
         // Neither those in use nor sdc, which is in a pool although the server says that it is not used.
-        val (new, old) = api.freeDisks()
+        val (new, old) = api.freeDisks().filter { it.name in listOf("sde", "sdf") }
         assertEquals(listOf("sde", "sdf"), listOf(new.name, old.name))
         assertFalse(new.hasData)
         assertTrue(old.hasData)

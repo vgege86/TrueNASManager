@@ -7,6 +7,8 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 <b>See how it is doing</b>
 * Live CPU, memory, network, disks and temperatures, and graphs of up to a month
 * Pools, disks and alerts, with notifications
+* Disk health, space forecast and UPS battery
+* All your NAS in one screen
 * Widgets for the NAS and its apps, and shortcuts on the icon
 
 <b>Manage</b>
@@ -15,7 +17,8 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 * Datasets, snapshots, shares and backups
 * Users, folder permissions, network and services
 * Scheduled tasks
-* Replace a failed disk
+* Create and expand pools, and replace a failed disk
+* Unlock encrypted datasets
 * Update TrueNAS, saving its configuration first
 * Advanced mode for the rest of the API
 

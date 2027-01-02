@@ -13,12 +13,13 @@ import kotlinx.serialization.json.longOrNull
 
 /** Datasets, history and updates. */
 internal class MockUpkeep(private val release: Release, private val workloads: MockWorkloads) {
-    private class Entry(val id: String, val used: Long, val available: Long, val volume: Boolean = false, var quota: Long? = null, var compression: String? = null)
+    private class Entry(val id: String, val used: Long, val available: Long, val volume: Boolean = false, var quota: Long? = null, var compression: String? = null, val secret: String? = null, var locked: Boolean = false)
 
     private val datasets = mutableListOf(
         Entry("tank", 5 * TB, 3 * TB, compression = "LZ4"), Entry("tank/fotos", TB, 3 * TB, quota = 2 * 1_099_511_627_776),
         Entry("tank/vm", TB / 10, 3 * TB), Entry("tank/vm/debian", TB / 10, 3 * TB, volume = true, compression = "OFF"),
         Entry("backup", 9 * TB / 10, TB / 10, compression = "ZSTD"),
+        Entry("tank/privado", TB / 50, 3 * TB, secret = PASSPHRASE, locked = true),
     )
     private var updated = false
     var updateWarning: String? = null
@@ -48,6 +49,21 @@ internal class MockUpkeep(private val release: Release, private val workloads: M
                 }
                 JsonPrimitive(datasets.removeAll { it.id == id || it.id.startsWith("$id/") })
             }
+            "pool.dataset.unlock" -> {
+                sent[method] = params
+                val given = (params[1].jsonObject.getValue("datasets") as JsonArray)[0].jsonObject.text("passphrase")
+                val dataset = entry()
+                val right = given == dataset.secret
+                workloads.run(
+                    method,
+                    result = if (right) """{"unlocked": ["${dataset.id}"], "failed": {}}""" else """{"unlocked": [], "failed": {"${dataset.id}": {"error": "Invalid Key", "skipped": []}}}""",
+                ) { if (right) dataset.locked = false }
+            }
+            "pool.dataset.lock" -> {
+                sent[method] = params
+                workloads.run(method, result = "true") { entry().locked = true }
+            }
+            "disk.temperature_agg" -> json("""{"${(params[0] as JsonArray)[0].jsonPrimitive.content}": {"min": 29, "max": 41.5, "avg": 34.2}}""")
             "pool.dataset.attachments" -> json(
                 if (entry().id == "tank/fotos") """[{"type": "SMB Share", "service": "cifs", "attachments": ["Fotos"]}]""" else "[]",
             )
@@ -90,6 +106,8 @@ internal class MockUpkeep(private val release: Release, private val workloads: M
         val children = datasets.filter { it.id.startsWith("${entry.id}/") && '/' !in it.id.removePrefix("${entry.id}/") }
         val compression = entry.compression ?: datasets.first { it.id == entry.id.substringBefore('/') }.compression
         return """{"id": "${entry.id}", "name": "${entry.id}", "type": "${if (entry.volume) "VOLUME" else "FILESYSTEM"}",
+            "encrypted": ${entry.secret != null}, "locked": ${entry.locked}, "encryption_root": ${if (entry.secret != null) "\"${entry.id}\"" else null},
+            "key_format": {"parsed": "x", "rawvalue": "x", "value": ${if (entry.secret != null) "\"PASSPHRASE\"" else null}},
             "mountpoint": ${if (entry.volume) null else "\"/mnt/${entry.id}\""},
             "used": {"parsed": ${entry.used}, "rawvalue": "${entry.used}", "value": "x"},
             "available": {"parsed": ${entry.available}, "rawvalue": "${entry.available}", "value": "x"},
@@ -130,9 +148,17 @@ internal class MockUpkeep(private val release: Release, private val workloads: M
                 )
                 "disk" -> disks.map { one(it, "\"reads\",\"writes\"", 60_000.0 to 50_000.0, 20_000.0 to 15_000.0) }
                 "disktemp" -> disks.map { one(it, "\"temperature_value\"", 36.0 to 4.0) }
+                "upscharge" -> listOf(one(name, "\"charge\"", 97.0 to 0.0))
+                "upsruntime" -> listOf(one(name, "\"runtime\"", 2_520.0 to 0.0))
+                "upsload" -> listOf(one(name, "\"load\"", 18.0 to 0.0))
                 else -> emptyList()
             }.joinToString(",", "[", "]"),
         )
+    }
+
+    companion object {
+        /** What opens the encrypted dataset. */
+        const val PASSPHRASE = "abre-sesamo"
     }
 
     private fun JsonObject.text(key: String) = get(key)?.jsonPrimitive?.content.orEmpty()

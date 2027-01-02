@@ -69,6 +69,7 @@ import com.vgege.nasmanager.core.api.BackupTask
 import com.vgege.nasmanager.core.api.CronJob
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.DatasetPurpose
+import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.Machine
@@ -78,6 +79,7 @@ import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.NasUser
 import com.vgege.nasmanager.core.api.Permissions
 import com.vgege.nasmanager.core.api.Pool
+import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
@@ -85,23 +87,31 @@ import com.vgege.nasmanager.core.api.ShellTarget
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SnapshotPlan
 import com.vgege.nasmanager.core.api.StartupTask
+import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.core.api.addGroup
+import com.vgege.nasmanager.core.api.attachDisk
+import com.vgege.nasmanager.core.api.createPool
 import com.vgege.nasmanager.core.api.deleteCronJob
 import com.vgege.nasmanager.core.api.deleteMachine
 import com.vgege.nasmanager.core.api.deleteStartupTask
 import com.vgege.nasmanager.core.api.displayAddress
 import com.vgege.nasmanager.core.api.enableCronJob
 import com.vgege.nasmanager.core.api.enableStartupTask
+import com.vgege.nasmanager.core.api.expandPool
+import com.vgege.nasmanager.core.api.lockDataset
 import com.vgege.nasmanager.core.api.removeDevice
 import com.vgege.nasmanager.core.api.runCronJob
 import com.vgege.nasmanager.core.api.setAcl
 import com.vgege.nasmanager.core.api.setMode
+import com.vgege.nasmanager.core.api.unlockDataset
 import com.vgege.nasmanager.core.api.updatesSystem
 import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
 import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.NasViewModel
+import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.Store
@@ -222,11 +232,13 @@ fun Root(
     // Here, as the screen goes away whenever the app connects again.
     var dataset by rememberSaveable(server.id) { mutableStateOf<String?>(null) }
     var console by remember { mutableStateOf<TerminalSession?>(null) }
+    var seeingAll by rememberSaveable { mutableStateOf(false) }
 
     if (opening != null) {
         LaunchedEffect(opening) {
             model.openService(null)
             inSettings = false
+            seeingAll = false
             when (opening) {
                 Opening.Console -> tab = Tab.Console
                 Opening.Apps -> {
@@ -246,6 +258,7 @@ fun Root(
         LaunchedEffect(incoming, server.id) {
             model.openService(null)
             inSettings = false
+            seeingAll = false
             tab = Tab.More
             more = MoreItem.Files
         }
@@ -287,10 +300,12 @@ fun Root(
                     more = null
                     model.openService(null)
                 }
+                seeingAll = false
                 tab = it
             },
             onSelect = { id ->
                 model.openService(null)
+                seeingAll = false
                 store.update { it.copy(selectedId = id) }
             },
             onAdd = { editing = NEW },
@@ -298,10 +313,26 @@ fun Root(
             onReboot = { model.act(tr(R.string.restarting_the_nas)) { reboot(tr(R.string.restart_requested_from_nas_manager)) } },
             onShutdown = { model.act(tr(R.string.shutting_down_the_nas)) { shutdown(tr(R.string.shutdown_requested_from_nas_manager)) } },
             onSettings = { inSettings = true },
+            onSeeAll = { seeingAll = true },
         ) {
-            if (tab == Tab.Console) {
+            if (seeingAll) {
+                BackHandler { seeingAll = false }
+                val known by model.overview.collectAsStateWithLifecycle()
+                val refreshing by model.refreshing.collectAsStateWithLifecycle()
+                Column {
+                    Header(tr(R.string.all_your_nas)) { seeingAll = false }
+                    Refreshable(refreshing, model::refreshAll) {
+                        OverviewScreen(app.servers, known) { chosen ->
+                            model.openService(null)
+                            seeingAll = false
+                            tab = Tab.Dashboard
+                            store.update { it.copy(selectedId = chosen.id) }
+                        }
+                    }
+                }
+            } else if (tab == Tab.Console) {
                 ConsoleScreen(
-                    server = server,
+                    server = Routes.of(server),
                     sessions = sessions.filter { it.serverId == server.id },
                     selected = console,
                     snippets = app.snippets,
@@ -316,14 +347,14 @@ fun Root(
                     onConfigure = { editing = server.id },
                 )
             } else {
-                ConnectedContent(state, onTrust = model::trustCertificate, onRetry = model::reconnect, onEdit = { editing = server.id }, onWake = if (server.macs.isEmpty()) null else ({ model.wake(server) })) { data ->
+                ConnectedContent(state, onTrust = { model.trustCertificate(it, (state as? NasState.Untrusted)?.other == true) }, onRetry = model::reconnect, onEdit = { editing = server.id }, onWake = if (server.macs.isEmpty()) null else ({ model.wake(server) })) { data ->
                     val refreshing by model.refreshing.collectAsStateWithLifecycle()
                     val pulled: @Composable (@Composable () -> Unit) -> Unit = { Refreshable(refreshing, model::refreshAll, it) }
                     // Another NAS starts afresh, without what was open or half chosen in this one.
                     key(server.id) {
                         when (tab) {
                             Tab.Apps -> pulled { WorkloadsTab(model, server, workloads, { workloads = it }, onOpenUrl, ::openConsole, app, store::update) }
-                            Tab.Storage -> pulled { StorageScreen(data, server.readOnly, remember(model) { ModelDiskActions(model) }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
+                            Tab.Storage -> pulled { StorageScreen(data, server.readOnly, remember(model, server) { ModelDiskActions(model, server) { editing = server.id } }, model.busy.collectAsStateWithLifecycle().value) { pool, start ->
                                 if (start) {
                                     model.act(tr(R.string.check_of_x_started, pool)) { startScrub(pool) }
                                 } else {
@@ -331,11 +362,11 @@ fun Root(
                                 }
                             } }
                             Tab.More -> MoreTab(
-                                model, data, server, more, onOpenUrl, { onNotify(server, it) }, documents,
+                                model, data, server, more, onOpenUrl, { onNotify(server, it) }, { on -> store.updateServer(server.id) { it.copy(notifyUpdates = on) } }, documents,
                                 files = { datasets, onPermissions ->
                                     val context = LocalContext.current
                                     FilesTab(
-                                        server, datasets, files, documents, { editing = server.id },
+                                        Routes.of(server), datasets, files, documents, { editing = server.id },
                                         onTrust = { print -> store.updateServer(server.id) { it.copy(ssh = it.ssh.copy(hostFingerprint = print)) } },
                                         onView = { transfer -> transfer.saved?.let { context.view(it, transfer.name) } },
                                         incoming, onPlaced, onPermissions,
@@ -433,7 +464,7 @@ private fun WorkloadsTab(
             val round by model.asked.collectAsStateWithLifecycle()
             AppsScreen(
                 apps, busy, readOnly, stats, app.appSort, app.appIcons,
-                remember(model) { ModelAppActions(model, onSettings, onOpenUrl, onConsole) }, round,
+                remember(model, server) { ModelAppActions(model, onSettings, { onOpenUrl(Routes.url(server, it)) }, onConsole) }, round,
             )
         }
     }
@@ -447,6 +478,7 @@ private fun MoreTab(
     item: MoreItem?,
     onOpenUrl: (String) -> Unit,
     onNotify: (Boolean) -> Unit,
+    onNotifyUpdates: (Boolean) -> Unit,
     documents: Documents,
     files: @Composable (List<Dataset>?, onPermissions: (String) -> Unit) -> Unit,
     editor: @Composable () -> Unit,
@@ -473,6 +505,7 @@ private fun MoreTab(
                 data, readOnly, server.notify, onNotify,
                 onDismissAlert = { alert -> model.act(tr(R.string.alert_dismissed)) { dismissAlert(alert.uuid) } },
                 onRestore = { alert -> model.act(tr(R.string.alert_restored)) { restoreAlert(alert.uuid) } },
+                server.notifyUpdates, onNotifyUpdates,
             )
             MoreItem.History -> HistoryScreen(data.disks.value.orEmpty().map { it.disk }, model::history)
             MoreItem.Datasets -> {
@@ -683,7 +716,7 @@ private class ModelAppActions(
     override fun unusedImages() = model.unusedImages()
 }
 
-private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
+private class ModelDiskActions(private val model: NasViewModel, private val server: Server, private val onConfigure: () -> Unit) : DiskActions {
     override fun free() = model.freeDisks()
 
     override fun replace(pool: Pool, old: Vdev, new: FreeDisk) =
@@ -691,6 +724,19 @@ private class ModelDiskActions(private val model: NasViewModel) : DiskActions {
 
     override fun offline(pool: Pool, disk: Vdev) = model.act(tr(R.string.x_taken_out_of_x, disk.disk ?: tr(R.string.the_disk), pool.name), poolKey(pool)) { offlineDisk(pool, disk) }
     override fun online(pool: Pool, disk: Vdev) = model.act(tr(R.string.x_is_back_online, disk.disk ?: tr(R.string.the_disk)), poolKey(pool)) { onlineDisk(pool, disk) }
+
+    override fun create(name: String, layout: PoolLayout, groups: List<List<FreeDisk>>) =
+        model.act(tr(R.string.the_pool_x_is_ready, name), NEW_POOL) { createPool(name, layout, groups) }
+
+    override fun addGroup(pool: Pool, layout: PoolLayout, disks: List<FreeDisk>) = grow(pool) { addGroup(pool, layout, disks) }
+    override fun attach(pool: Pool, group: Vdev, disk: FreeDisk) = grow(pool) { attachDisk(pool, group, disk) }
+    override fun expand(pool: Pool) = grow(pool) { expandPool(pool) }
+    private fun grow(pool: Pool, action: suspend TrueNasApi.() -> Unit) = model.act(tr(R.string.x_has_been_expanded, pool.name), poolKey(pool), action)
+
+    override fun temperatures(disk: Disk) = model.temperatures(disk)
+    override val sshReady get() = server.ssh.ready
+    override fun configureSsh() = onConfigure()
+    override fun smart(disk: Disk) = model.smart(server, disk)
 }
 
 private class ModelMachineActions(private val model: NasViewModel, private val server: Server, private val onOpenUrl: (String) -> Unit) : MachineActions {
@@ -722,8 +768,9 @@ private class ModelMachineActions(private val model: NasViewModel, private val s
         model.act(tr(R.string.x_has_been_deleted, machine.name), machineKey(machine)) { deleteMachine(machine, withDisks = withData, withSnapshots = withData) }
 
     override fun display(machine: Machine) = model.act(tr(R.string.opening_the_display), machineKey(machine)) {
-        val host = if (':' in server.host) "[${server.host}]" else server.host
-        val address = displayAddress(machine, if (server.port == 443) host else "$host:${server.port}")
+        val now = Routes.of(server)
+        val host = if (':' in now.host) "[${now.host}]" else now.host
+        val address = displayAddress(machine, if (now.port == 443) host else "$host:${now.port}")
         withContext(Dispatchers.Main) { onOpenUrl(address) }
     }
 }
@@ -763,6 +810,9 @@ private class ModelDatasetActions(
         model.act(tr(R.string.x_updated, dataset.id), datasetKey(dataset.id)) { updateDataset(dataset, quota, compression) }
 
     override fun delete(dataset: Dataset) = model.act(tr(R.string.x_deleted_x_borrado, dataset.id), datasetKey(dataset.id)) { deleteDataset(dataset) }
+
+    override fun unlock(dataset: Dataset, secret: String) = model.act(tr(R.string.x_is_unlocked, dataset.id), datasetKey(dataset.id)) { unlockDataset(dataset, secret) }
+    override fun lock(dataset: Dataset, force: Boolean) = model.act(tr(R.string.x_is_locked, dataset.id), datasetKey(dataset.id)) { lockDataset(dataset, force) }
 
     override fun dependents(dataset: Dataset) = model.dependents(dataset)
 }
@@ -850,6 +900,7 @@ fun MainScaffold(
     onReboot: () -> Unit,
     onShutdown: () -> Unit,
     onSettings: () -> Unit = {},
+    onSeeAll: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var serverMenu by remember { mutableStateOf(false) }
@@ -880,6 +931,7 @@ fun MainScaffold(
                                 app.servers.forEach {
                                     DropdownMenuItem({ Text(it.name) }, { serverMenu = false; onSelect(it.id) })
                                 }
+                                if (app.servers.size > 1) DropdownMenuItem({ Text(tr(R.string.see_them_all)) }, { serverMenu = false; onSeeAll() })
                                 DropdownMenuItem({ Text(tr(R.string.add_another_nas)) }, { serverMenu = false; onAdd() })
                             }
                         }
@@ -965,13 +1017,15 @@ fun ConnectedContent(
             Text(
                 if (state.changed) {
                     tr(R.string.this_is_normal_if_you_have)
+                } else if (state.other) {
+                    tr(R.string.it_is_that_of_the_second)
                 } else {
                     tr(R.string.this_is_usual_in_truenas_which)
                 },
                 textAlign = TextAlign.Center,
             )
             Text(
-                listOf("SHA-256", state.certificate.sha256, "", state.certificate.subject, tr(R.string.expires_x, date(state.certificate.notAfterMillis))).joinToString("\n"),
+                listOfNotNull(state.host, "SHA-256", state.certificate.sha256, "", state.certificate.subject, tr(R.string.expires_x, date(state.certificate.notAfterMillis))).joinToString("\n"),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
             )

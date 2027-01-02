@@ -7,6 +7,7 @@ import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.data.Server
+import com.vgege.nasmanager.data.connect
 import com.vgege.nasmanager.data.describe
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.ui.plainText
@@ -17,8 +18,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/** @param used a share of the whole, and [usedBytes] how much that is. */
 @Serializable
-data class PoolSummary(val name: String, val healthy: Boolean, val used: Float?, val free: Long?)
+data class PoolSummary(val name: String, val healthy: Boolean, val used: Float?, val free: Long?, val usedBytes: Long? = null)
 
 @Serializable
 data class AppSummary(val name: String, val state: String, val outdated: Boolean)
@@ -77,8 +79,9 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
     var rpc: RpcClient? = null
     return try {
         withTimeout(30_000) {
-            rpc = RpcClient.connect(server.host, server.port, server.certificateSha256)
-            val api = TrueNasApi(rpc, readOnly = true)
+            val client = server.connect().second
+            rpc = client
+            val api = TrueNasApi(client, readOnly = true)
             api.login(server.username, server.apiKey)
             val alerts = api.alerts().filter { !it.dismissed }
             // Without permission for them, or with the apps not set up, the rest is still good.
@@ -89,7 +92,7 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
             }
             WidgetData(
                 pools = api.pools().map { status ->
-                    PoolSummary(status.pool.name, status.pool.healthy, status.space?.fraction, status.space?.available)
+                    PoolSummary(status.pool.name, status.pool.healthy, status.space?.fraction, status.space?.available, status.space?.used)
                 },
                 alerts = alerts.map { plainText(it.message) },
                 warnings = alerts.filter { it.severity >= 2 }.associate { it.uuid to plainText(it.message) } +

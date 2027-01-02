@@ -59,6 +59,10 @@ interface DatasetActions {
     /** With only what changes, and a quota of 0 for none. */
     fun update(dataset: Dataset, quota: Long?, compression: String?)
     fun delete(dataset: Dataset)
+
+    /** @param secret its password, or its key if it has no password. */
+    fun unlock(dataset: Dataset, secret: String)
+    fun lock(dataset: Dataset, force: Boolean)
     fun permissions(dataset: Dataset)
     fun files(dataset: Dataset)
     fun dependents(dataset: Dataset): Flow<Section<List<Dependents>>>
@@ -110,6 +114,8 @@ fun DatasetsScreen(
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dataset?>(null) }
     var deleting by remember { mutableStateOf<Dataset?>(null) }
+    var unlocking by remember { mutableStateOf<Dataset?>(null) }
+    var locking by remember { mutableStateOf<Dataset?>(null) }
     val list = datasets.value.orEmpty()
     if (list.isEmpty()) {
         ItemList(datasets, tr(R.string.there_are_no_datasets), key = { it.id }) {}
@@ -119,7 +125,7 @@ fun DatasetsScreen(
     // What was being looked at may have just been deleted.
     val current = remember(tree, at) { tree.nearest(at) }
     val panel: @Composable (Dataset, Modifier) -> Unit = { dataset, modifier ->
-        DatasetPanel(dataset, datasetKey(dataset.id) in busy, readOnly, { editing = it }, { deleting = it }, actions, modifier)
+        DatasetPanel(dataset, datasetKey(dataset.id) in busy, readOnly, { editing = it }, { deleting = it }, { unlocking = it }, { locking = it }, actions, modifier)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -136,6 +142,8 @@ fun DatasetsScreen(
     }
     if (creating) NewDatasetDialog(list, current, { creating = false }, actions)
     editing?.let { EditDatasetDialog(it, { editing = null }, actions) }
+    unlocking?.let { UnlockDialog(it, { unlocking = null }, actions) }
+    locking?.let { LockDialog(it, { locking = null }, actions) }
     deleting?.let { DeleteDatasetDialog(it, list, { deleting = null }, actions) }
 }
 
@@ -235,6 +243,7 @@ private fun DatasetRow(dataset: Dataset, inside: Int, share: Float?, onClick: ()
         Text(dataset.name, style = MaterialTheme.typography.bodyLarge)
         Text(
             listOfNotNull(
+                if (dataset.locked) tr(R.string.dataset_locked) else null,
                 if (dataset.isVolume) tr(R.string.volume_the_disk_of_a_machine) else datasetsInside(inside),
                 dataset.quota?.let { tr(R.string.quota_of_x, bytes(it)) },
                 dataset.available?.takeIf { dataset.isRoot }?.let { tr(R.string.x_free, bytes(it)) },
@@ -293,11 +302,15 @@ private fun DatasetPanel(
     readOnly: Boolean,
     onEdit: (Dataset) -> Unit,
     onDelete: (Dataset) -> Unit,
+    onUnlock: (Dataset) -> Unit,
+    onLock: (Dataset) -> Unit,
     actions: DatasetActions,
     modifier: Modifier,
 ) = Panel(modifier) {
     val menu = buildList {
         if (dataset.path?.let(::hasPermissions) == true) add(MenuItem(tr(R.string.permissions)) { actions.permissions(dataset) })
+        // One with a key instead of a password opens by itself.
+        if (!readOnly && !working && dataset.keyFormat == "PASSPHRASE" && dataset.ownKey && !dataset.locked) add(MenuItem(tr(R.string.lock)) { onLock(dataset) })
         if (!readOnly && !working && !dataset.isRoot) add(MenuItem(tr(R.string.delete), dangerous = true) { onDelete(dataset) })
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -306,6 +319,7 @@ private fun DatasetPanel(
             Text(
                 listOfNotNull(
                     if (dataset.isVolume) tr(R.string.volume_the_disk_of_a_machine) else null,
+                    if (dataset.keyFormat != null) tr(R.string.encrypted) else null,
                     dataset.compression?.let { if (it == "OFF") tr(R.string.not_compressed) else tr(R.string.x_compression, it) },
                 ).joinToString(" · ").replaceFirstChar { it.titlecase(Texts.locale) },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -314,6 +328,9 @@ private fun DatasetPanel(
         if (menu.isNotEmpty()) OptionsMenu(tr(R.string.options_for_x, dataset.id), menu)
     }
     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (dataset.locked) {
+        Text(tr(if (dataset.ownKey) R.string.it_is_locked_its_files_cant else R.string.it_is_locked_it_opens_with), color = Status.warning, style = MaterialTheme.typography.bodyMedium)
+    }
     val used = dataset.used
     val quota = dataset.quota
     val available = dataset.available
@@ -329,8 +346,34 @@ private fun DatasetPanel(
         )
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (dataset.locked && dataset.ownKey && !readOnly && !working) Button({ onUnlock(dataset) }) { Text(tr(R.string.unlock)) }
         if (dataset.path != null) Button({ actions.files(dataset) }) { Text(tr(R.string.view_files)) }
         if (!readOnly && !working) OutlinedButton({ onEdit(dataset) }) { Text(tr(R.string.adjust)) }
+    }
+}
+
+private val HEX_KEY = Regex("[0-9a-fA-F]{64}")
+
+@Composable
+private fun UnlockDialog(dataset: Dataset, onDismiss: () -> Unit, actions: DatasetActions) {
+    var secret by remember { mutableStateOf("") }
+    val byPassword = dataset.keyFormat == "PASSPHRASE"
+    val valid = if (byPassword) secret.length >= 8 else HEX_KEY.matches(secret.trim())
+    FormDialog(tr(R.string.unlock_x, dataset.id), tr(R.string.unlock), valid, onDismiss, { actions.unlock(dataset, if (byPassword) secret else secret.trim()) }) {
+        Field(
+            tr(if (byPassword) R.string.encryption_password else R.string.encryption_key), secret, valid,
+            tr(if (byPassword) R.string.the_one_you_chose_when_encrypting else R.string.sixty_four_characters_as_in), secret = true,
+        ) { secret = it }
+        Text(tr(R.string.it_goes_to_the_nas_and), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun LockDialog(dataset: Dataset, onDismiss: () -> Unit, actions: DatasetActions) {
+    var force by remember { mutableStateOf(false) }
+    FormDialog(tr(R.string.lock_dataset_x, dataset.id), tr(R.string.lock), true, onDismiss, { actions.lock(dataset, force) }) {
+        Text(tr(R.string.nobody_will_get_to_its_files))
+        Check(tr(R.string.even_if_something_is_using_it), force) { force = it }
     }
 }
 

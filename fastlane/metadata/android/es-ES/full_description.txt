@@ -7,6 +7,8 @@ Disponible en español y en inglés.
 <b>Ver cómo está</b>
 * CPU, memoria, red, discos y temperaturas en directo, y gráficas de hasta un mes
 * Pools, discos y alertas, con avisos en el móvil
+* Salud de los discos, previsión de espacio y batería del SAI
+* Todos tus NAS en una pantalla
 * Widgets del NAS y de sus apps, y accesos directos en el icono
 
 <b>Gestionar</b>
@@ -15,7 +17,8 @@ Disponible en español y en inglés.
 * Datasets, snapshots, carpetas compartidas y copias
 * Usuarios, permisos de carpetas, red y servicios
 * Tareas programadas
-* Cambiar un disco averiado
+* Crear y ampliar pools, y cambiar un disco averiado
+* Desbloquear datasets cifrados
 * Actualizar TrueNAS, guardando antes su configuración
 * Modo avanzado con el resto de la API
 

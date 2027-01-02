@@ -1,0 +1,9 @@
+* Salud de cada disco: horas, sectores dañados y desgaste (por SSH)
+* Previsión de cuándo se llenará cada pool
+* Crear y ampliar pools
+* Segunda dirección para cada NAS, como la de tu VPN
+* Todos tus NAS en una pantalla
+* Desbloquear y bloquear datasets cifrados
+* Estado del SAI
+* Aviso de apps por actualizar
+* Qué es la fragmentación

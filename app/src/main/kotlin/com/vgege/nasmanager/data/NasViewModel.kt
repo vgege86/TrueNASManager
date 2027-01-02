@@ -12,6 +12,7 @@ import com.vgege.nasmanager.core.api.CatalogApp
 import com.vgege.nasmanager.core.api.CatalogDetails
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.Dependents
+import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.DockerImage
 import com.vgege.nasmanager.core.api.FreeDisk
@@ -35,20 +36,34 @@ import com.vgege.nasmanager.core.api.ShellDeniedException
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SomeFailedException
 import com.vgege.nasmanager.core.api.SystemInfo
+import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.TrueNasApi
+import com.vgege.nasmanager.core.api.UnlockException
 import com.vgege.nasmanager.core.api.UpgradeSummary
+import com.vgege.nasmanager.core.api.Ups
 import com.vgege.nasmanager.core.api.cronJobs
 import com.vgege.nasmanager.core.api.machineDevices
 import com.vgege.nasmanager.core.api.permissions
 import com.vgege.nasmanager.core.api.startupTasks
+import com.vgege.nasmanager.core.api.temperatures
+import com.vgege.nasmanager.core.api.ups
 import com.vgege.nasmanager.core.form.at
 import com.vgege.nasmanager.core.rpc.CertificateInfo
+import com.vgege.nasmanager.core.rpc.NoRouteException
 import com.vgege.nasmanager.core.rpc.RpcClient
 import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.core.rpc.wakeOnLan
+import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.SmartException
+import com.vgege.nasmanager.core.ssh.SmartReport
+import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.ssh.auth
+import com.vgege.nasmanager.ssh.sshProblem
 import com.vgege.nasmanager.tr
 import com.vgege.nasmanager.trn
+import com.vgege.nasmanager.widget.WidgetData
+import com.vgege.nasmanager.widget.summary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +106,9 @@ data class NasData(
     val alerts: Section<List<Alert>> = Section(),
     val pools: Section<List<PoolStatus>> = Section(),
     val disks: Section<List<DiskStatus>> = Section(),
+    val ups: Ups? = null,
+    /** By the name of the pool. */
+    val forecasts: Map<String, Forecast> = emptyMap(),
     val realtime: Realtime? = null,
     val cpuHistory: List<Float> = emptyList(),
     val networkHistory: List<Float> = emptyList(),
@@ -100,18 +118,19 @@ data class NasData(
 
 sealed interface NasState {
     data object Connecting : NasState
-    data class Untrusted(val certificate: CertificateInfo, val changed: Boolean) : NasState
+    /** @param host where it was found. @param other whether that is the second address of the NAS. */
+    data class Untrusted(val certificate: CertificateInfo, val changed: Boolean, val host: String? = null, val other: Boolean = false) : NasState
     /** @param retrying false when trying again without changing something is pointless. */
     data class Failed(val message: String, val retrying: Boolean) : NasState
     data class Ready(val data: NasData) : NasState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class NasViewModel(private val store: Store) : ViewModel() {
+class NasViewModel(private val store: Store, private val usage: UsageStore? = null) : ViewModel() {
     private class Target(val server: Server, val attempt: Int) {
         private val identity = listOf(
             attempt, server.id, server.host, server.port, server.username, server.apiKey,
-            server.certificateSha256, server.readOnly,
+            server.certificateSha256, server.readOnly, server.otherHost, server.otherPort, server.otherCertificateSha256,
         )
 
         override fun equals(other: Any?) = other is Target && other.identity == identity
@@ -136,9 +155,10 @@ class NasViewModel(private val store: Store) : ViewModel() {
 
     fun reconnect() = attempt.update { it + 1 }
 
-    fun trustCertificate(sha256: String) {
+    /** @param other whether it is that of the second address. */
+    fun trustCertificate(sha256: String, other: Boolean = false) {
         store.state.value.selected?.let { server ->
-            store.updateServer(server.id) { it.copy(certificateSha256 = sha256) }
+            store.updateServer(server.id) { if (other) it.copy(otherCertificateSha256 = sha256) else it.copy(certificateSha256 = sha256) }
         }
     }
 
@@ -174,6 +194,50 @@ class NasViewModel(private val store: Store) : ViewModel() {
     fun snapshots(dataset: String): Flow<Section<List<Snapshot>>> = watch(60_000) { snapshots(dataset) }
 
     fun history(kind: GraphKind, period: Period): Flow<Section<List<History>>> = watch(60_000) { history(kind, period) }
+
+    fun temperatures(disk: Disk): Flow<Section<TemperatureRange>> = once { temperatures(disk.name) ?: TemperatureRange() }
+
+    /** Through SSH, apart from the connection to TrueNAS. */
+    fun smart(server: Server, disk: Disk): Flow<Section<SmartReport>> = flow {
+        emit(Section())
+        val now = Routes.of(server)
+        val report = try {
+            Section(readSmart(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, disk.name))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SmartException) {
+            val denied = e.reason == SmartException.Reason.Denied
+            Section(error = if (denied) tr(R.string.your_ssh_user_x_may_not_read_smart, now.ssh.username) else tr(R.string.this_disk_does_not_tell_its_health))
+        } catch (_: HostKeyException) {
+            Section(error = tr(R.string.open_the_console_once_to_confirm))
+        } catch (e: Exception) {
+            Section(error = sshProblem(now, e))
+        }
+        emit(report)
+    }.flowOn(Dispatchers.IO)
+
+    /** What is known of every NAS, by its id, looked at while it is on screen. */
+    val overview: StateFlow<Map<String, WidgetData>> = store.state.map { it.servers }.distinctUntilChanged().flatMapLatest { servers ->
+        channelFlow {
+            val known = MutableStateFlow(emptyMap<String, WidgetData>())
+            launch { known.collect { send(it) } }
+            combine(refresh, ticks(30_000)) { _, _ -> }.conflate().collect {
+                loading.update { it + 1 }
+                try {
+                    coroutineScope {
+                        servers.forEach { server ->
+                            launch {
+                                val data = summary(server, known.value[server.id] ?: WidgetData(), apps = true)
+                                known.update { it + (server.id to data) }
+                            }
+                        }
+                    }
+                } finally {
+                    loading.update { it - 1 }
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun freeDisks(): Flow<Section<List<FreeDisk>>> = once { freeDisks() }
 
@@ -396,14 +460,19 @@ class NasViewModel(private val store: Store) : ViewModel() {
         while (true) {
             send(NasState.Connecting)
             var rpc: RpcClient? = null
+            // The address in use, or the one that what went wrong is of.
+            var route = 0
             val failure: Throwable = try {
-                rpc = RpcClient.connect(server.host, server.port, server.certificateSha256)
+                val (index, client) = server.connect()
+                rpc = client
+                route = index
+                Routes.reached(server, index)
                 val current = TrueNasApi(rpc, server.readOnly)
                 current.login(server.username, server.apiKey)
                 api.value = current
                 pause = 2_000
                 coroutineScope {
-                    val work = launch { observe(current) { send(NasState.Ready(it)) } }
+                    val work = launch { observe(server, current) { send(NasState.Ready(it)) } }
                     launch { quietly { learnMacs(server.id, current.macs()) } }
                     val cause = rpc.closed.await()
                     work.cancel()
@@ -411,6 +480,9 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NoRouteException) {
+                route = e.index
+                e.cause
             } catch (e: Exception) {
                 e
             } finally {
@@ -419,7 +491,8 @@ class NasViewModel(private val store: Store) : ViewModel() {
             }
             when (failure) {
                 is UntrustedCertificateException -> {
-                    send(NasState.Untrusted(failure.certificate, failure.changed))
+                    send(// Another way may be through something with a certificate of its own.
+                        NasState.Untrusted(failure.certificate, failure.changed && (route == 0 || server.otherCertificateSha256 != null), server.by(route).host, other = route > 0))
                     return@channelFlow
                 }
                 // Insisting with a bad key only fills the server's audit log.
@@ -452,7 +525,7 @@ class NasViewModel(private val store: Store) : ViewModel() {
         }
     }
 
-    private suspend fun observe(api: TrueNasApi, publish: suspend (NasData) -> Unit) = coroutineScope {
+    private suspend fun observe(server: Server, api: TrueNasApi, publish: suspend (NasData) -> Unit) = coroutineScope {
         val data = MutableStateFlow(NasData())
         launch { data.collect { publish(it) } }
         launch { data.update { it.copy(info = load { api.systemInfo() }) } }
@@ -469,16 +542,27 @@ class NasViewModel(private val store: Store) : ViewModel() {
                 }
             }
         }
+        launch { combine(refresh, ticks(60_000)) { _, _ -> }.collect { quietly { api.ups().let { ups -> data.update { it.copy(ups = ups) } } } } }
         launch { quietly { api.alertChanges().collect { refreshAlerts(api, data) } } }
         launch {
             combine(refresh, ticks(30_000)) { _, _ -> }.collect {
                 coroutineScope {
                     launch { refreshAlerts(api, data) }
-                    launch { val pools = load { api.pools() }; data.update { it.copy(pools = pools) } }
+                    launch {
+                        val pools = load { api.pools() }
+                        val forecasts = pools.value?.let { foresee(server, it) }
+                        data.update { it.copy(pools = pools, forecasts = forecasts ?: it.forecasts) }
+                    }
                     launch { val disks = load { api.disks() }; data.update { it.copy(disks = disks) } }
                 }
             }
         }
+    }
+
+    private fun foresee(server: Server, pools: List<PoolStatus>): Map<String, Forecast> {
+        val spaces = pools.mapNotNull { status -> status.space?.let { status.pool.name to it } }.toMap()
+        val known = usage?.add(server.id, spaces.mapValues { it.value.used }) ?: return emptyMap()
+        return spaces.mapValues { (name, space) -> forecast(known.getValue(name), space.available, UsageStore.today()) }
     }
 
     private suspend fun refreshAlerts(api: TrueNasApi, data: MutableStateFlow<NasData>) {
@@ -554,6 +638,8 @@ fun describe(e: Throwable, label: (List<String>) -> String? = { null }): String 
     ).joinToString("\n")
     is NotInstalledException -> tr(R.string.no_longer_installed, e.name)
     is JobDetachedException -> tr(R.string.the_connection_was_lost_but_the)
+    is NoRouteException -> describe(e.cause, label)
+    is UnlockException -> if (e.message == "Invalid Key") tr(R.string.that_does_not_open_it) else e.message.orEmpty()
     is ShellDeniedException -> tr(R.string.your_user_cant_use_this_console)
     is UntrustedCertificateException -> tr(R.string.the_certificate_of_the_nas_has)
     is ReadOnlyException -> tr(R.string.read_only_mode_is_on_for)

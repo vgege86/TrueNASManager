@@ -25,9 +25,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.vgege.nasmanager.core.api.Dataset
@@ -101,6 +103,8 @@ class UpkeepScreensTest {
         override fun create(name: String, purpose: DatasetPurpose, quota: Long?, compression: String?) { done += "create $name $purpose $quota $compression" }
         override fun update(dataset: Dataset, quota: Long?, compression: String?) { done += "update ${dataset.id} $quota $compression" }
         override fun delete(dataset: Dataset) { done += "delete ${dataset.id}" }
+        override fun unlock(dataset: Dataset, secret: String) { done += "unlock ${dataset.id} $secret" }
+        override fun lock(dataset: Dataset, force: Boolean) { done += "lock ${dataset.id} $force" }
         override fun dependents(dataset: Dataset) = flowOf(Section(listOf(Dependents("SMB Share", listOf("Fotos")))))
     }
 
@@ -117,6 +121,42 @@ class UpkeepScreensTest {
     }
 
     private var back: OnBackPressedDispatcher? = null
+
+    private fun encrypted(locked: Boolean, format: String = "PASSPHRASE", ownKey: Boolean = true) =
+        Dataset("tank/privado", false, 1, 1, if (locked) null else "/mnt/tank/privado", keyFormat = format, locked = locked, ownKey = ownKey)
+
+    private fun showOnly(dataset: Dataset, readOnly: Boolean = false) {
+        shown = Section(listOf(datasets[0], dataset))
+        showDatasets(readOnly, dataset.id)
+    }
+
+    @Test
+    fun aLockedDatasetOpensWithItsPassword() {
+        showOnly(encrypted(locked = true))
+        compose.onNodeWithText("Desbloquear").performClick()
+        compose.onAllNodesWithText("Desbloquear").onLast().assertIsNotEnabled()
+        compose.onNodeWithText("Contraseña de cifrado").performTextInput("abre-sesamo")
+        compose.onAllNodesWithText("Desbloquear").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("unlock tank/privado abre-sesamo"), done)
+    }
+
+    @Test
+    fun anOpenOneCanBeLocked() {
+        showOnly(encrypted(locked = false))
+        compose.onNodeWithContentDescription("Opciones de tank/privado").performClick()
+        compose.onNodeWithText("Bloquear").performClick()
+        compose.onAllNodesWithText("Bloquear").onLast().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("lock tank/privado false"), done)
+    }
+
+    @Test
+    fun oneThatOpensWithAnotherIsNotAskedFor() {
+        showOnly(encrypted(locked = true, ownKey = false))
+        compose.onNodeWithText("Se abre al desbloquear", substring = true).assertExists()
+        compose.onNodeWithText("Desbloquear").assertDoesNotExist()
+    }
 
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xhdpi")

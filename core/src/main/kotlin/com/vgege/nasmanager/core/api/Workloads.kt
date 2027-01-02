@@ -210,6 +210,11 @@ data class Dataset(
     val quota: Long? = null,
     val compression: String? = null,
     val compressionInherited: Boolean = false,
+    /** What opens it, such as `PASSPHRASE` or `HEX`, or null when it is not encrypted. */
+    val keyFormat: String? = null,
+    val locked: Boolean = false,
+    /** Whether it has a key of its own, instead of that of the one it is in. */
+    val ownKey: Boolean = false,
 ) {
     /** The pool itself. */
     val isRoot get() = '/' !in id

@@ -9,9 +9,13 @@ import kotlinx.serialization.Serializable
  * @param network the one it was last reached from. From another, not reaching it means nothing.
  * @param failingSince when it stopped answering, or 0.
  * @param told whether the user knows that it does not answer.
+ * @param outdated the apps that could be updated, or null before the first look.
  */
 @Serializable
-data class Watched(val seen: Set<String>? = null, val network: String? = null, val failingSince: Long = 0, val told: Boolean = false)
+data class Watched(
+    val seen: Set<String>? = null, val network: String? = null, val failingSince: Long = 0, val told: Boolean = false,
+    val outdated: Set<String>? = null,
+)
 
 /**
  * What to do after looking at a NAS.
@@ -34,7 +38,7 @@ fun Watched.look(alerts: Set<String>?, network: String?, now: Long): Verdict {
     if (alerts != null) {
         val known = seen
         return Verdict(
-            Watched(alerts, network),
+            Watched(alerts, network, outdated = outdated),
             // Those there were when it was turned on are already in the app.
             fresh = if (known == null) emptySet() else alerts - known,
             gone = known.orEmpty() - alerts,
@@ -46,3 +50,6 @@ fun Watched.look(alerts: Set<String>?, network: String?, now: Long): Verdict {
     val silent = !told && now - since >= PATIENCE_MILLIS
     return Verdict(copy(failingSince = since, told = told || silent), silent = silent)
 }
+
+/** Those that can be updated and could not before. [now] is null when it is not known. */
+fun Watched.newlyOutdated(now: Set<String>?): Set<String> = if (now == null || outdated == null) emptySet() else now - outdated

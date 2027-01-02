@@ -36,7 +36,7 @@ private fun disk(name: String?, status: String, checksum: Int = 0) =
         "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": $checksum}, "children": []}"""
 
 private fun mirror(status: String, vararg disks: String) =
-    """{"data": [{"name": "mirror-0", "type": "MIRROR", "status": "$status",
+    """{"data": [{"name": "mirror-0", "type": "MIRROR", "status": "$status", "guid": "guid-${disks[0].substringAfter("guid\": \"").substringBefore('"')}-group",
         "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": 0}, "children": [${disks.joinToString()}]}],
         "log": [], "cache": [], "spare": [], "special": [], "dedup": []}"""
 
@@ -76,4 +76,20 @@ internal const val FREE_DISKS = """{"used": [
   {"identifier": "{serial}ST1", "name": "sdc", "devname": "sdc", "serial": "ST-0001", "model": "ST1000DM010", "size": $TB, "partitions": [{}],
    "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []},
   {"identifier": "{serial}NEW", "name": "sde", "devname": "sde", "serial": "NEW-1", "model": "ST2000DM008", "size": ${2 * TB}, "partitions": [],
+   "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []},
+  {"identifier": "{serial}TO1", "name": "sdg", "devname": "sdg", "serial": "TO-0001", "model": "TOSHIBA HDWG440", "size": ${4 * TB}, "partitions": [],
+   "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []},
+  {"identifier": "{serial}TO2", "name": "sdh", "devname": "sdh", "serial": "TO-0002", "model": "TOSHIBA HDWG440", "size": ${4 * TB}, "partitions": [],
    "imported_zpool": null, "exported_zpool": null, "duplicate_serial": []}]}"""
+
+/** A pool made of [groups], each a type and its disks. */
+internal fun newPool(id: Int, name: String, groups: List<Pair<String, List<String>>>) =
+    """{"id": $id, "name": "$name", "guid": "$id", "status": "ONLINE", "healthy": true, "warning": false, "status_code": "OK", "status_detail": null,
+        "size": ${4 * TB}, "allocated": 1000000, "fragmentation": "0", "scan": null, "topology": {"data": [${
+        groups.withIndex().joinToString { (index, group) ->
+            if (group.first == "STRIPE") group.second.joinToString { disk(it, "ONLINE") } else {
+                """{"name": "${group.first.lowercase()}-$index", "type": "${group.first}", "status": "ONLINE", "guid": "$id-$index",
+                    "stats": {"read_errors": 0, "write_errors": 0, "checksum_errors": 0}, "children": [${group.second.joinToString { disk(it, "ONLINE") }}]}"""
+            }
+        }
+    }], "log": [], "cache": [], "spare": [], "special": [], "dedup": []}}"""

@@ -13,6 +13,7 @@ import com.vgege.nasmanager.core.ssh.RemoteShell
 import com.vgege.nasmanager.core.ssh.SshAuth
 import com.vgege.nasmanager.core.ssh.SshAuthException
 import com.vgege.nasmanager.core.ssh.SshShell
+import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SshConfig
 import com.vgege.nasmanager.data.Store
@@ -101,7 +102,7 @@ class SshManager(private val context: Context, private val scope: CoroutineScope
     }
 
     fun connect(session: TerminalSession) {
-        val server = store.state.value.servers.find { it.id == session.serverId } ?: return
+        val server = store.state.value.servers.find { it.id == session.serverId }?.let(Routes::of) ?: return
         session.status = SshStatus.Connecting
         scope.launch {
             try {

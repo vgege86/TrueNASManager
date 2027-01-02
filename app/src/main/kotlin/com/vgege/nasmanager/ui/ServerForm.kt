@@ -57,6 +57,7 @@ fun ServerFormScreen(
     var address by remember {
         mutableStateOf(server?.let { if (it.port == 443) it.host else hostAndPort(it.host, it.port) }.orEmpty())
     }
+    var other by remember { mutableStateOf(server?.takeIf { it.otherHost.isNotEmpty() }?.let { if (it.otherPort == 443) it.otherHost else hostAndPort(it.otherHost, it.otherPort) }.orEmpty()) }
     var name by remember { mutableStateOf(server?.name.orEmpty()) }
     var username by remember { mutableStateOf(server?.username.orEmpty()) }
     var apiKey by remember { mutableStateOf(server?.apiKey.orEmpty()) }
@@ -67,7 +68,8 @@ fun ServerFormScreen(
 
     val parsed = ServerAddress.parse(address)
     val port = sshPort.toIntOrNull()?.takeIf { it in 1..65535 }
-    val valid = parsed != null && port != null && username.isNotBlank() && apiKey.isNotBlank()
+    val parsedOther = ServerAddress.parse(other)
+    val valid = parsed != null && (other.isBlank() || parsedOther != null) && port != null && username.isNotBlank() && apiKey.isNotBlank()
 
     Scaffold(
         topBar = {
@@ -96,6 +98,11 @@ fun ServerFormScreen(
                     else -> tr(R.string.for_example_192_168_1_50)
                 },
                 error = address.isNotBlank() && parsed == null,
+            )
+            Field(
+                tr(R.string.address_away_from_home), other, { other = it }, KeyboardType.Uri,
+                hint = if (other.isNotBlank() && parsedOther == null) tr(R.string.invalid_address) else tr(R.string.such_as_that_of_tailscale_or),
+                error = other.isNotBlank() && parsedOther == null,
             )
             Field(tr(R.string.name_optional), name, { name = it })
             Field(tr(R.string.truenas_user), username, { username = it })
@@ -150,15 +157,20 @@ fun ServerFormScreen(
                         port = port ?: 22,
                         hostFingerprint = if (sshMoved) null else ssh.hostFingerprint,
                     )
+                    val away = parsedOther?.takeIf { it != target }
+                    val otherMoved = server != null && (server.otherHost != away?.host.orEmpty() || server.otherPort != (away?.port ?: 443))
                     val label = name.trim().ifEmpty { target.host }
                     onSave(
                         server?.copy(
                             name = label, host = target.host, port = target.port, username = username.trim(),
                             apiKey = apiKey, readOnly = readOnly, ssh = config,
                             certificateSha256 = if (moved) null else server.certificateSha256,
+                            otherHost = away?.host.orEmpty(), otherPort = away?.port ?: 443,
+                            otherCertificateSha256 = if (otherMoved) null else server.otherCertificateSha256,
                         ) ?: Server(
                             name = label, host = target.host, port = target.port, username = username.trim(),
                             apiKey = apiKey, readOnly = readOnly, ssh = config,
+                            otherHost = away?.host.orEmpty(), otherPort = away?.port ?: 443,
                         ),
                     )
                 },

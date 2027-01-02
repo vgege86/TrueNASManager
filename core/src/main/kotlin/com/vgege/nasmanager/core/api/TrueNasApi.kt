@@ -508,6 +508,10 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                     add("mountpoint")
                     add("quota")
                     add("compression")
+                    add("encryption")
+                    add("keystatus")
+                    add("keyformat")
+                    add("encryptionroot")
                 }
             }
         }
@@ -524,6 +528,9 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
                 quota = dataset.parsedLong("quota")?.takeIf { it > 0 },
                 compression = dataset.child("compression")?.text("value")?.uppercase(),
                 compressionInherited = dataset.child("compression")?.text("source") !in listOf(null, "LOCAL"),
+                keyFormat = dataset.child("key_format")?.text("value")?.uppercase()?.takeIf { dataset.text("encrypted") == "true" },
+                locked = dataset.text("locked") == "true",
+                ownKey = dataset.text("encryption_root") == dataset.text("id"),
             )
             (dataset["children"] as? JsonArray)?.forEach(::visit)
         }

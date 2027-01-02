@@ -4,25 +4,38 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import com.vgege.nasmanager.core.api.Disk
+import com.vgege.nasmanager.core.api.DiskStatus
 import com.vgege.nasmanager.core.api.FreeDisk
 import com.vgege.nasmanager.core.api.Pool
+import com.vgege.nasmanager.core.api.PoolLayout
+import com.vgege.nasmanager.core.api.TemperatureRange
+import com.vgege.nasmanager.core.api.Topology
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.files.sharedFiles
 import com.vgege.nasmanager.ui.DiskActions
+import com.vgege.nasmanager.ui.DiskScreen
 import com.vgege.nasmanager.ui.DiskStep
 import com.vgege.nasmanager.ui.DiskStepDialog
 import com.vgege.nasmanager.ui.FileActions
 import com.vgege.nasmanager.ui.FilesScreen
+import com.vgege.nasmanager.ui.GrowPoolDialog
 import com.vgege.nasmanager.ui.Listing
 import com.vgege.nasmanager.ui.NasTheme
+import com.vgege.nasmanager.ui.NewPoolScreen
 import com.vgege.nasmanager.ui.diskSteps
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +63,104 @@ class DiskDialogsTest {
         override fun replace(pool: Pool, old: Vdev, new: FreeDisk) { done += "replace ${old.guid} ${new.name}" }
         override fun offline(pool: Pool, disk: Vdev) { done += "offline ${disk.guid}" }
         override fun online(pool: Pool, disk: Vdev) { done += "online ${disk.guid}" }
+        override fun create(name: String, layout: PoolLayout, groups: List<List<FreeDisk>>) { done += "create $name $layout ${groups.map { group -> group.map { it.name } }}" }
+        override fun addGroup(pool: Pool, layout: PoolLayout, disks: List<FreeDisk>) { done += "group ${pool.name} $layout ${disks.map { it.name }}" }
+        override fun attach(pool: Pool, group: Vdev, disk: FreeDisk) { done += "attach ${pool.name} ${group.guid} ${disk.name}" }
+        override fun expand(pool: Pool) { done += "expand ${pool.name}" }
+        override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(30.0, 46.0, 38.0)))
+        override val sshReady get() = withSsh
+        override fun configureSsh() { done += "ssh" }
+        override fun smart(disk: Disk) = flowOf(health)
+    }
+
+    private var withSsh = true
+    private var health = Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true))
+    private fun exists(text: String) = compose.onAllNodesWithText(text, substring = true).onLast().assertExists()
+
+    @Test
+    fun aPoolIsMadeOnlyOnceEverythingIsSaid() {
+        compose.setContent { NasTheme(true) { NewPoolScreen(listOf("tank"), actions(disks)) { done += "back" } } }
+        val create = compose.onNodeWithText("Crear el pool")
+        create.assertIsNotEnabled()
+        compose.onNodeWithText("Nombre").performTextInput("tank")
+        exists("Ya hay uno con ese nombre")
+        compose.onNodeWithText("Nombre").performTextReplacement("fotos")
+        tap("sde ·")
+        exists("Elige al menos 2 discos")
+        tap("sdf ·")
+        exists("es del pool viejo")
+        exists("solo se aprovecha")
+        create.assertIsNotEnabled()
+        compose.onNodeWithText("Borrar todo lo que tengan estos discos").performScrollTo().performClick()
+        create.performScrollTo().assertIsEnabled().performClick()
+        assertEquals("only after confirming", emptyList<String>(), done)
+        tap("Borrar y crear")
+        compose.waitForIdle()
+        assertEquals(listOf("create fotos MIRROR [[sde, sdf]]", "back"), done)
+    }
+
+    private val mirror = Pool(1, "tank", topology = Topology(data = listOf(Vdev(type = "MIRROR", name = "mirror-0", status = "ONLINE", guid = "m", children = listOf(disk("ONLINE", "a"), disk("ONLINE", "b"))))))
+
+    private fun grow(pool: Pool = mirror, free: List<FreeDisk> = disks) = compose.setContent { NasTheme(true) { GrowPoolDialog(pool, actions(free)) {} } }
+
+    @Test
+    fun anotherGroupIsLikeTheOthers() {
+        grow()
+        exists("2 discos en Espejo")
+        tap("sde ·")
+        tap("Borrar todo lo que tengan")
+        compose.onAllNodesWithText("Ampliar").onLast().assertIsNotEnabled()
+        tap("sdf ·")
+        // Choosing another asks again.
+        compose.onAllNodesWithText("Ampliar").onLast().assertIsNotEnabled()
+        tap("Borrar todo lo que tengan")
+        tap("Ampliar")
+        compose.waitForIdle()
+        assertEquals(listOf("group tank MIRROR [sde, sdf]"), done)
+    }
+
+    @Test
+    fun oneMoreDiskOrTheRoomLeft() {
+        grow()
+        tap("Un disco más en un grupo")
+        tap("sde ·")
+        tap("sdf ·")
+        tap("Borrar todo lo que tengan")
+        tap("Ampliar")
+        compose.waitForIdle()
+        assertEquals("only the last one chosen", listOf("attach tank m sdf"), done)
+    }
+
+    @Test
+    fun withoutFreeDisksTheRoomLeftCanStillBeUsed() {
+        grow(free = emptyList())
+        exists("No hay ningún disco libre")
+        compose.onAllNodesWithText("Ampliar").onLast().assertIsNotEnabled()
+        tap("Aprovechar discos mayores")
+        tap("Ampliar")
+        compose.waitForIdle()
+        assertEquals(listOf("expand tank"), done)
+    }
+
+    private fun details() = compose.setContent {
+        NasTheme(true) { DiskScreen(DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0), actions(disks)) {} }
+    }
+
+    @Test
+    fun aDiskTellsItsHealth() {
+        details()
+        exists("Funciona, pero da señales")
+        exists("1.301 días")
+        exists("46 °C")
+        exists("revisa o cambia el cable")
+    }
+
+    @Test
+    fun withoutSshItsHealthIsNotKnown() {
+        withSsh = false
+        details()
+        compose.onNodeWithText("Configurar SSH").performScrollTo().performClick()
+        assertEquals(listOf("ssh"), done)
     }
 
     private fun disk(status: String, guid: String = status) = Vdev(type = "DISK", status = status, disk = "sda", guid = guid)

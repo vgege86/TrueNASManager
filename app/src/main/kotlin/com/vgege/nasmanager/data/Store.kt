@@ -32,10 +32,17 @@ data class Server(
     val username: String,
     val apiKey: String,
     val certificateSha256: String? = null,
+    /** Another way to get to it, such as that of a VPN, or nothing. */
+    val otherHost: String = "",
+    val otherPort: Int = 443,
+    /** Null while it is the same as the first one. */
+    val otherCertificateSha256: String? = null,
     val readOnly: Boolean = false,
     val ssh: SshConfig = SshConfig(),
     /** Whether to tell of its alerts without the app being open. */
     val notify: Boolean = false,
+    /** And whether also of the apps that can be updated. */
+    val notifyUpdates: Boolean = true,
     /** Of its network cards, learnt while it is on, to turn it on. */
     val macs: List<String> = emptyList(),
 )
@@ -60,7 +67,7 @@ enum class Theme { SYSTEM, LIGHT, DARK }
 enum class AppSort { NAME, CPU, MEMORY, DISK, NETWORK }
 
 /** What the dashboard is made of. */
-enum class Card { CPU, MEMORY, TRAFFIC, STORAGE, SYSTEM }
+enum class Card { CPU, MEMORY, TRAFFIC, STORAGE, UPS, SYSTEM }
 
 @Serializable
 data class AppState(

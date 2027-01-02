@@ -11,6 +11,11 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
 - Varios NAS, con modo de solo lectura por cada uno.
 - Panel en directo: CPU, temperatura, memoria, red y discos. Con detalle o compacto, y con las tarjetas que elijas.
 - Pools (estado, espacio, topología, errores, verificación) y discos (temperatura, modelo, número de serie).
+- Previsión de cuándo se llenará cada pool, y salud de cada disco: horas, sectores dañados, desgaste y temperaturas.
+- Crear pools y ampliarlos.
+- Batería del SAI (UPS) y cuánto aguantaría, si lo tienes.
+- Todos tus NAS en una sola pantalla.
+- Desbloquear y bloquear datasets cifrados.
 - Cambiar un disco averiado: retirarlo del pool, sustituirlo por otro o volver a activarlo.
 - Apps: abrir, iniciar, detener, reiniciar, actualizar, volver a desplegar y ver sus registros. Instalar desde el
   catálogo de TrueNAS, viendo antes su descripción, sus capturas y los permisos que pide, o con un fichero Docker Compose, cambiar su configuración y borrarlas. Actualizar todas a la vez, o
@@ -99,13 +104,20 @@ un lugar seguro y no lo subas al repositorio.
 - **Editor de texto:** hasta 256 KB y solo UTF-8, para no estropear otros. Al guardar conserva el propietario, los
   permisos y los finales de línea.
 - **Cambiar un disco:** en Discos, el menú ⋮ de cada disco del pool. Comprueba el número de serie antes de sacar nada.
-  La app no amplía pools, ni los crea o destruye.
+- **Crear y ampliar pools:** solo ofrece los discos que nadie usa, y pide confirmarlo antes de borrarlos. No cifra el
+  pool, ni añade caché, registro o discos de reserva, ni destruye pools: eso se hace desde la web de TrueNAS.
+- **Salud de los discos:** TrueNAS ya no da los datos SMART a las apps, así que se leen por SSH con `smartctl`. Si tu
+  usuario SSH no es `root`, tiene que poder usar sudo: con su contraseña, o añadiendo `/usr/sbin/smartctl` a *Allowed
+  sudo commands with no password* si entras con clave.
+- **Previsión de espacio:** TrueNAS no guarda cuánto ocupaban los pools, así que la app lo apunta una vez al día, cuando
+  la abres o cuando mira el NAS para los avisos o el widget. Hace falta una semana para la primera previsión.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
   Wake-on-LAN en la BIOS del NAS y estar en su misma red.
 - **Avisos:** se activan en Más → Alertas, para cada NAS. La app mira el NAS cada 15 minutos más o menos (Android lo
-  espacia con el móvil en reposo), sin ningún servidor intermedio. De que no responde solo avisa si el móvil está en la
+  espacia con el móvil en reposo), sin ningún servidor intermedio. También avisa, si quieres, de las apps que se pueden actualizar. De que no responde solo avisa si el móvil está en la
   misma red desde la que lo consultó por última vez, porque fuera de casa lo normal es no llegar a él.
-- **Fuera de casa:** usa una VPN (Tailscale, WireGuard). No abras el NAS a internet.
+- **Fuera de casa:** usa una VPN (Tailscale, WireGuard). No abras el NAS a internet. En los datos del NAS puedes poner
+  una segunda dirección, la de la VPN: la app prueba primero la de casa y usa la que responda. El puerto SSH es el mismo en las dos.
 
 ## Seguridad
 

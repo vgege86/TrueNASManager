@@ -208,7 +208,7 @@ class WorkloadsTest(private val release: Release) {
     fun `snapshots are created, rolled back and deleted`() = runBlocking {
         val api = api()
         val datasets = api.datasets()
-        assertEquals(listOf("backup", "tank", "tank/fotos", "tank/vm", "tank/vm/debian"), datasets.map { it.id })
+        assertEquals(listOf("backup", "tank", "tank/fotos", "tank/privado", "tank/vm", "tank/vm/debian"), datasets.map { it.id })
         assertTrue(datasets.last().isVolume)
 
         val snapshots = api.snapshots("tank/fotos")

@@ -15,6 +15,7 @@ import com.vgege.nasmanager.core.ssh.NoCommandsException
 import com.vgege.nasmanager.core.ssh.OriginalLeftException
 import com.vgege.nasmanager.core.ssh.SshFiles
 import com.vgege.nasmanager.core.ssh.UnattendedCopyException
+import com.vgege.nasmanager.data.Routes
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.ssh.SshService
 import com.vgege.nasmanager.ssh.auth
@@ -113,9 +114,10 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     private val turn = Mutex()
 
     private fun connect(server: Server) =
-        SshFiles.connect(server.host, server.ssh.port, server.ssh.username, server.ssh.auth(), server.ssh.hostFingerprint)
+        SshFiles.connect(Routes.of(server).host, server.ssh.port, server.ssh.username, server.ssh.auth(), server.ssh.hostFingerprint)
 
-    private suspend fun <T> use(server: Server, block: (SshFiles) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> use(target: Server, block: (SshFiles) -> T): T = withContext(Dispatchers.IO) {
+        val server = Routes.of(target)
         turn.withLock {
             val kept = looking?.takeIf { it.first.ssh == server.ssh && it.first.host == server.host }?.second
             if (kept == null) forget()

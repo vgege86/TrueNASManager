@@ -65,6 +65,9 @@ class MockNas(
     val shellOptions = CopyOnWriteArrayList<JsonObject>()
     /** The options of each replaced disk. */
     val replacements = CopyOnWriteArrayList<JsonObject>()
+    /** What was asked to make pools, or to make them larger. */
+    val poolChanges = CopyOnWriteArrayList<Pair<String, JsonArray>>()
+    private val created = CopyOnWriteArrayList<String>()
     private val diskStates = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var replacement: String? = null
     val downloads = CopyOnWriteArrayList<JsonArray>()
@@ -259,7 +262,7 @@ class MockNas(
         )
         "alert.dismiss" -> JsonNull.also { dismissed += params[0].jsonPrimitive.content }
         "alert.restore" -> JsonNull.also { dismissed -= params[0].jsonPrimitive.content }
-        "pool.query" -> Json.parseToJsonElement(pools(scrubbing, diskStates, replacement))
+        "pool.query" -> JsonArray(Json.parseToJsonElement(pools(scrubbing, diskStates, replacement)) as JsonArray + created.map { Json.parseToJsonElement(it) })
         "disk.details" -> Json.parseToJsonElement(FREE_DISKS)
         "pool.offline", "pool.online" -> {
             diskStates[params[1].jsonObject.getValue("label").jsonPrimitive.content] = if (method == "pool.offline") "OFFLINE" else "ONLINE"
@@ -274,6 +277,18 @@ class MockNas(
             }
         }
         "pool.scrub.scrub" -> JsonPrimitive(101).also { scrubbing = params[1].jsonPrimitive.content == "START" }
+        "pool.create" -> {
+            poolChanges += method to params
+            val data = params[0].jsonObject
+            val name = data.getValue("name").jsonPrimitive.content
+            val groups = (data.getValue("topology").jsonObject.getValue("data") as JsonArray).map { group ->
+                group.jsonObject.getValue("type").jsonPrimitive.content to (group.jsonObject.getValue("disks") as JsonArray).map { it.jsonPrimitive.content }
+            }
+            workloads.start(method, if (name == "tank") "[EEXIST] pool_create.name: A pool with this name already exists." else null) {
+                created += newPool(10 + created.size, name, groups)
+            }
+        }
+        "pool.update", "pool.attach", "pool.expand" -> workloads.start(method, null) { poolChanges += method to params }
         "disk.query" -> Json.parseToJsonElement(DISKS)
         "disk.temperatures" -> Json.parseToJsonElement("""{"sda": 34, "sdb": 36, "sdc": 47, "nvme0n1": null}""")
         "system.reboot", "system.shutdown" -> JsonPrimitive(102)

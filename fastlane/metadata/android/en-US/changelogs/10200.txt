@@ -1,0 +1,9 @@
+* Health of each disk: hours, damaged sectors and wear (over SSH)
+* Forecast of when each pool will be full
+* Create and expand pools
+* A second address for each NAS, such as that of your VPN
+* All your NAS in one screen
+* Unlock and lock encrypted datasets
+* UPS status
+* Notice of apps to update
+* What fragmentation is
