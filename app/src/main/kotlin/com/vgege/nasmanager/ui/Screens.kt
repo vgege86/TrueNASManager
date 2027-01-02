@@ -114,7 +114,7 @@ fun DashboardScreen(
                     TrafficTile(tr(R.string.disks), data.realtime?.let { tr(R.string.reads_x, bytes(it.diskReadPerSecond) + "/s") to tr(R.string.writes_x, bytes(it.diskWritePerSecond) + "/s") })
                 }
             } else {
-                item(card, span = if (card == Card.STORAGE || card == Card.SYSTEM) line else StaggeredGridItemSpan.SingleLane) { Tile(card, data) }
+                item(card, span = if (card == Card.STORAGE || card == Card.SYSTEM || card == Card.UPS) line else StaggeredGridItemSpan.SingleLane) { Tile(card, data) }
             }
         }
     }

@@ -9,6 +9,7 @@ import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.ReadOnlyException
 import com.vgege.nasmanager.core.api.Schedule
 import com.vgege.nasmanager.core.api.ServiceAction
+import com.vgege.nasmanager.core.api.SmbClient
 import com.vgege.nasmanager.core.api.TrueNasApi
 import com.vgege.nasmanager.core.api.UnlockException
 import com.vgege.nasmanager.core.api.addGroup
@@ -217,6 +218,16 @@ class StorageTest(release: Release) {
         val photos = api().datasets().first { it.id == "tank/fotos" }
         assertEquals(photos.used, photos.byFiles!! + photos.bySnapshots!! + photos.byInside!!)
         assertEquals(300_000_000L, photos.bySnapshots)
+    }
+
+    @Test
+    fun `who is using the shares`() = runBlocking {
+        for (hidden in listOf(false, true)) {
+            nas.hidePrivate = hidden
+            val (ana, tv) = api().smbClients()
+            assertEquals(SmbClient("1700000001", "ana", "192.168.1.23", listOf("fotos"), listOf("playa.jpg")), ana)
+            assertEquals(listOf("tele", emptyList<String>(), emptyList<String>()), listOf(tv.user, tv.shares, tv.files))
+        }
     }
 
     companion object {

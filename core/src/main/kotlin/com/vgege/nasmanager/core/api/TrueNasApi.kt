@@ -613,6 +613,44 @@ class TrueNasApi(internal val rpc: RpcClient, internal val readOnly: Boolean) {
         NasJson.decodeFromJsonElement<List<ShareEntry>>(rpc.call("${kind.namespace}.query"))
             .map { it.toShare(kind) }.sortedBy { it.name.lowercase() }
 
+    /** Who is using the SMB shares now. It needs a full administrator. */
+    suspend fun smbClients(): List<SmbClient> {
+        val sessions = (smbStatus("ALL") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        if (sessions.isEmpty()) return emptyList()
+        // Each computer has a process of its own in the NAS, which is all that the open files tell.
+        val files = mutableMapOf<String, MutableSet<String>>()
+        try {
+            (smbStatus("LOCKS") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { file ->
+                val name = file.text("filename")?.substringAfterLast('/')?.takeIf { it.isNotEmpty() && it != "." } ?: return@forEach
+                file.child("opens")?.values?.filterIsInstance<JsonObject>()?.forEach { open ->
+                    open.child("server_id")?.text("pid")?.let { files.getOrPut(it, ::mutableSetOf) += name }
+                }
+            }
+        } catch (_: RpcException) {
+            // Who there is matters more.
+        }
+        return sessions.map { session ->
+            val shares = (session["share_connections"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { it.text("service") }
+            SmbClient(
+                id = session.text("session_id").orEmpty(),
+                user = session.text("username").orEmpty(),
+                address = session.text("remote_machine").orEmpty(),
+                // That one is how they talk to each other.
+                shares = shares.filter { it != "IPC$" }.distinct().sorted(),
+                files = session.child("server_id")?.text("pid")?.let(files::get).orEmpty().sorted(),
+            )
+        }.sortedBy { it.user.lowercase() }
+    }
+
+    /** It is not one of those TrueNAS documents, though its web uses it. It may come to ask for this to be said first. */
+    private suspend fun smbStatus(what: String): JsonElement = try {
+        rpc.call("smb.status", JsonPrimitive(what), timeoutMillis = SLOW)
+    } catch (e: RpcException) {
+        if (!e.methodMissing) throw e
+        rpc.call("core.set_options", buildJsonObject { put("private_methods", true) })
+        rpc.call("smb.status", JsonPrimitive(what), timeoutMillis = SLOW)
+    }
+
     suspend fun setShareEnabled(share: Share, enable: Boolean) =
         change("${share.kind.namespace}.update", JsonPrimitive(share.id), buildJsonObject { put("enabled", enable) })
 

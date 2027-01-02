@@ -68,6 +68,9 @@ data class FileTransfer(
     val preview: Boolean = false,
 )
 
+/** With more than these, it is better to say more of the name. */
+const val MOST_FOUND = 500
+
 /** Looks at and changes the files of the NAS. What is being copied goes on when the app is left. */
 class FileManager(private val context: Context, private val scope: CoroutineScope) {
     private val _transfer = MutableStateFlow<FileTransfer?>(null)
@@ -265,6 +268,11 @@ class FileManager(private val context: Context, private val scope: CoroutineScop
     /** What each folder takes up, by its name. It may take minutes, so that it has its own connection. */
     suspend fun sizes(server: Server, folder: String): Map<String, Long> = withContext(Dispatchers.IO) {
         connect(server).use { files -> files.sizes(folder) { ensureActive() } }
+    }
+
+    /** What is called like that in [folder], or anywhere inside. It may also take long. */
+    suspend fun find(server: Server, folder: String, name: String): List<NasFile> = withContext(Dispatchers.IO) {
+        connect(server).use { files -> files.find(folder, name, MOST_FOUND) { ensureActive() } }
     }
 
     /** Leaves in [folder] what was being carried. */

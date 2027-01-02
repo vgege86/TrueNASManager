@@ -14,6 +14,7 @@ import org.apache.sshd.sftp.server.SftpSubsystemFactory
 class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
     val root: Path = Files.createTempDirectory("mock-nas")
     @Volatile var refuseCommands = false
+    @Volatile private var testing = false
 
     /** Whether sudo asks for the password, as it does unless told otherwise. */
     @Volatile var sudoAsks = true
@@ -43,7 +44,17 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
 
     /** As that of a disk with a few damaged sectors. It ends with a code other than 0 to tell of them. */
     private fun smartctl(command: String): String {
-        val answer = "printf '%s' '$SMART'; exit 64"
+        val test = Regex("-t (short|long)|-X").find(command)?.value
+        val refused = testing && test?.startsWith("-t") == true
+        val said = when {
+            refused -> """{"smartctl": {"messages": [{"string": "Can't start self-test without aborting current test", "severity": "error"}], "exit_status": 4}}""".replace("'", "")
+            test != null -> """{"smartctl": {"exit_status": 0}}"""
+            testing -> SMART.replaceFirst("{", """{"ata_smart_data": {"self_test": {"status": {"value": 247, "remaining_percent": 70}, "polling_minutes": {"short": 2, "extended": 430}}}, """)
+            else -> SMART.replaceFirst("{", """{"ata_smart_data": {"self_test": {"status": {"value": 0, "passed": true}, "polling_minutes": {"short": 2, "extended": 430}}}, """)
+        }
+        // Asked without the password, it does not get to do it.
+        if (test != null && ("sudo -S" in command || !sudoAsks)) testing = test != "-X"
+        val answer = "printf '%s' '$said'; exit 64"
         return when {
             "sudo -S" in command -> "read typed; if [ \"\$typed\" = $PASSWORD ]; then $answer; fi; exit 1"
             sudoAsks -> "echo 'sudo: a password is required' >&2; exit 1"
@@ -67,6 +78,6 @@ class MockSsh(host: String = "127.0.0.1", port: Int = 0) : AutoCloseable {
               {"id": 198, "name": "Offline_Uncorrectable", "value": 200, "raw": {"value": 0, "string": "0"}},
               {"id": 199, "name": "UDMA_CRC_Error_Count", "value": 200, "raw": {"value": 2, "string": "2"}}]},
             "ata_smart_self_test_log": {"standard": {"table": [
-              {"type": {"value": 1, "string": "Short offline"}, "status": {"value": 0, "string": "Completed without error", "passed": true}}]}}}"""
+              {"type": {"value": 1, "string": "Short offline"}, "lifetime_hours": 30000, "status": {"value": 0, "string": "Completed without error", "passed": true}}]}}}"""
     }
 }

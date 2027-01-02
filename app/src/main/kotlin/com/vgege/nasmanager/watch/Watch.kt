@@ -36,6 +36,7 @@ import com.vgege.nasmanager.widget.NasWidget
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
 import com.vgege.nasmanager.widget.summary
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -128,12 +129,24 @@ object Watch {
     }
 }
 
+/** Tells how it is doing, if it is time to. One that cannot be reached, or in the quiet hours, is told of later. */
+fun tellWeekly(context: Context, server: Server, data: WidgetData, usage: UsageStore, now: LocalDateTime) {
+    val store = WidgetStore(context)
+    val due = dueWeek(now)
+    val last = store.week(server.id)
+    if (data.failure != null || last != null && last >= due) return
+    store.setWeek(server.id, due)
+    // Turned on in the middle of a week, it waits for the next one.
+    if (last == null && now.toLocalDate().toEpochDay() != due) return
+    Notices(context, server).show(Notices.WEEKLY, tr(R.string.weekly_summary) + "\n" + weekly(data, usage.of(server.id), now.toLocalDate().toEpochDay()))
+}
+
 /** The notifications of a NAS. */
 class Notices(private val context: Context, private val server: Server) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     private fun opening(id: String) = when {
-        id == SILENT -> null
+        id == SILENT || id == WEEKLY -> null
         id.startsWith(APP) -> Opening.Apps
         else -> Finding.of(id)?.opens ?: Opening.Alerts
     }
@@ -168,6 +181,9 @@ class Notices(private val context: Context, private val server: Server) {
 
         /** And for the apps that can be updated. No app can be called so. */
         const val UPDATES = "$APP updates"
+
+        /** The weekly summary. */
+        const val WEEKLY = "weekly"
         private const val CHANNEL = "alerts"
 
         /** The other one is that of the open consoles. */
@@ -228,7 +244,8 @@ class WatchJob : JobService() {
         val withApps = AppsWidget.ids(context).toList().mapNotNull(store::server).toSet()
         val usage = UsageStore(context)
         val smart = SmartStore(context)
-        val quiet = (application as App).store.state.value.quiet?.covers(LocalTime.now().hour) == true
+        val state = (application as App).store.state.value
+        val quiet = state.quiet?.covers(LocalTime.now().hour) == true
         servers.map { server ->
             async {
                 var data = summary(server, store.data(server.id), apps = server.id in withApps)
@@ -237,6 +254,7 @@ class WatchJob : JobService() {
                 data = data.withHistory(server.id, usage, smart)
                 store.setData(server.id, data)
                 if (server.notify) Watch.report(context, server, data, System.currentTimeMillis(), quiet)
+                if (server.notify && state.weekly && !quiet) tellWeekly(context, server, data, usage, LocalDateTime.now())
             }
         }.awaitAll()
         NasWidget.drawAll(context)

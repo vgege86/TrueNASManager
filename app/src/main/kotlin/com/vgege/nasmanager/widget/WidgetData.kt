@@ -49,6 +49,8 @@ data class WidgetData(
     /** Which of the [warnings] cannot wait. */
     val critical: Set<String> = emptySet(),
     val disks: List<DiskName> = emptyList(),
+    /** How many are set to run, or null if that is not known. */
+    val backups: Int? = null,
 )
 
 @Serializable
@@ -74,9 +76,13 @@ class WidgetStore(context: Context) {
     fun setWatched(server: String, watched: Watched?) =
         preferences.edit { if (watched == null) remove("watched$server") else putString("watched$server", Json.encodeToString(watched)) }
 
+    /** The Monday of the last weekly summary. */
+    fun week(server: String): Long? = preferences.getLong("week$server", -1).takeIf { it >= 0 }
+    fun setWeek(server: String, monday: Long) = preferences.edit { putLong("week$server", monday) }
+
     /** Leaves nothing behind of the servers that are no longer looked at. */
     fun keepOnly(servers: Set<String>) = preferences.edit {
-        for (kind in listOf("data", "watched")) {
+        for (kind in listOf("data", "watched", "week")) {
             preferences.all.keys.filter { it.startsWith(kind) && it.removePrefix(kind) !in servers }.forEach(::remove)
         }
     }
@@ -124,6 +130,7 @@ suspend fun summary(server: Server, last: WidgetData, apps: Boolean = false): Wi
                     hot + (backups?.let { overdueBackups(it, now) } ?: before(Finding.Backup)) + before(Finding.Full) + before(Finding.Smart),
                 critical = alerts.filter { it.isCritical }.map { it.uuid }.toSet() + hot.keys,
                 disks = disks?.map { DiskName(it.disk.name, it.disk.serial) } ?: last.disks,
+                backups = backups?.count { it.enabled },
                 at = now,
                 apps = programs?.map { AppSummary(it.title, it.state, it.upgradeAvailable) },
             )

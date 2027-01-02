@@ -55,6 +55,7 @@ import com.vgege.nasmanager.core.api.PoolScan
 import com.vgege.nasmanager.core.api.PoolSpace
 import com.vgege.nasmanager.core.api.PoolStatus
 import com.vgege.nasmanager.core.api.Realtime
+import com.vgege.nasmanager.core.api.SmbClient
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SystemInfo
 import com.vgege.nasmanager.core.api.TemperatureRange
@@ -65,6 +66,7 @@ import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.api.VdevStats
 import com.vgege.nasmanager.core.form.questionField
 import com.vgege.nasmanager.core.rpc.CertificateInfo
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
@@ -189,9 +191,11 @@ class ScreenshotTest {
         override fun expand(pool: Pool) = Unit
         override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(31.0, 46.0, 38.0)))
         override val sshReady = true
+        override val mayTest = true
+        override suspend fun test(disk: Disk, test: SelfTest): String? = null
         override fun configureSsh() = Unit
         override fun growth(disk: Disk) = SmartGrowth(20_700, SmartDay(20_714, 8, 0, 0, 2), 3, 0, 0, 0)
-        override fun smart(disk: Disk) = flowOf(Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true)))
+        override fun smart(disk: Disk) = flowOf(Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true, 1_245, null, 2, 430)))
     }
 
     @Test
@@ -691,7 +695,7 @@ class ScreenshotTest {
     }
 
     @Test
-    fun shares() = shoot("carpetas") { SharesScreen(Samples.shares, Samples.services, Samples.datasets, emptySet(), false, stub()) }
+    fun shares() = shoot("carpetas") { SharesScreen(Samples.shares, Samples.services, Samples.datasets, emptySet(), false, stub(), Section(listOf(SmbClient("1", "ana", "192.168.1.23", listOf("fotos"), listOf("playa.jpg"))))) }
 
     @Test
     fun users() = shoot("usuarios") { UsersScreen(Section(Samples.users), Section(Samples.groups), "demo", emptySet(), false, stub()) }

@@ -39,6 +39,8 @@ interface SettingsActions {
     fun change(change: (AppState) -> AppState)
     fun toggleLock()
     fun notify(server: Server, enable: Boolean)
+    /** To the quick settings of the phone, the one that turns on the NAS. */
+    fun addTile()
     fun export()
     fun import()
     fun open(url: String)
@@ -107,6 +109,14 @@ fun SettingsScreen(app: AppState, language: String?, version: String, actions: S
                         Choice(tr(R.string.from_hour), quiet.from, (0..23).toList(), { "%d:00".format(it) }) { hour -> actions.change { it.copy(quiet = quiet.copy(from = hour)) } }
                         Choice(tr(R.string.to_hour), quiet.to, (0..23).toList(), { "%d:00".format(it) }) { hour -> actions.change { it.copy(quiet = quiet.copy(to = hour)) } }
                     }
+                    Setting(tr(R.string.weekly_summary), tr(R.string.weekly_summary_hint), app.weekly) { on -> actions.change { it.copy(weekly = on) } }
+                }
+            }
+            if (app.servers.any { it.macs.isNotEmpty() }) {
+                Panel(title = tr(R.string.turn_on_from_quick_settings)) {
+                    Hint(tr(R.string.quick_settings_hint))
+                    // Before, only the user could.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) OutlinedButton(actions::addTile) { Text(tr(R.string.add_the_button)) }
                 }
             }
             Panel(title = tr(R.string.saved_nas)) {

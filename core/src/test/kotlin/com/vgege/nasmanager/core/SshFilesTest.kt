@@ -178,6 +178,24 @@ class SshFilesTest {
     }
 
     @Test
+    fun `a file is found wherever it is`() {
+        Files.createDirectories(real("$photos/.zfs/snapshot/a"))
+        Files.writeString(real("$photos/.zfs/snapshot/a/playa.jpg"), "")
+        Files.createDirectories(real("$photos/Playas de 'aquí'"))
+        Files.writeString(real("$photos/100% [x]*.txt"), "abc")
+        fun find(name: String, most: Int = 100) = files.find("/mnt/tank", name, most) {}
+        assertEquals(setOf("$photos/2024/playa.jpg", "$photos/Playas de 'aquí'"), find("PLAYA").map { it.path }.toSet())
+        assertTrue(find("playas").single().folder)
+        val odd = find("[x]*").single()
+        assertEquals(listOf("100% [x]*.txt", 3L, false), listOf(odd.name, odd.size, odd.folder))
+        assertTrue(odd.modified > 1_700_000_000)
+        assertEquals(emptyList<NasFile>(), find("p*a"))
+        assertEquals(1, find("a", most = 1).size)
+        assertEquals("a snapshot can be searched on its own", 1, files.find("$photos/.zfs/snapshot/a", "playa", 9) {}.size)
+        assertTrue("the connection is still good", "2024" in names(photos))
+    }
+
+    @Test
     fun `a copy that fails leaves nothing and one never replaces another`() {
         val before = names()
         val note = file("notas.txt")

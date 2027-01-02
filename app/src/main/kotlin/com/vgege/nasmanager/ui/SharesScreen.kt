@@ -1,5 +1,6 @@
 package com.vgege.nasmanager.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +23,10 @@ import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.api.NasService
 import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
+import com.vgege.nasmanager.core.api.SmbClient
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.tr
+import com.vgege.nasmanager.trn
 import java.text.Normalizer
 
 /** @param path of the folder to share, or null to create [dataset] for it. */
@@ -56,6 +59,7 @@ fun SharesScreen(
     busy: Set<String>,
     readOnly: Boolean,
     actions: ShareActions,
+    clients: Section<List<SmbClient>>? = null,
 ) {
     var kind by rememberSaveable { mutableStateOf(ShareKind.SMB) }
     var creating by remember { mutableStateOf(false) }
@@ -80,7 +84,8 @@ fun SharesScreen(
                 }
             }
         }
-        ItemList(section, tr(R.string.there_are_no_folders_shared_over, kind.name), key = { it.id }) { share ->
+        val connected: (@Composable () -> Unit)? = if (clients == null || kind != ShareKind.SMB || service?.running == false) null else ({ Connected(clients) })
+        ItemList(section, tr(R.string.there_are_no_folders_shared_over, kind.name), key = { it.id }, header = connected) { share ->
             val working = shareKey(share) in busy
             ItemCard(
                 title = share.name,
@@ -123,6 +128,25 @@ fun SharesScreen(
             tr(R.string.it_will_no_longer_be_reachable, share.path),
             tr(R.string.stop_sharing), dangerous = true, onDismiss = { deleting = null }, onConfirm = { actions.delete(share) },
         )
+    }
+}
+
+/** Worth a look before restarting. */
+@Composable
+private fun Connected(clients: Section<List<SmbClient>>) = Panel(title = tr(R.string.connected_now)) {
+    SectionContent(clients) { all ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (all.isEmpty()) Text(tr(R.string.nobody), style = MaterialTheme.typography.bodyMedium)
+            all.forEach { client ->
+                Column {
+                    Text("${client.user} · ${client.address}", style = MaterialTheme.typography.titleSmall)
+                    val open = client.files.size
+                    val files = if (open == 0) null else trn(R.plurals.open_files, open, open, client.files.take(3).joinToString() + if (open > 3) "…" else "")
+                    val detail = listOfNotNull(client.shares.joinToString().ifEmpty { null }, files).joinToString(" · ")
+                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 

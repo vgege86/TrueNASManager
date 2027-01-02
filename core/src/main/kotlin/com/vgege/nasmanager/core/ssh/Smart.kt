@@ -21,7 +21,9 @@ import kotlinx.serialization.json.longOrNull
  * @param cableErrors of what goes between the disk and the NAS, which are not the disk's fault.
  * @param wear how much of its life an SSD has used, in percent. It may go past 100.
  * @param written bytes.
- * @param lastTest whether the last test it was told to do went well.
+ * @param lastTest whether the last test it was told to do went well, and [lastTestAge] how many hours it was on since.
+ * @param testing how much of the one it is doing now is done, in percent, or null if it is doing none.
+ * @param shortTest how many minutes it takes, as the disk tells. The same for [longTest].
  */
 data class SmartReport(
     val passed: Boolean?,
@@ -34,6 +36,10 @@ data class SmartReport(
     val wear: Long?,
     val written: Long?,
     val lastTest: Boolean?,
+    val lastTestAge: Long? = null,
+    val testing: Int? = null,
+    val shortTest: Long? = null,
+    val longTest: Long? = null,
 ) {
     enum class Verdict { GOOD, WATCH, BAD }
 
@@ -50,25 +56,45 @@ class SmartException(val reason: Reason, detail: String = "") : IOException(deta
         Denied,
         /** The disk does not have it, as some in USB boxes and those of virtual machines. */
         Unsupported,
+        /** It would not start the test. */
+        Refused,
     }
 }
+
+/** What the disk can be told about checking itself. It goes on working meanwhile, and nothing in it changes. */
+enum class SelfTest(internal val option: String) { SHORT("-t short"), LONG("-t long"), STOP("-X") }
 
 /**
  * Blocks. Reads it with smartctl, as TrueNAS no longer offers it in any other way. Nothing is changed in the disk.
  *
  * @param wake whether to read it even if it is asleep. If not, it is as if it did not tell its health.
  */
-fun readSmart(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, disk: String, wake: Boolean = true): SmartReport {
+fun readSmart(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, disk: String, wake: Boolean = true): SmartReport =
+    parseSmart(smartctl(host, port, username, auth, confirmedFingerprint, if (wake) "-a" else "-a -n standby", disk))
+
+/** Blocks, but not until the test ends: how it goes is in what [readSmart] gives. */
+fun selfTest(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, disk: String, test: SelfTest) =
+    checkSelfTest(smartctl(host, port, username, auth, confirmedFingerprint, test.option, disk))
+
+internal fun checkSelfTest(text: String) {
+    val answer = parse(text).child("smartctl") ?: return
+    // The rest of the bits tell of the health of the disk.
+    if ((answer.long("exit_status") ?: 0) and 7 == 0L) return
+    val said = answer.said()
+    throw SmartException(if (said.denied) SmartException.Reason.Denied else SmartException.Reason.Refused, said.joinToString("\n"))
+}
+
+private fun smartctl(host: String, port: Int, username: String, auth: SshAuth, confirmedFingerprint: String?, options: String, disk: String): String {
     // It goes in a command, and comes from elsewhere.
     require(DISK_NAME.matches(disk)) { "Not a disk: $disk" }
     return openSsh(host, port, username, auth, confirmedFingerprint) { connection ->
         try {
-            val command = "/usr/sbin/smartctl -a -j ${if (wake) "" else "-n standby "}/dev/$disk"
+            val command = "/usr/sbin/smartctl -j $options /dev/$disk"
             val first = connection.run(if (username == "root") command else "sudo -n $command", null)
             val password = (auth as? SshAuth.Password)?.password
             val answer = if ('{' in first || username == "root" || password == null) first else connection.run("sudo -S -p '' $command", password)
             if ('{' !in answer) throw SmartException(SmartException.Reason.Denied)
-            parseSmart(answer.substring(answer.indexOf('{')))
+            answer.substring(answer.indexOf('{'))
         } finally {
             connection.close()
         }
@@ -104,29 +130,42 @@ private fun JsonObject.list(key: String) = (this[key] as? JsonArray).orEmpty().f
 private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
 private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull
 
+private fun parse(text: String): JsonObject = try {
+    Json.parseToJsonElement(text) as JsonObject
+} catch (e: IllegalArgumentException) {
+    throw IOException(e)
+}
+
+private fun JsonObject.said() = list("messages").mapNotNull { (it["string"] as? JsonPrimitive)?.contentOrNull }
+private val List<String>.denied get() = any { "Permission denied" in it || "Operation not permitted" in it }
+
 internal fun parseSmart(text: String): SmartReport {
-    val answer = try {
-        Json.parseToJsonElement(text) as JsonObject
-    } catch (e: IllegalArgumentException) {
-        throw IOException(e)
-    }
+    val answer = parse(text)
     val passed = answer.child("smart_status")?.flag("passed")
     val attributes = answer.child("ata_smart_attributes")?.list("table").orEmpty()
     val nvme = answer.child("nvme_smart_health_information_log")
     val grown = answer.long("scsi_grown_defect_list")
     if (passed == null && attributes.isEmpty() && nvme == null && grown == null) {
-        val said = answer.child("smartctl")?.list("messages").orEmpty().mapNotNull { (it["string"] as? JsonPrimitive)?.contentOrNull }
-        val denied = said.any { "Permission denied" in it || "Operation not permitted" in it }
-        throw SmartException(if (denied) SmartException.Reason.Denied else SmartException.Reason.Unsupported, said.joinToString("\n"))
+        val said = answer.child("smartctl")?.said().orEmpty()
+        throw SmartException(if (said.denied) SmartException.Reason.Denied else SmartException.Reason.Unsupported, said.joinToString("\n"))
     }
     fun raw(id: Long) = attributes.find { it.long("id") == id }?.child("raw")?.long("value")
     val tests = answer.child("ata_smart_self_test_log")
     // Both write the latest first. Without "passed", it was interrupted, which says nothing.
-    val ataTest = (tests?.child("extended") ?: tests?.child("standard"))?.list("table")?.firstOrNull()?.child("status")?.flag("passed")
-    val nvmeTest = answer.child("nvme_self_test_log")?.list("table")?.firstOrNull()?.child("self_test_result")?.long("value")
+    val lastAta = (tests?.child("extended") ?: tests?.child("standard"))?.list("table")?.firstOrNull()
+    val ataTest = lastAta?.child("status")?.flag("passed")
+    val nvmeTests = answer.child("nvme_self_test_log")
+    val lastNvme = nvmeTests?.list("table")?.firstOrNull()
+    val nvmeTest = lastNvme?.child("self_test_result")?.long("value")
+    val hours = answer.child("power_on_time")?.long("hours") ?: nvme?.long("power_on_hours")
+    val lastTest = ataTest ?: nvmeTest?.let { it !in 5..7 }
+    val ataTests = answer.child("ata_smart_data")?.child("self_test")
+    // From 240 to 249, in tenths of what is left.
+    val left = ataTests?.child("status")?.long("value")?.takeIf { it in 240..249 }?.let { (it - 240) * 10 }
+    val nvmeNow = nvmeTests?.takeIf { (it.child("current_self_test_operation")?.long("value") ?: 0) != 0L }?.let { it.long("current_self_test_completion_percent") ?: 0 }
     return SmartReport(
         passed = if ((nvme?.long("critical_warning") ?: 0) != 0L) false else passed,
-        hours = answer.child("power_on_time")?.long("hours") ?: nvme?.long("power_on_hours"),
+        hours = hours,
         starts = answer.long("power_cycle_count") ?: nvme?.long("power_cycles"),
         reallocated = raw(5) ?: grown,
         pending = raw(197),
@@ -135,6 +174,10 @@ internal fun parseSmart(text: String): SmartReport {
         wear = nvme?.long("percentage_used") ?: answer.child("endurance_used")?.long("current_percent"),
         // In thousands of sectors of 512 bytes.
         written = nvme?.long("data_units_written")?.let { it * 512_000 },
-        lastTest = ataTest ?: nvmeTest?.let { it !in 5..7 },
+        lastTest = lastTest,
+        lastTestAge = (lastAta?.long("lifetime_hours") ?: lastNvme?.long("power_on_hours"))?.let { hours?.minus(it) }?.takeIf { it >= 0 && lastTest != null },
+        testing = (left?.let { 100 - it } ?: nvmeNow)?.toInt(),
+        shortTest = ataTests?.child("polling_minutes")?.long("short"),
+        longTest = ataTests?.child("polling_minutes")?.long("extended"),
     )
 }

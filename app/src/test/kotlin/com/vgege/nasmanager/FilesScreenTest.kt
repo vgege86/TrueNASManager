@@ -21,10 +21,12 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.data.FileSort
 import com.vgege.nasmanager.data.NasState
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.files.Carried
@@ -35,6 +37,7 @@ import com.vgege.nasmanager.files.datasetTie
 import com.vgege.nasmanager.files.fits
 import com.vgege.nasmanager.files.freeName
 import com.vgege.nasmanager.files.parent
+import com.vgege.nasmanager.files.sorted
 import com.vgege.nasmanager.files.validName
 import com.vgege.nasmanager.files.writable
 import com.vgege.nasmanager.ui.ConfigScreen
@@ -83,6 +86,8 @@ class FilesScreenTest {
         override fun carry(files: List<NasFile>, move: Boolean) { done += "carry ${files.joinToString { it.name }} $move" }
         override fun recover(files: List<NasFile>) { done += "recover ${files.joinToString { it.name }}" }
         override fun measure(on: Boolean) { done += "measure $on" }
+        override fun sort(by: FileSort) { done += "sort $by" }
+        override fun find(name: String?) { done += "find $name" }
         override fun leave() { done += "leave" }
         override fun drop() { done += "drop" }
         override fun cancel() { done += "cancel" }
@@ -107,6 +112,40 @@ class FilesScreenTest {
 
     private fun showFiles(readOnly: Boolean = false, transfer: FileTransfer? = null, sets: List<Dataset>? = datasets, files: List<NasFile> = this.files) =
         show { FilesScreen(folder, Listing.Ready(files), transfer, transfer != null && transfer.result == null, false, sets, readOnly, actions) }
+
+    @Test
+    fun filesAreSorted() {
+        val some = listOf(
+            NasFile("$folder/b", false, false, 5, 30), NasFile("$folder/a", false, false, 9, 10), NasFile("$folder/c", false, false, 5, 20), NasFile("$folder/z", true, false, 99, 1),
+        )
+        fun by(sort: FileSort) = sorted(some, false, sort).joinToString("") { it.name }
+        assertEquals(listOf("zabc", "zbca", "zabc"), FileSort.entries.map(::by))
+        showFiles()
+        compose.onNodeWithText("Orden: Nombre ▾").performClick()
+        compose.onNodeWithText("Fecha").performClick()
+        assertEquals(listOf("sort DATE"), done)
+    }
+
+    @Test
+    fun searchingAlsoInside() {
+        val inside = listOf(NasFile("$folder/fotos/2024/playa.jpg", false, false, 1_000, 1_790_000_000), NasFile("$folder/playas", true, false, 4, 1_790_000_000))
+        var found by mutableStateOf<Section<List<NasFile>>?>(null)
+        show { FilesScreen(folder, Listing.Ready(files), null, false, false, datasets, false, actions, found = found) }
+        compose.onNodeWithText("Buscar").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(" playa ")
+        compose.onNodeWithText("Buscar también dentro de las carpetas").performClick()
+        assertEquals("find playa", done.last())
+        found = Section(inside)
+        compose.onNodeWithText("2 encontrados").assertExists()
+        compose.onNodeWithText("fotos/2024").assertExists()
+        compose.onNodeWithText("playa.jpg").performClick()
+        compose.onNodeWithContentDescription("Opciones de playa.jpg").performClick()
+        compose.onNodeWithText("Abrir su carpeta").performClick()
+        compose.onNodeWithText("playas").performClick()
+        assertEquals(listOf("preview playa.jpg", "open $folder/fotos/2024", "open $folder/playas"), done.takeLast(3))
+        compose.onNode(hasSetTextAction()).performTextInput("x")
+        assertEquals("what was found is no longer what is asked", "find null", done.last())
+    }
 
     @Test
     fun whatIsInASnapshotCanOnlyGoBack() {

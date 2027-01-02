@@ -16,6 +16,7 @@ import com.vgege.nasmanager.core.api.Pool
 import com.vgege.nasmanager.core.api.PoolLayout
 import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.Vdev
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.SmartGrowth
@@ -42,6 +43,12 @@ interface DiskActions {
     val sshReady: Boolean
     fun configureSsh()
     fun smart(disk: Disk): Flow<Section<SmartReport>>
+
+    /** Whether it may be told to check itself. */
+    val mayTest: Boolean
+
+    /** Gives why it could not be, or null if all went well. */
+    suspend fun test(disk: Disk, test: SelfTest): String?
 
     /** How it has changed, or null if it is the first time. */
     fun growth(disk: Disk): SmartGrowth?

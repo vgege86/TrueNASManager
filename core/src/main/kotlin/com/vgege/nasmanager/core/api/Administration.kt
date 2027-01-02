@@ -125,6 +125,14 @@ data class BackupTask(
 
 data class Retention(val value: Int, val unit: String)
 
+/**
+ * A computer, or a phone, with something of the NAS open through SMB.
+ *
+ * @param shares those it is using.
+ * @param files the names of those it has open.
+ */
+data class SmbClient(val id: String, val user: String, val address: String, val shares: List<String>, val files: List<String>)
+
 /** The usual cron fields. */
 @Serializable
 data class Schedule(

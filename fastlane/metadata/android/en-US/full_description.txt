@@ -7,9 +7,11 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 <b>See how it is doing</b>
 * Live CPU, memory, network, disks and temperatures, and graphs of up to a month
 * Pools, disks and alerts, with notifications
-* Disk health, space forecast and UPS battery
+* Disk health and self-tests, space forecast and UPS battery
+* Who is using the shares
+* Weekly summary, if you want it
 * All your NAS in one screen
-* Widgets for the NAS and its apps, and shortcuts on the icon
+* Widgets for the NAS and its apps, and shortcuts on the icon and in the quick settings
 
 <b>Manage</b>
 * Apps: what each one uses, updating several at once and going back to an earlier version
@@ -26,7 +28,7 @@ It needs TrueNAS 25.04 or later and an API key. The console and the files need t
 <b>Console and files</b>
 * SSH console with several sessions, and the console of each app or machine
 * Open, upload, download, copy, move, rename and delete files over SSH, one or several
-* See which folders take up the most
+* Search in all the folders and see which take up the most
 * Edit text files: YAML, settings, XML…
 * Upload to the NAS from the share menu of other apps
 

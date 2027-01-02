@@ -167,6 +167,7 @@ class LanguageTest {
             override fun change(change: (AppState) -> AppState) { state = change(state) }
             override fun toggleLock() { done += "lock" }
             override fun notify(server: Server, enable: Boolean) { done += "notify ${server.id} $enable" }
+            override fun addTile() { done += "tile" }
             override fun export() { done += "export" }
             override fun import() { done += "import" }
             override fun open(url: String) { done += url }

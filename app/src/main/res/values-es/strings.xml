@@ -405,6 +405,39 @@
     <string name="the_disk_x_is_too_hot">El disco %1$s está demasiado caliente: %2$s</string>
     <string name="the_disk_x_is_getting_worse">El disco %1$s va a peor: %2$s</string>
 
+    <!-- 1.4 -->
+    <string name="date_modified">Fecha</string>
+    <string name="search_inside_the_folders">Buscar también dentro de las carpetas</string>
+    <string name="searching_it_may_take_long">Buscando. Con muchos archivos puede tardar unos minutos.</string>
+    <string name="only_the_first_x">Hay muchos: solo se muestran los primeros %1$d. Escribe algo más del nombre.</string>
+    <string name="open_its_folder">Abrir su carpeta</string>
+    <string name="checking_itself_x">El disco se está comprobando: %1$d %%</string>
+    <string name="it_goes_on_even_if_you_leave">Sigue aunque salgas de la app. El disco funciona mientras tanto, algo más lento.</string>
+    <string name="stop_the_test">Detener la prueba</string>
+    <string name="self_test_hint">El disco puede comprobarse a sí mismo sin dejar de funcionar y sin tocar tus datos. La prueba corta mira lo básico; la larga lo lee entero.</string>
+    <string name="short_test">Prueba corta</string>
+    <string name="long_test">Prueba larga</string>
+    <string name="x_of_use_ago">hace %1$s de uso</string>
+    <string name="the_disk_refused_x">El disco no ha aceptado la prueba. %1$s</string>
+    <string name="connected_now">Conectados ahora</string>
+    <string name="nobody">Nadie</string>
+    <string name="in_use_now_by_x">Ahora mismo lo están usando: %1$s.</string>
+    <string name="weekly_summary">Resumen semanal</string>
+    <string name="weekly_summary_hint">Los lunes por la mañana: espacio, copias, discos y apps por actualizar de los NAS marcados arriba</string>
+    <string name="it_needs_you_to_look">necesita que lo mires</string>
+    <string name="x_used_percent">%1$d %% ocupado</string>
+    <string name="x_more_in_a_week">%1$s más que hace una semana</string>
+    <string name="x_less_in_a_week">%1$s menos que hace una semana</string>
+    <string name="backups_up_to_date">Copias: al día</string>
+    <string name="disks_without_problems">Discos: sin problemas</string>
+    <string name="disks_to_look_at_x">Discos que mirar: %1$s</string>
+    <string name="apps_up_to_date">Apps: al día</string>
+    <string name="apps_to_update_x">Apps por actualizar: %1$s</string>
+    <string name="turn_on_from_quick_settings">Encender desde los ajustes rápidos</string>
+    <string name="quick_settings_hint">Un botón en el panel que baja desde arriba del móvil enciende el NAS que tengas elegido en la app, si estás en su red. También puedes añadirlo editando ese panel.</string>
+    <string name="add_the_button">Añadir el botón</string>
+    <string name="the_button_is_already_there">El botón ya está añadido</string>
+
     <!-- ui/DatasetsScreen.kt -->
     <string name="its_files">Sus archivos</string>
     <string name="the_datasets_inside">Los datasets de dentro</string>
@@ -1481,6 +1514,26 @@
         <item quantity="one">A este ritmo, %1$s se llenará en %2$s día</item>
         <item quantity="many">A este ritmo, %1$s se llenará en %2$s días</item>
         <item quantity="other">A este ritmo, %1$s se llenará en %2$s días</item>
+    </plurals>
+    <plurals name="x_found">
+        <item quantity="one">%1$d encontrado</item>
+        <item quantity="many">%1$d encontrados</item>
+        <item quantity="other">%1$d encontrados</item>
+    </plurals>
+    <plurals name="open_files">
+        <item quantity="one">%1$d archivo abierto: %2$s</item>
+        <item quantity="many">%1$d archivos abiertos: %2$s</item>
+        <item quantity="other">%1$d archivos abiertos: %2$s</item>
+    </plurals>
+    <plurals name="backups_late">
+        <item quantity="one">Copias: %1$d con retraso</item>
+        <item quantity="many">Copias: %1$d con retraso</item>
+        <item quantity="other">Copias: %1$d con retraso</item>
+    </plurals>
+    <plurals name="pending_alerts">
+        <item quantity="one">%1$d aviso pendiente</item>
+        <item quantity="many">%1$d avisos pendientes</item>
+        <item quantity="other">%1$d avisos pendientes</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app actualizada</item>

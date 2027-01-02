@@ -1,11 +1,14 @@
 package com.vgege.nasmanager.core
 
 import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartException
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.core.ssh.SshAuth
+import com.vgege.nasmanager.core.ssh.checkSelfTest
 import com.vgege.nasmanager.core.ssh.parseSmart
 import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.core.ssh.selfTest
 import com.vgege.nasmanager.mock.MockNas
 import com.vgege.nasmanager.mock.MockSsh
 import org.junit.Assert.assertEquals
@@ -21,7 +24,7 @@ class SmartTest {
         for (asks in listOf(true, false)) {
             ssh.sudoAsks = asks
             val report = readSmart("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "sda")
-            assertEquals(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true), report)
+            assertEquals(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true, 1_245, null, 2, 430), report)
             assertEquals(SmartReport.Verdict.WATCH, report.verdict)
         }
         assertThrows(IllegalArgumentException::class.java) { readSmart("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "sda; reboot") }
@@ -45,6 +48,25 @@ class SmartTest {
         fun test(status: String) = parseSmart("""{"smart_status": {"passed": true}, "ata_smart_self_test_log": {"extended": {"table": [{"status": $status}]}}}""")
         assertNull(test("""{"value": 24}""").lastTest)
         assertEquals(SmartReport.Verdict.WATCH, test("""{"value": 112, "passed": false}""").verdict)
+    }
+
+    @Test
+    fun `a disk checks itself`() = MockSsh().use { ssh ->
+        val auth = SshAuth.Password(MockSsh.PASSWORD)
+        val print = assertThrows(HostKeyException::class.java) { readSmart("127.0.0.1", ssh.port, MockNas.USERNAME, auth, null, "sda") }.fingerprint
+        fun test(test: SelfTest) = selfTest("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "sda", test)
+        fun testing() = readSmart("127.0.0.1", ssh.port, MockNas.USERNAME, auth, print, "sda").testing
+        assertNull(testing())
+        test(SelfTest.LONG)
+        assertEquals(30, testing())
+        assertEquals(SmartException.Reason.Refused, assertThrows(SmartException::class.java) { test(SelfTest.SHORT) }.reason)
+        test(SelfTest.STOP)
+        assertNull(testing())
+        checkSelfTest("""{"smartctl": {"exit_status": 64}}""")
+        val nvme = parseSmart("""{"nvme_smart_health_information_log": {"critical_warning": 0, "power_on_hours": 50},
+            "nvme_self_test_log": {"current_self_test_operation": {"value": 2}, "current_self_test_completion_percent": 12, "table": [{"self_test_result": {"value": 0}, "power_on_hours": 20}]}}""")
+        assertEquals(12, nvme.testing)
+        assertEquals(30L, nvme.lastTestAge)
     }
 
     @Test

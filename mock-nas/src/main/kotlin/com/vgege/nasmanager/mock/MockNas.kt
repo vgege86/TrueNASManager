@@ -70,6 +70,9 @@ class MockNas(
     private val created = CopyOnWriteArrayList<String>()
     private val diskStates = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var replacement: String? = null
+    /** As it says it may do some day with what it does not document. */
+    @Volatile var hidePrivate = false
+    @Volatile private var privateAllowed = false
     val downloads = CopyOnWriteArrayList<JsonArray>()
     @Volatile
     var refuseShells = false
@@ -289,6 +292,8 @@ class MockNas(
             }
         }
         "pool.update", "pool.attach", "pool.expand" -> workloads.start(method, null) { poolChanges += method to params }
+        "core.set_options" -> JsonObject(emptyMap()).also { privateAllowed = true }
+        "smb.status" -> if (hidePrivate && !privateAllowed) NoMethod else Json.parseToJsonElement(if (params[0].jsonPrimitive.content == "LOCKS") SMB_FILES else SMB_CLIENTS)
         "disk.query" -> Json.parseToJsonElement(DISKS)
         "disk.temperatures" -> Json.parseToJsonElement("""{"sda": 34, "sdb": 36, "sdc": 47, "nvme0n1": null}""")
         "system.reboot", "system.shutdown" -> JsonPrimitive(102)
@@ -346,3 +351,18 @@ class MockNas(
             .build()
     }
 }
+
+private const val SMB_CLIENTS = """[
+    {"session_id": "1700000001", "server_id": {"pid": "4101", "task_id": "0", "vnn": "4294967295", "unique_id": "1"}, "uid": 3000, "gid": 3000,
+     "username": "ana", "groupname": "familia", "remote_machine": "192.168.1.23", "hostname": "ipv4:192.168.1.23:50122", "session_dialect": "SMB3_11",
+     "share_connections": [
+       {"service": "fotos", "session_id": "1700000001", "tcon_id": "1", "machine": "192.168.1.23", "connected_at": "2026-01-02T10:00:00.000000+00:00"},
+       {"service": "IPC${'$'}", "session_id": "1700000001", "tcon_id": "2", "machine": "192.168.1.23", "connected_at": "2026-01-02T10:00:00.000000+00:00"}]},
+    {"session_id": "1700000002", "server_id": {"pid": "4102", "task_id": "0", "vnn": "4294967295", "unique_id": "2"}, "uid": 3001, "gid": 3000,
+     "username": "tele", "groupname": "familia", "remote_machine": "192.168.1.40", "hostname": "ipv4:192.168.1.40:41002", "session_dialect": "SMB3_11"}]"""
+
+private const val SMB_FILES = """[
+    {"service_path": "/mnt/tank/fotos", "filename": "2024/playa.jpg", "fileid": {"devid": 1, "inode": 2, "extid": 0}, "num_pending_deletes": 0,
+     "opens": {"4101/11": {"server_id": {"pid": "4101", "task_id": "0", "vnn": "4294967295", "unique_id": "1"}, "uid": 3000, "share_file_id": "11"}}},
+    {"service_path": "/mnt/tank/fotos", "filename": ".", "fileid": {"devid": 1, "inode": 1, "extid": 0}, "num_pending_deletes": 0,
+     "opens": {"4101/10": {"server_id": {"pid": "4101", "task_id": "0", "vnn": "4294967295", "unique_id": "1"}, "uid": 3000, "share_file_id": "10"}}}]"""

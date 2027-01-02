@@ -3,6 +3,7 @@ package com.vgege.nasmanager.files
 import com.vgege.nasmanager.R
 import com.vgege.nasmanager.core.api.Dataset
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.data.FileSort
 import com.vgege.nasmanager.tr
 
 /** Where TrueNAS keeps the pools. Nothing is shown outside, where the system itself is. */
@@ -57,5 +58,14 @@ fun datasetTie(file: NasFile, datasets: List<Dataset>?): DatasetTie? {
     }
 }
 
-fun sorted(files: List<NasFile>, hidden: Boolean): List<NasFile> =
-    files.filter { hidden || !it.name.startsWith(".") }.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
+/** The folders first. The newest and the largest come before. */
+fun sorted(files: List<NasFile>, hidden: Boolean, by: FileSort = FileSort.NAME): List<NasFile> {
+    val order = compareBy<NasFile> { !it.folder }
+    val then = when (by) {
+        FileSort.NAME -> order
+        FileSort.DATE -> order.thenByDescending { it.modified }
+        // What a folder says is not what it has inside.
+        FileSort.SIZE -> order.thenByDescending { if (it.folder) 0 else it.size }
+    }
+    return files.filter { hidden || !it.name.startsWith(".") }.sortedWith(then.thenBy { it.name.lowercase() })
+}

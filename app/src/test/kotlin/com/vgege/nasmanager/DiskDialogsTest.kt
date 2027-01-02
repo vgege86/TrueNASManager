@@ -23,6 +23,7 @@ import com.vgege.nasmanager.core.api.TemperatureRange
 import com.vgege.nasmanager.core.api.Topology
 import com.vgege.nasmanager.core.api.Vdev
 import com.vgege.nasmanager.core.ssh.NasFile
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.data.Section
 import com.vgege.nasmanager.data.SmartDay
@@ -72,14 +73,33 @@ class DiskDialogsTest {
         override fun temperatures(disk: Disk) = flowOf(Section(TemperatureRange(30.0, 46.0, 38.0)))
         override val sshReady get() = withSsh
         override fun configureSsh() { done += "ssh" }
+        override val mayTest = true
+        override suspend fun test(disk: Disk, test: SelfTest): String? {
+            done += "test ${disk.name} $test"
+            health = if (test == SelfTest.STOP) health.copy(value = health.value!!.copy(testing = null)) else health.copy(value = health.value!!.copy(testing = 30))
+            return if (test == SelfTest.SHORT) "no quiere" else null
+        }
         override fun growth(disk: Disk) = growth
         override fun smart(disk: Disk) = flowOf(health)
     }
 
     private var withSsh = true
     private var growth: SmartGrowth? = null
-    private var health = Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true))
+    private var health = Section(SmartReport(true, 31_245, 87, 8, 0, 0, 2, null, null, true, 1_245, null, 2, 430))
     private fun exists(text: String) = compose.onAllNodesWithText(text, substring = true).onLast().assertExists()
+
+    @Test
+    fun aDiskChecksItself() {
+        compose.setContent { NasTheme(true) { DiskScreen(DiskStatus(Disk(name = "sda", serial = "WD-1", size = 4_000, type = "HDD"), 41.0), actions(disks)) {} } }
+        fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+        exists("Superada · hace 51 días de uso")
+        tap("Prueba larga · 7 horas")
+        exists("comprobando: 30 %")
+        tap("Detener la prueba")
+        tap("Prueba corta · 2 min")
+        exists("no quiere")
+        assertEquals(listOf("test sda LONG", "test sda STOP", "test sda SHORT"), done)
+    }
 
     @Test
     fun aDiskThatGetsWorseSaysSo() {

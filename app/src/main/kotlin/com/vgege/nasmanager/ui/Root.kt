@@ -84,6 +84,7 @@ import com.vgege.nasmanager.core.api.ServiceAction
 import com.vgege.nasmanager.core.api.Share
 import com.vgege.nasmanager.core.api.ShareKind
 import com.vgege.nasmanager.core.api.ShellTarget
+import com.vgege.nasmanager.core.api.SmbClient
 import com.vgege.nasmanager.core.api.Snapshot
 import com.vgege.nasmanager.core.api.SnapshotPlan
 import com.vgege.nasmanager.core.api.StartupTask
@@ -106,6 +107,7 @@ import com.vgege.nasmanager.core.api.setAcl
 import com.vgege.nasmanager.core.api.setMode
 import com.vgege.nasmanager.core.api.unlockDataset
 import com.vgege.nasmanager.core.api.updatesSystem
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.data.AppSort
 import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.NasData
@@ -139,6 +141,8 @@ import com.vgege.nasmanager.trn
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -319,6 +323,7 @@ fun Root(
             onShutdown = { model.act(tr(R.string.shutting_down_the_nas)) { shutdown(tr(R.string.shutdown_requested_from_nas_manager)) } },
             onSettings = { inSettings = true },
             onSeeAll = { seeingAll = true },
+            clients = model.smbClients,
         ) {
             if (seeingAll) {
                 BackHandler { seeingAll = false }
@@ -379,7 +384,7 @@ fun Root(
                                         Routes.of(server), datasets, files, documents, { editing = server.id },
                                         onTrust = { print -> store.updateServer(server.id) { it.copy(ssh = it.ssh.copy(hostFingerprint = print)) } },
                                         onView = { transfer -> transfer.saved?.let { context.view(it, transfer.name) } },
-                                        incoming, onPlaced, onPermissions,
+                                        incoming, onPlaced, onPermissions, app.fileSort, { by -> store.update { it.copy(fileSort = by) } },
                                     )
                                 },
                                 editor = { EditorTab(server, files) },
@@ -582,9 +587,10 @@ private fun MoreTab(
                 val nfs by model.nfsShares.collectAsStateWithLifecycle()
                 val services by model.services.collectAsStateWithLifecycle()
                 val datasets by model.datasets.collectAsStateWithLifecycle()
+                val clients by model.smbClients.collectAsStateWithLifecycle()
                 SharesScreen(
                     mapOf(ShareKind.SMB to smb, ShareKind.NFS to nfs), services.value.orEmpty(), datasets.value.orEmpty(),
-                    busy, readOnly, remember(model) { ModelShareActions(model) },
+                    busy, readOnly, remember(model) { ModelShareActions(model) }, clients,
                 )
             }
             MoreItem.Users -> {
@@ -749,6 +755,8 @@ private class ModelDiskActions(private val model: NasViewModel, private val serv
     override val sshReady get() = server.ssh.ready
     override fun configureSsh() = onConfigure()
     override fun smart(disk: Disk) = model.smart(server, disk)
+    override val mayTest get() = !server.readOnly
+    override suspend fun test(disk: Disk, test: SelfTest) = model.test(server, disk, test)
     override fun growth(disk: Disk) = model.growth(server, disk)
 }
 
@@ -914,6 +922,7 @@ fun MainScaffold(
     onShutdown: () -> Unit,
     onSettings: () -> Unit = {},
     onSeeAll: () -> Unit = {},
+    clients: Flow<Section<List<SmbClient>>> = emptyFlow(),
     content: @Composable () -> Unit,
 ) {
     var serverMenu by remember { mutableStateOf(false) }
@@ -980,15 +989,20 @@ fun MainScaffold(
         }
         }
 
+        // Asked for only when it matters. Without an answer, or without permission for it, nothing is said.
+        val using = if (power == null) "" else {
+            val now by remember(clients) { clients }.collectAsStateWithLifecycle(Section())
+            now.value.orEmpty().takeIf { it.isNotEmpty() }?.let { "\n\n" + tr(R.string.in_use_now_by_x, it.joinToString { client -> "${client.user} (${client.address})" }) }.orEmpty()
+        }
         when (power) {
             Power.Reboot -> Confirm(
                 tr(R.string.restart_x, server.name),
-                tr(R.string.backups_apps_and_connections_in_progress),
+                tr(R.string.backups_apps_and_connections_in_progress) + using,
                 tr(R.string.restart), dangerous = true, onDismiss = { power = null }, onConfirm = onReboot,
             )
             Power.Shutdown -> Confirm(
                 tr(R.string.shut_down_x, server.name),
-                tr(R.string.you_wont_be_able_to_turn),
+                tr(R.string.you_wont_be_able_to_turn) + using,
                 tr(R.string.shut_down), dangerous = true, onDismiss = { power = null }, onConfirm = onShutdown,
             )
             null -> Unit

@@ -55,9 +55,11 @@ import com.vgege.nasmanager.core.rpc.RpcException
 import com.vgege.nasmanager.core.rpc.UntrustedCertificateException
 import com.vgege.nasmanager.core.rpc.wakeOnLan
 import com.vgege.nasmanager.core.ssh.HostKeyException
+import com.vgege.nasmanager.core.ssh.SelfTest
 import com.vgege.nasmanager.core.ssh.SmartException
 import com.vgege.nasmanager.core.ssh.SmartReport
 import com.vgege.nasmanager.core.ssh.readSmart
+import com.vgege.nasmanager.core.ssh.selfTest
 import com.vgege.nasmanager.ssh.auth
 import com.vgege.nasmanager.ssh.sshProblem
 import com.vgege.nasmanager.tr
@@ -184,6 +186,8 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
     val datasets = live(60_000) { datasets() }
     val jobs = live(3_000) { jobs() }
     val smbShares = live(30_000) { shares(ShareKind.SMB) }
+    /** Who is using the SMB shares. */
+    val smbClients = live(10_000) { smbClients() }
     val nfsShares = live(30_000) { shares(ShareKind.NFS) }
     val users = live(60_000) { users() }
     val groups = live(60_000) { groups() }
@@ -208,16 +212,34 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
             Section(read)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: SmartException) {
-            val denied = e.reason == SmartException.Reason.Denied
-            Section(error = if (denied) tr(R.string.your_ssh_user_x_may_not_read_smart, now.ssh.username) else tr(R.string.this_disk_does_not_tell_its_health))
-        } catch (_: HostKeyException) {
-            Section(error = tr(R.string.open_the_console_once_to_confirm))
         } catch (e: Exception) {
-            Section(error = sshProblem(now, e))
+            Section(error = smartProblem(now, e))
         }
         emit(report)
     }.flowOn(Dispatchers.IO)
+
+    private fun smartProblem(server: Server, e: Exception) = when (e) {
+        is SmartException -> when (e.reason) {
+            SmartException.Reason.Denied -> tr(R.string.your_ssh_user_x_may_not_read_smart, server.ssh.username)
+            SmartException.Reason.Unsupported -> tr(R.string.this_disk_does_not_tell_its_health)
+            SmartException.Reason.Refused -> tr(R.string.the_disk_refused_x, e.message.orEmpty())
+        }
+        is HostKeyException -> tr(R.string.open_the_console_once_to_confirm)
+        else -> sshProblem(server, e)
+    }
+
+    /** Tells a disk to check itself, or to stop. Gives why not, if that is the case. */
+    suspend fun test(server: Server, disk: Disk, test: SelfTest): String? = withContext(Dispatchers.IO) {
+        val now = Routes.of(server)
+        try {
+            selfTest(now.host, now.ssh.port, now.ssh.username, now.ssh.auth(), now.ssh.hostFingerprint, disk.name, test)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            smartProblem(now, e)
+        }
+    }
 
     /** How a disk has changed since it is being looked at. */
     fun growth(server: Server, disk: Disk): SmartGrowth? = history?.let { growth(it.of(server.id)[disk.serial].orEmpty()) }
@@ -522,13 +544,7 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
     /** There is no answer to this, so that all there is to say is that it was sent. */
     fun wake(server: Server) {
         viewModelScope.launch(Dispatchers.IO) {
-            val notice = try {
-                wakeOnLan(server.macs)
-                Notice(tr(R.string.wake_up_order_sent_it_may), failed = false)
-            } catch (_: java.io.IOException) {
-                Notice(tr(R.string.it_could_not_be_sent_are), failed = true)
-            }
-            _messages.send(notice)
+            _messages.send(wakeUp(server))
         }
     }
 
@@ -612,6 +628,14 @@ class NasViewModel(private val store: Store, private val usage: UsageStore? = nu
 
 /** How something the user asked for ended. */
 class Notice(val text: String, val failed: Boolean)
+
+/** Blocks. */
+fun wakeUp(server: Server): Notice = try {
+    wakeOnLan(server.macs)
+    Notice(tr(R.string.wake_up_order_sent_it_may), failed = false)
+} catch (_: java.io.IOException) {
+    Notice(tr(R.string.it_could_not_be_sent_are), failed = true)
+}
 
 /** TrueNAS starts its messages with a code such as `[EFAULT]`, and then the field at fault, such as `user_create.username`. */
 private val ERRNO = Regex("^\\[E[A-Z]+] (?:([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)+): )?", RegexOption.MULTILINE)

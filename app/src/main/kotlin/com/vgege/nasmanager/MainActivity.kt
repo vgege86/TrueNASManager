@@ -2,13 +2,16 @@ package com.vgege.nasmanager
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -148,6 +151,13 @@ class MainActivity : FragmentActivity() {
         override fun change(change: (AppState) -> AppState) = app.store.update(change)
         override fun toggleLock() = this@MainActivity.toggleLock()
         override fun notify(server: Server, enable: Boolean) = setNotify(server, enable)
+        override fun addTile() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+            getSystemService(StatusBarManager::class.java).requestAddTileService(
+                ComponentName(this@MainActivity, WakeTile::class.java), tr(R.string.turn_on_the_nas), Icon.createWithResource(this@MainActivity, R.drawable.ic_power), mainExecutor,
+            ) { if (it == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) toast(tr(R.string.the_button_is_already_there)) }
+        }
+
         override fun export() = this@MainActivity.export()
         override fun import() = transfer.import()
         override fun open(url: String) = openUrl(url)

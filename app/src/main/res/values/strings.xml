@@ -407,6 +407,39 @@
     <string name="the_disk_x_is_too_hot">The disk %1$s is too hot: %2$s</string>
     <string name="the_disk_x_is_getting_worse">The disk %1$s is getting worse: %2$s</string>
 
+    <!-- 1.4 -->
+    <string name="date_modified">Date</string>
+    <string name="search_inside_the_folders">Search inside the folders too</string>
+    <string name="searching_it_may_take_long">Searching. With many files it may take a few minutes.</string>
+    <string name="only_the_first_x">There are many: only the first %1$d are shown. Type more of the name.</string>
+    <string name="open_its_folder">Open its folder</string>
+    <string name="checking_itself_x">The disk is checking itself: %1$d%%</string>
+    <string name="it_goes_on_even_if_you_leave">It goes on even if you leave the app. The disk works meanwhile, a bit slower.</string>
+    <string name="stop_the_test">Stop the test</string>
+    <string name="self_test_hint">The disk can check itself while it works and without touching your data. The short test looks at the basics; the long one reads it all.</string>
+    <string name="short_test">Short test</string>
+    <string name="long_test">Long test</string>
+    <string name="x_of_use_ago">%1$s of use ago</string>
+    <string name="the_disk_refused_x">The disk did not accept the test. %1$s</string>
+    <string name="connected_now">Connected now</string>
+    <string name="nobody">Nobody</string>
+    <string name="in_use_now_by_x">It is being used right now by: %1$s.</string>
+    <string name="weekly_summary">Weekly summary</string>
+    <string name="weekly_summary_hint">On Monday mornings: space, backups, disks and apps to update of the NAS turned on above</string>
+    <string name="it_needs_you_to_look">it needs you to look at it</string>
+    <string name="x_used_percent">%1$d%% used</string>
+    <string name="x_more_in_a_week">%1$s more than a week ago</string>
+    <string name="x_less_in_a_week">%1$s less than a week ago</string>
+    <string name="backups_up_to_date">Backups: up to date</string>
+    <string name="disks_without_problems">Disks: no problems</string>
+    <string name="disks_to_look_at_x">Disks to look at: %1$s</string>
+    <string name="apps_up_to_date">Apps: up to date</string>
+    <string name="apps_to_update_x">Apps to update: %1$s</string>
+    <string name="turn_on_from_quick_settings">Turn on from the quick settings</string>
+    <string name="quick_settings_hint">A button in the panel that comes down from the top of the phone turns on the NAS chosen in the app, if you are in its network. You can also add it by editing that panel.</string>
+    <string name="add_the_button">Add the button</string>
+    <string name="the_button_is_already_there">The button is already there</string>
+
     <!-- ui/DatasetsScreen.kt -->
     <string name="its_files">Its files</string>
     <string name="the_datasets_inside">The datasets inside</string>
@@ -1451,6 +1484,22 @@
     <plurals name="x_will_be_full_in">
         <item quantity="one">At this rate, %1$s will be full in %2$s day</item>
         <item quantity="other">At this rate, %1$s will be full in %2$s days</item>
+    </plurals>
+    <plurals name="x_found">
+        <item quantity="one">%1$d found</item>
+        <item quantity="other">%1$d found</item>
+    </plurals>
+    <plurals name="open_files">
+        <item quantity="one">%1$d open file: %2$s</item>
+        <item quantity="other">%1$d open files: %2$s</item>
+    </plurals>
+    <plurals name="backups_late">
+        <item quantity="one">Backups: %1$d late</item>
+        <item quantity="other">Backups: %1$d late</item>
+    </plurals>
+    <plurals name="pending_alerts">
+        <item quantity="one">%1$d pending alert</item>
+        <item quantity="other">%1$d pending alerts</item>
     </plurals>
     <plurals name="apps_updated">
         <item quantity="one">%1$s app updated</item>

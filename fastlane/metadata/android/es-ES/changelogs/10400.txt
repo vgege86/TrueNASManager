@@ -1,0 +1,5 @@
+* Comprobar un disco a fondo, con la prueba corta o la larga
+* Buscar archivos también dentro de las carpetas, y ordenarlos por nombre, fecha o tamaño
+* Quién está usando las carpetas compartidas, también antes de apagar o reiniciar
+* Resumen semanal de cada NAS, si quieres
+* Botón en los ajustes rápidos del móvil para encender el NAS

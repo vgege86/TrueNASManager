@@ -140,14 +140,46 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
      * @param waiting is called now and then, and cancels by throwing.
      */
     fun sizes(folder: String, waiting: () -> Unit): Map<String, Long> {
+        val found = mutableListOf<Pair<String, Long>>()
+        each("du -0 --exclude=.zfs --block-size=1 --max-depth=1 -- \"$1\"", listOf(folder), waiting) { text ->
+            text.substringBefore('\t').toLongOrNull()?.let { found += text.substringAfterLast('/') to it }
+            true
+        }
+        // The last one is the folder itself.
+        return found.dropLast(1).toMap()
+    }
+
+    /**
+     * What has [name] in its own, in [folder] and in all those inside, but for the snapshots and what Docker keeps to itself.
+     *
+     * @param most how many are enough.
+     */
+    fun find(folder: String, name: String, most: Int, waiting: () -> Unit): List<NasFile> {
+        // What is typed is not a pattern.
+        val pattern = "*" + name.replace(Regex("[\\\\*?\\[\\]]")) { "\\" + it.value } + "*"
+        val found = mutableListOf<NasFile>()
+        each("find \"$1\" -mindepth 1 \\( -name .zfs -o -name .ix-apps \\) -prune -o -iname \"$2\" -printf \"%y %s %T@ %P\\0\"", listOf(folder, pattern), waiting) { text ->
+            val parts = text.split(' ', limit = 4)
+            if (parts.size == 4) found += NasFile("$folder/${parts[3]}", parts[0] == "d", parts[0] == "l", parts[1].toLongOrNull() ?: 0, parts[2].substringBefore('.').toLongOrNull() ?: 0)
+            found.size < most
+        }
+        return found
+    }
+
+    /**
+     * Runs something that may take long, and gives each thing it writes, ended by a zero byte, as it comes.
+     *
+     * @param values its `$1`, `$2`…
+     * @param found whether to go on.
+     */
+    private fun each(command: String, values: List<String>, waiting: () -> Unit, found: (String) -> Boolean) {
         val session = connection.openSession()
         var process: String? = null
         try {
-            val quoted = "'" + folder.replace("'", "'\\''") + "'"
-            session.execCommand("sh -c 'echo \"nas-manager $$\"; exec du -0 --exclude=.zfs --block-size=1 --max-depth=1 -- \"$1\" 2>/dev/null' sh $quoted".oneByteEach())
+            val quoted = values.joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" }
+            session.execCommand("sh -c 'echo \"nas-manager $$\"; exec $command 2>/dev/null' sh $quoted".oneByteEach())
             val output = session.stdout
             val piece = ByteArrayOutputStream()
-            val found = mutableListOf<Pair<String, Long>>()
             while (true) {
                 val state = session.waitForCondition(ChannelCondition.STDOUT_DATA or ChannelCondition.EOF, 500)
                 while (output.available() > 0) {
@@ -160,16 +192,15 @@ class SshFiles private constructor(private val connection: Connection) : AutoClo
                     piece.reset()
                     if (process == null) {
                         if (text.startsWith("nas-manager ")) process = text.substringAfter(' ')
-                    } else {
-                        text.substringBefore('\t').toLongOrNull()?.let { found += text.substringAfterLast('/') to it }
+                    } else if (!found(text)) {
+                        runCatching { stop(process, session) }
+                        return
                     }
                 }
                 if (state and ChannelCondition.EOF != 0 && output.available() == 0) break
                 waiting()
             }
             if (process == null) throw NoCommandsException()
-            // The last one is the folder itself.
-            return found.dropLast(1).toMap()
         } catch (e: CancellationException) {
             process?.let { id -> runCatching { stop(id, session) } }
             throw e

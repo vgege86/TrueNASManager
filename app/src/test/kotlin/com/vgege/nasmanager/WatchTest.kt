@@ -6,17 +6,23 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.vgege.nasmanager.core.api.Disk
 import com.vgege.nasmanager.core.api.DiskStatus
+import com.vgege.nasmanager.data.AppState
 import com.vgege.nasmanager.data.Quiet
 import com.vgege.nasmanager.data.Server
 import com.vgege.nasmanager.data.SmartDay
 import com.vgege.nasmanager.data.SmartStore
+import com.vgege.nasmanager.data.Usage
 import com.vgege.nasmanager.data.UsageStore
+import com.vgege.nasmanager.ui.bytes
 import com.vgege.nasmanager.watch.Notices
 import com.vgege.nasmanager.watch.PATIENCE_MILLIS
 import com.vgege.nasmanager.watch.Watch
 import com.vgege.nasmanager.watch.Watched
+import com.vgege.nasmanager.watch.dueWeek
 import com.vgege.nasmanager.watch.hotDisks
 import com.vgege.nasmanager.watch.look
+import com.vgege.nasmanager.watch.tellWeekly
+import com.vgege.nasmanager.watch.weekly
 import com.vgege.nasmanager.watch.withHistory
 import com.vgege.nasmanager.widget.APP
 import com.vgege.nasmanager.widget.AppSummary
@@ -24,6 +30,7 @@ import com.vgege.nasmanager.widget.DiskName
 import com.vgege.nasmanager.widget.PoolSummary
 import com.vgege.nasmanager.widget.WidgetData
 import com.vgege.nasmanager.widget.WidgetStore
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +44,47 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "es", application = TestApp::class)
 class WatchTest {
     private val home = "local 192.168.1.1"
+
+    @Test
+    fun theWeeklySummary() {
+        val monday = LocalDateTime.of(2027, 1, 4, 9, 30)
+        assertEquals(monday.toLocalDate().toEpochDay(), dueWeek(monday))
+        assertEquals("not that early", monday.toLocalDate().toEpochDay() - 7, dueWeek(monday.withHour(8)))
+        assertEquals(monday.toLocalDate().toEpochDay(), dueWeek(monday.plusDays(6)))
+
+        val gb = 1L shl 30
+        val data = WidgetData(
+            pools = listOf(PoolSummary("tank", true, .62f, 300 * gb, 500 * gb)), alerts = listOf("x"), at = 1, backups = 3,
+            warnings = mapOf("disk:sda" to "", "backup:SNAPSHOT 1" to ""), disks = listOf(DiskName("sda", "1"), DiskName("sdb", "2")),
+            apps = listOf(AppSummary("Jellyfin", "RUNNING", true), AppSummary("Otra", "RUNNING", false)),
+        )
+        assertEquals(
+            listOf("tank: 62 % ocupado · ${tr(R.string.x_free, bytes(300 * gb))} · ${bytes(20 * gb)} más que hace una semana", "Copias: 1 con retraso", "Discos que mirar: sda", "Apps por actualizar: Jellyfin", "1 aviso pendiente"),
+            weekly(data, mapOf("tank" to listOf(Usage(100, 480 * gb), Usage(106, 499 * gb))), 107).lines(),
+        )
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val server = Server(id = "s", name = "Casa", host = "h", username = "u", apiKey = "k")
+        val shown = { shadowOf(context.getSystemService(NotificationManager::class.java)).size() }
+        val usage = UsageStore(context)
+        tellWeekly(context, server, data, usage, monday.minusDays(2))
+        assertEquals("not in the middle of a week", 0, shown())
+        tellWeekly(context, server, data.copy(failure = "off"), usage, monday)
+        assertEquals(0, shown())
+        tellWeekly(context, server, data, usage, monday.plusDays(1))
+        assertEquals("late is better than never", 1, shown())
+        context.getSystemService(NotificationManager::class.java).cancelAll()
+        tellWeekly(context, server, data, usage, monday.plusDays(2))
+        assertEquals(0, shown())
+    }
+
+    @Test
+    fun theButtonTurnsOnTheOneInUse() {
+        fun server(id: String, vararg macs: String) = Server(id = id, name = id, host = "h", username = "u", apiKey = "k", macs = macs.toList())
+        val mac = "00:11:22:33:44:55"
+        val all = listOf(server("a"), server("b", mac), server("c", mac))
+        assertEquals(listOf("c", "b", null), listOf(sleeper(AppState(all, "c")), sleeper(AppState(all, "a")), sleeper(AppState(all.take(1)))).map { it?.id })
+    }
 
     @Test
     fun onlyNewAlertsAreTold() {

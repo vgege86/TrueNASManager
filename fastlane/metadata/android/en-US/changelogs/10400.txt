@@ -1,0 +1,5 @@
+* Check a disk in depth, with its short or long self-test
+* Search for files inside the folders too, and sort them by name, date or size
+* Who is using the shares, also before shutting down or restarting
+* Weekly summary of each NAS, if you want it
+* Button in the quick settings of the phone to turn on the NAS

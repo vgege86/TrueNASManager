@@ -88,6 +88,17 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
+            android:name=".WakeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="@string/turn_on_the_nas"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".ssh.SshService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

@@ -74,6 +74,9 @@ enum class Theme { SYSTEM, LIGHT, DARK }
 /** What the apps of a NAS are sorted by. */
 enum class AppSort { NAME, CPU, MEMORY, DISK, NETWORK }
 
+/** What the files of a folder are sorted by. */
+enum class FileSort { NAME, DATE, SIZE }
+
 /** What the dashboard is made of. */
 enum class Card { CPU, MEMORY, TRAFFIC, STORAGE, UPS, SYSTEM }
 
@@ -94,6 +97,7 @@ data class AppState(
     /** Whether the datasets are shown all in a tree instead of by levels. */
     val datasetTree: Boolean = false,
     val appSort: AppSort = AppSort.NAME,
+    val fileSort: FileSort = FileSort.NAME,
     /** Whether to download the pictures of the apps, which are not in the NAS. Null until the user says. */
     val appIcons: Boolean? = null,
     /** Whether the dashboard has only the figures. */
@@ -104,6 +108,8 @@ data class AppState(
     val phoneColours: Boolean = false,
     /** When only what is serious may be notified, or null for never. */
     val quiet: Quiet? = null,
+    /** Whether to tell on Mondays how each NAS with notifications is doing. */
+    val weekly: Boolean = false,
 ) {
     val selected get() = servers.find { it.id == selectedId } ?: servers.firstOrNull()
 

@@ -27,12 +27,16 @@ Necesita **TrueNAS 25.04 o posterior** y **Android 8 o posterior**. No está afi
   borrar, mostrando antes qué se perdería.
 - Gráficas de la última hora, día, semana o mes: CPU, memoria, red, discos y temperaturas.
 - Actualizar TrueNAS, guardando antes en el móvil su configuración, que también se puede guardar en cualquier momento.
-- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar, buscar y borrar, uno o varios, por SSH.
+- Archivos: abrir, descargar, subir, copiar, mover, crear carpetas, renombrar, ordenar y borrar, uno o varios, por SSH. Y buscar por
+  su nombre en una carpeta y en todas las de dentro.
   También se pueden subir desde otra app del móvil con *Compartir*.
 - Editor de ficheros de texto (YAML, configuración, XML, JSON…), que avisa si algo los ha cambiado mientras tanto.
-- Encender el NAS por la red (Wake-on-LAN).
+- Encender el NAS por la red (Wake-on-LAN), también con un botón en los ajustes rápidos del móvil.
+- Pedir a un disco que se compruebe a fondo (prueba SMART corta o larga) y ver cómo va.
+- Quién está usando las carpetas compartidas por SMB, también antes de apagar o reiniciar.
 - Avisos en el móvil de las alertas nuevas, de las apps que se paran por un error, de los discos demasiado calientes o que
-  van a peor, de los pools que se llenan, de las copias que no se hacen y de si el NAS deja de responder. Con horas de silencio.
+  van a peor, de los pools que se llenan, de las copias que no se hacen y de si el NAS deja de responder. Con horas de silencio y,
+  si quieres, un resumen cada lunes.
 - Snapshots: crear, restaurar, borrar, copiar a un dataset nuevo, y ver sus archivos y recuperarlos uno a uno.
 - Qué ocupa el espacio: cuánto cada carpeta y cada snapshot.
 - Carpetas compartidas (SMB y NFS): crear, activar y dejar de compartir. Puede crear el dataset con los permisos
@@ -115,6 +119,12 @@ un lugar seguro y no lo subas al repositorio.
   la abres o cuando mira el NAS para los avisos o el widget. Hace falta una semana para la primera previsión.
 - **Historial de los discos:** la app apunta los sectores dañados y los errores del cable cada vez que abres la ficha de un
   disco. En Más → Alertas puedes pedir que lo mire cada día por SSH; los discos dormidos no los despierta.
+- **Comprobar un disco:** con el mismo acceso SSH. La prueba la hace el propio disco, sigue aunque cierres la app y no toca
+  tus datos.
+- **Buscar en las carpetas:** usa `find` por SSH, así que solo encuentra lo que tu usuario puede ver. No mira dentro de
+  los snapshots, salvo que abras uno.
+- **Quién está conectado:** hace falta una clave API que pueda administrar las carpetas compartidas.
+- **Resumen semanal:** se activa en los ajustes de la app y cuenta los NAS que tienen los avisos activados.
 - **Recuperar de un snapshot:** usa el acceso SSH. Lo devuelve a la carpeta de donde era sin pisar lo que haya ahora.
 - **Encender el NAS:** el botón sale cuando no responde, si la app ya se ha conectado antes. Hace falta tener activado
   Wake-on-LAN en la BIOS del NAS y estar en su misma red.
